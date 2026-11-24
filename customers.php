@@ -3,6 +3,61 @@ $page_title = "Customers";
 $extra_css = ['viros_css/viros_customers.css'];
 $extra_js  = ['viros_js/viros_customers.js'];
 
+// Include database connection
+require_once 'viros_config/viros_db.php';
+
+// Fetch real KPI statistics from database
+$statSql = "
+    SELECT 
+        COUNT(*) AS total_count,
+        SUM(CASE WHEN account_status = 'active' THEN 1 ELSE 0 END) AS active_count,
+        SUM(CASE WHEN MONTH(created_at) = MONTH(GETDATE()) AND YEAR(created_at) = YEAR(GETDATE()) THEN 1 ELSE 0 END) AS new_this_month
+    FROM [dbo].[ve_customers]
+";
+$statStmt = sqlsrv_query($conn, $statSql);
+$stats = ($statStmt && $r = sqlsrv_fetch_array($statStmt, SQLSRV_FETCH_ASSOC)) ? $r : [
+    'total_count' => 0,
+    'active_count' => 0,
+    'new_this_month' => 0
+];
+
+$totalCustomers = (int)($stats['total_count'] ?? 0);
+$activeCustomers = (int)($stats['active_count'] ?? 0);
+$newThisMonth = (int)($stats['new_this_month'] ?? 0);
+$activePct = $totalCustomers > 0 ? round(($activeCustomers / $totalCustomers) * 100) : 0;
+
+// Fetch all real customers from database
+$customersSql = "
+    SELECT 
+        id, customer_code, customer_name, customer_group, account_status,
+        billing_currency, contact_person, designation, phone, email, website,
+        gstin, pan, tax_category, place_of_supply, address_line1, city, state,
+        pincode, country, payment_terms, remarks,
+        CONVERT(VARCHAR(10), created_at, 120) AS created_date
+    FROM [dbo].[ve_customers]
+    ORDER BY id DESC
+";
+$custStmt = sqlsrv_query($conn, $customersSql);
+$customers = [];
+if ($custStmt) {
+    while ($row = sqlsrv_fetch_array($custStmt, SQLSRV_FETCH_ASSOC)) {
+        $customers[] = $row;
+    }
+}
+
+// Next Customer Code
+$year = date('Y');
+$nextCodeSql = "SELECT TOP 1 customer_code FROM [dbo].[ve_customers] WHERE customer_code LIKE ? ORDER BY customer_code DESC";
+$nextCodeStmt = sqlsrv_query($conn, $nextCodeSql, ["CUST{$year}%"]);
+$nextNum = 1;
+if ($nextCodeStmt && $ncRow = sqlsrv_fetch_array($nextCodeStmt, SQLSRV_FETCH_ASSOC)) {
+    $numPart = substr($ncRow['customer_code'], 8);
+    if (is_numeric($numPart)) {
+        $nextNum = intval($numPart) + 1;
+    }
+}
+$nextCustomerCode = sprintf("CUST%s%03d", $year, $nextNum);
+
 // Include standard header component
 include_once 'viros_includes/viros_header.php';
 ?>
@@ -19,7 +74,7 @@ include_once 'viros_includes/viros_header.php';
                     <span class="cust-breadcrumb-link">Masters</span>
                     <span class="cust-breadcrumb-separator">/</span>
                     <span class="cust-breadcrumb-current">Customers</span>
-                    <span class="cust-badge-count">128 Records</span>
+                    <span class="cust-badge-count"><?= number_format($totalCustomers) ?> Records</span>
                 </div>
 
                 <div class="cust-action-buttons">
@@ -67,7 +122,7 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-stat-info">
                         <span class="cust-stat-label">Total Customers</span>
                         <div class="cust-stat-val-row">
-                            <span class="cust-stat-value">128</span>
+                            <span class="cust-stat-value"><?= number_format($totalCustomers) ?></span>
                             <span class="cust-stat-badge badge-neutral">Accounts</span>
                         </div>
                     </div>
@@ -86,8 +141,8 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-stat-info">
                         <span class="cust-stat-label">Active Accounts</span>
                         <div class="cust-stat-val-row">
-                            <span class="cust-stat-value">119</span>
-                            <span class="cust-stat-badge badge-up">93% Active</span>
+                            <span class="cust-stat-value"><?= number_format($activeCustomers) ?></span>
+                            <span class="cust-stat-badge badge-up"><?= $activePct ?>% Active</span>
                         </div>
                     </div>
                     <div class="cust-stat-icon-wrap">
@@ -103,8 +158,8 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-stat-info">
                         <span class="cust-stat-label">New This Month</span>
                         <div class="cust-stat-val-row">
-                            <span class="cust-stat-value">+12</span>
-                            <span class="cust-stat-badge badge-up">+18% MoM</span>
+                            <span class="cust-stat-value">+<?= number_format($newThisMonth) ?></span>
+                            <span class="cust-stat-badge badge-up"><?= date('M Y') ?></span>
                         </div>
                     </div>
                     <div class="cust-stat-icon-wrap">
@@ -203,949 +258,60 @@ include_once 'viros_includes/viros_header.php';
                             </tr>
                         </thead>
                         <tbody id="customersTableBody">
-                            <!-- Customer 1 -->
-                            <tr data-status="active" data-group="commercial">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026001</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Apex Industrial Solutions Pvt Ltd</a>
-                                    <div class="cust-group-text">Commercial</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Rajesh Singhal</span>
-                                    <div style="font-size: 11px; color: #64748b;">Director Operations</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98230 11223</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">rajesh@apexind.com</div>
-                                </td>
-                                <td><span class="cust-territory">Pune, Maharashtra</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">27AAACA1234A1Z5</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                                                <circle cx="12" cy="12" r="3"></circle>
-                                            </svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                                            </svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                <polyline points="3 6 5 6 21 6"></polyline>
-                                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                                            </svg>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 2 -->
-                            <tr data-status="active" data-group="enterprise">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026002</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Tata Motors Vendor Division</a>
-                                    <div class="cust-group-text">Enterprise</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Neha Kulkarni</span>
-                                    <div style="font-size: 11px; color: #64748b;">VP Procurement</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 97654 33210</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">neha.k@tatamotors.com</div>
-                                </td>
-                                <td><span class="cust-territory">Mumbai, Maharashtra</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">27AABCT9988B1Z2</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 3 -->
-                            <tr data-status="active" data-group="government">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026003</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Bharat Electronics Systems</a>
-                                    <div class="cust-group-text">Government</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Col. R. Verma</span>
-                                    <div style="font-size: 11px; color: #64748b;">General Manager SCM</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 94480 88219</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">purchase@bel.gov.in</div>
-                                </td>
-                                <td><span class="cust-territory">Bengaluru, Karnataka</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">29AAACB4455C1Z9</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 4 -->
-                            <tr data-status="active" data-group="oem">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026004</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Zenith Automation &amp; Drives</a>
-                                    <div class="cust-group-text">OEM</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Amit Trivedi</span>
-                                    <div style="font-size: 11px; color: #64748b;">Managing Director</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98980 44551</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">amit@zenithauto.in</div>
-                                </td>
-                                <td><span class="cust-territory">Ahmedabad, Gujarat</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">24AABCZ7788D1Z4</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 5 -->
-                            <tr data-status="active" data-group="commercial">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026005</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Delta Electro Systems LLP</a>
-                                    <div class="cust-group-text">Commercial</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">S. Ramanathan</span>
-                                    <div style="font-size: 11px; color: #64748b;">Chief Engineer</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 94440 22334</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">s.ram@deltaelectro.com</div>
-                                </td>
-                                <td><span class="cust-territory">Chennai, Tamil Nadu</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">33AABCD6622E1Z8</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 6 -->
-                            <tr data-status="on-hold" data-group="wholesale">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026006</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Mehta &amp; Sons Precision Tools</a>
-                                    <div class="cust-group-text">Wholesale</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Jayesh Mehta</span>
-                                    <div style="font-size: 11px; color: #64748b;">Partner</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98251 77889</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">jayesh@mehtatools.com</div>
-                                </td>
-                                <td><span class="cust-territory">Rajkot, Gujarat</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">24AABCM3311F1Z1</span></td>
-                                <td>
-                                    <span class="cust-badge badge-hold">
-                                        <span class="cust-badge-dot"></span> On Hold
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 7 -->
-                            <tr data-status="active" data-group="enterprise">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026007</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Reliance Polychem Industrial</a>
-                                    <div class="cust-group-text">Enterprise</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Priya Sharma</span>
-                                    <div style="font-size: 11px; color: #64748b;">Head - Vendor Mgmt</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 99102 99881</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">priya.s@relpolychem.com</div>
-                                </td>
-                                <td><span class="cust-territory">Gurugram, Haryana</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">06AABCR1122G1Z0</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 8 -->
-                            <tr data-status="active" data-group="export">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026008</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Orion Global Exports Inc.</a>
-                                    <div class="cust-group-text">Export</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">David Miller</span>
-                                    <div style="font-size: 11px; color: #64748b;">Regional Buyer</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+1 415 889 0122</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">d.miller@orionexport.com</div>
-                                </td>
-                                <td><span class="cust-territory">Noida SEZ, UP</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">09AABCO8899H1Z3</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 9 -->
-                            <tr data-status="inactive" data-group="commercial">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026009</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Vanguard Energy Corp</a>
-                                    <div class="cust-group-text">Commercial</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Sandeep Yadav</span>
-                                    <div style="font-size: 11px; color: #64748b;">Plant Head</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98490 55442</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">sandeep@vanguardcorp.in</div>
-                                </td>
-                                <td><span class="cust-territory">Hyderabad, Telangana</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">36AABCV5544J1Z7</span></td>
-                                <td>
-                                    <span class="cust-badge badge-inactive">
-                                        <span class="cust-badge-dot"></span> Inactive
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 10 -->
-                            <tr data-status="active" data-group="retail">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026010</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Shree Ganesh Fabricators</a>
-                                    <div class="cust-group-text">Retail</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Manoj Patel</span>
-                                    <div style="font-size: 11px; color: #64748b;">Proprietor</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98250 11990</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">manoj@sgfabricators.com</div>
-                                </td>
-                                <td><span class="cust-territory">Surat, Gujarat</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">24AABCS9911K1Z6</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                                        </button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 11 -->
-                            <tr data-status="active" data-group="enterprise">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026011</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Godrej Precision Systems Ltd</a>
-                                    <div class="cust-group-text">Enterprise</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Pooja Deshmukh</span>
-                                    <div style="font-size: 11px; color: #64748b;">Procurement Officer</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98221 44332</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">pooja.d@godrejps.com</div>
-                                </td>
-                                <td><span class="cust-territory">Mumbai, Maharashtra</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">27AAACG1122D1Z4</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 12 -->
-                            <tr data-status="active" data-group="commercial">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026012</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Adani Logistics Hub Ltd</a>
-                                    <div class="cust-group-text">Commercial</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Gautam Shah</span>
-                                    <div style="font-size: 11px; color: #64748b;">Logistics Manager</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 97234 55667</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">gautam@adanilogistics.in</div>
-                                </td>
-                                <td><span class="cust-territory">Ahmedabad, Gujarat</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">24AAACA3344M1Z8</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 13 -->
-                            <tr data-status="active" data-group="wholesale">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026013</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Havells Distribution Centre</a>
-                                    <div class="cust-group-text">Wholesale</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Vivek Aggarwal</span>
-                                    <div style="font-size: 11px; color: #64748b;">Regional Distributor</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 99100 22334</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">vivek@havellsdist.com</div>
-                                </td>
-                                <td><span class="cust-territory">Noida, Uttar Pradesh</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">09AAACH5566N1Z1</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 14 -->
-                            <tr data-status="active" data-group="government">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026014</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">BHEL Heavy Electricals Plant</a>
-                                    <div class="cust-group-text">Government</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Er. Sunil Dwivedi</span>
-                                    <div style="font-size: 11px; color: #64748b;">Chief Procurement Officer</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 94250 88771</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">sdwivedi@bhel.in</div>
-                                </td>
-                                <td><span class="cust-territory">Bhopal, Madhya Pradesh</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">23AAACB7788P1Z3</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 15 -->
-                            <tr data-status="active" data-group="oem">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026015</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Thermax Boiler Technologies</a>
-                                    <div class="cust-group-text">OEM</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Anand Bapat</span>
-                                    <div style="font-size: 11px; color: #64748b;">Plant SCM Head</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98901 33445</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">anand.b@thermaxglobal.com</div>
-                                </td>
-                                <td><span class="cust-territory">Pune, Maharashtra</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">27AAACT9900Q1Z5</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 16 -->
-                            <tr data-status="on-hold" data-group="commercial">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026016</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Asian Paints Regional Depot</a>
-                                    <div class="cust-group-text">Commercial</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">K. Srinivasan</span>
-                                    <div style="font-size: 11px; color: #64748b;">Inventory Manager</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 94440 12345</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">ksrinivas@asianpaints.com</div>
-                                </td>
-                                <td><span class="cust-territory">Chennai, Tamil Nadu</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">33AAACA2233R1Z7</span></td>
-                                <td>
-                                    <span class="cust-badge badge-on-hold">
-                                        <span class="cust-badge-dot"></span> On Hold
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 17 -->
-                            <tr data-status="active" data-group="wholesale">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026017</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Voltas HVAC Distribution</a>
-                                    <div class="cust-group-text">Wholesale</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">P. Venkat Rao</span>
-                                    <div style="font-size: 11px; color: #64748b;">Regional Partner</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98480 99887</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">venkat.rao@voltashvac.in</div>
-                                </td>
-                                <td><span class="cust-territory">Hyderabad, Telangana</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">36AAACV4455S1Z9</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 18 -->
-                            <tr data-status="active" data-group="government">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026018</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Hindustan Aeronautics Limited</a>
-                                    <div class="cust-group-text">Government</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Wg. Cdr. S. Murthy</span>
-                                    <div style="font-size: 11px; color: #64748b;">Chief Liaison Officer</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 94481 77665</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">smurthy@hal-india.co.in</div>
-                                </td>
-                                <td><span class="cust-territory">Bengaluru, Karnataka</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">29AAACH6677T1Z2</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 19 -->
-                            <tr data-status="inactive" data-group="enterprise">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026019</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Wipro Infrastructure Engineering</a>
-                                    <div class="cust-group-text">Enterprise</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Arjun Menon</span>
-                                    <div style="font-size: 11px; color: #64748b;">Hydraulics Division</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 99001 88223</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">arjun.m@wiproinfra.com</div>
-                                </td>
-                                <td><span class="cust-territory">Bengaluru, Karnataka</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">29AAACW8899U1Z4</span></td>
-                                <td>
-                                    <span class="cust-badge badge-inactive">
-                                        <span class="cust-badge-dot"></span> Inactive
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 20 -->
-                            <tr data-status="active" data-group="oem">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026020</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Kirloskar Oil Engines Ltd</a>
-                                    <div class="cust-group-text">OEM</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Milind Joshi</span>
-                                    <div style="font-size: 11px; color: #64748b;">Supply Chain Lead</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98230 77112</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">milind.j@kirloskar.com</div>
-                                </td>
-                                <td><span class="cust-territory">Kolhapur, Maharashtra</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">27AAACK1100V1Z6</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 21 -->
-                            <tr data-status="active" data-group="commercial">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026021</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">ITC Packaging &amp; Paperboard</a>
-                                    <div class="cust-group-text">Commercial</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Debashis Roy</span>
-                                    <div style="font-size: 11px; color: #64748b;">Factory SCM Manager</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98300 44556</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">debashis.r@itc.in</div>
-                                </td>
-                                <td><span class="cust-territory">Kolkata, West Bengal</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">19AAACI3344W1Z8</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 22 -->
-                            <tr data-status="active" data-group="oem">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026022</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Bajaj Auto Ancillary Works</a>
-                                    <div class="cust-group-text">OEM</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Pramod Shinde</span>
-                                    <div style="font-size: 11px; color: #64748b;">Vendor Development</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98220 55441</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">pramod.s@bajajauto.co.in</div>
-                                </td>
-                                <td><span class="cust-territory">Aurangabad, Maharashtra</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">27AAACB5566X1Z1</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 23 -->
-                            <tr data-status="active" data-group="enterprise">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026023</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Jindal Stainless Supply Depot</a>
-                                    <div class="cust-group-text">Enterprise</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Ashok Jindal</span>
-                                    <div style="font-size: 11px; color: #64748b;">Commercial VP</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98120 33221</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">ashok.j@jindalsteel.com</div>
-                                </td>
-                                <td><span class="cust-territory">Hisar, Haryana</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">06AAACJ7788Y1Z3</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 24 -->
-                            <tr data-status="active" data-group="wholesale">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026024</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Schneider Electric India</a>
-                                    <div class="cust-group-text">Wholesale</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">Rohit Sen</span>
-                                    <div style="font-size: 11px; color: #64748b;">Distribution Head</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 98110 99887</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">rohit.sen@se.com</div>
-                                </td>
-                                <td><span class="cust-territory">Gurugram, Haryana</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">06AAACS9900Z1Z5</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
-
-                            <!-- Customer 25 -->
-                            <tr data-status="active" data-group="commercial">
-                                <td style="text-align: center;">
-                                    <input type="checkbox" class="cust-checkbox cust-row-checkbox">
-                                </td>
-                                <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;">-</td>
-                                <td><span class="cust-code-text">CUST2026025</span></td>
-                                <td>
-                                    <a href="#view" class="cust-company-name">Titan Precision Industries</a>
-                                    <div class="cust-group-text">Commercial</div>
-                                </td>
-                                <td>
-                                    <span class="cust-contact-person" style="font-weight: 500;">S. Karthikeyan</span>
-                                    <div style="font-size: 11px; color: #64748b;">Plant Director</div>
-                                </td>
-                                <td>
-                                    <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;">+91 94430 77665</div>
-                                    <div class="cust-email" style="font-size: 11px; color: #64748b;">karthik@titanprec.co.in</div>
-                                </td>
-                                <td><span class="cust-territory">Hosur, Tamil Nadu</span></td>
-                                <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;">33AAACT1122A1Z9</span></td>
-                                <td>
-                                    <span class="cust-badge badge-active">
-                                        <span class="cust-badge-dot"></span> Active
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
-                                    <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                        <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-                                        <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
-                                        <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                    </div>
-                                </td>
-                            </tr>
+                            <?php if (empty($customers)): ?>
+                                <tr id="emptyCustomerRow">
+                                    <td colspan="10" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
+                                        No customer records found in the database. Click <strong>"Add Customer"</strong> to create one.
+                                    </td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($customers as $index => $c): 
+                                    $status = strtolower($c['account_status'] ?? 'active');
+                                    $badgeClass = ($status === 'active') ? 'badge-active' : (($status === 'on-hold') ? 'badge-on-hold' : 'badge-inactive');
+                                    $statusText = ($status === 'active') ? 'Active' : (($status === 'on-hold') ? 'On Hold' : 'Inactive');
+                                    $group = htmlspecialchars($c['customer_group'] ?? 'Commercial');
+                                    $groupLower = strtolower($group);
+                                    $territory = trim(($c['city'] ?? '') . (!empty($c['city']) && !empty($c['state']) ? ', ' : '') . ($c['state'] ?? ''));
+                                    if (empty($territory)) $territory = '-';
+                                    $cJson = htmlspecialchars(json_encode($c), ENT_QUOTES, 'UTF-8');
+                                ?>
+                                    <tr data-status="<?= htmlspecialchars($status) ?>" data-group="<?= htmlspecialchars($groupLower) ?>" data-id="<?= (int)$c['id'] ?>" data-customer='<?= $cJson ?>'>
+                                        <td style="text-align: center;">
+                                            <input type="checkbox" class="cust-checkbox cust-row-checkbox" value="<?= htmlspecialchars($c['customer_code']) ?>">
+                                        </td>
+                                        <td class="cust-row-num" style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;"><?= $index + 1 ?></td>
+                                        <td><span class="cust-code-text"><?= htmlspecialchars($c['customer_code']) ?></span></td>
+                                        <td>
+                                            <a href="#view" class="cust-company-name"><?= htmlspecialchars($c['customer_name']) ?></a>
+                                            <div class="cust-group-text"><?= $group ?></div>
+                                        </td>
+                                        <td>
+                                            <span class="cust-contact-person" style="font-weight: 500;"><?= htmlspecialchars($c['contact_person'] ?: '-') ?></span>
+                                            <?php if (!empty($c['designation'])): ?>
+                                                <div style="font-size: 11px; color: #64748b;"><?= htmlspecialchars($c['designation']) ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <div class="cust-phone" style="font-family: monospace; font-size: 11.5px;"><?= htmlspecialchars($c['phone'] ?: '-') ?></div>
+                                            <div class="cust-email" style="font-size: 11px; color: #64748b;"><?= htmlspecialchars($c['email'] ?: '-') ?></div>
+                                        </td>
+                                        <td><span class="cust-territory"><?= htmlspecialchars($territory) ?></span></td>
+                                        <td><span class="cust-gstin" style="font-family: monospace; font-size: 11px;"><?= htmlspecialchars($c['gstin'] ?: '-') ?></span></td>
+                                        <td>
+                                            <span class="cust-badge <?= $badgeClass ?>">
+                                                <span class="cust-badge-dot"></span> <?= $statusText ?>
+                                            </span>
+                                        </td>
+                                        <td style="text-align: right;">
+                                            <div class="cust-actions-cell" style="justify-content: flex-end;">
+                                                <button type="button" class="cust-row-btn btn-view-customer" title="Quick View"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
+                                                <button type="button" class="cust-row-btn btn-edit-customer" title="Edit Customer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
+                                                <button type="button" class="cust-row-btn btn-delete btn-delete-customer" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
@@ -1193,7 +359,7 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custStatus">Account Status</label>
-                            <select class="cust-form-select" id="custStatus">
+                            <select class="cust-form-select" id="custStatus" name="custStatus">
                                 <option value="active">Active</option>
                                 <option value="on-hold">On Hold</option>
                                 <option value="inactive">Inactive</option>
@@ -1203,13 +369,13 @@ include_once 'viros_includes/viros_header.php';
 
                     <div class="cust-form-group full-width">
                         <label class="cust-form-label" for="custName">Company / Customer Name <span class="req">*</span></label>
-                        <input type="text" class="cust-form-input" id="custName" placeholder="Enter full customer or enterprise name" required>
+                        <input type="text" class="cust-form-input" id="custName" name="custName" placeholder="Enter full customer or enterprise name" required>
                     </div>
 
                     <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custGroup">Customer Group</label>
-                            <select class="cust-form-select" id="custGroup">
+                            <select class="cust-form-select" id="custGroup" name="custGroup">
                                 <option value="Commercial">Commercial</option>
                                 <option value="Enterprise">Enterprise</option>
                                 <option value="OEM">OEM</option>
@@ -1221,7 +387,7 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custCurrency">Billing Currency</label>
-                            <select class="cust-form-select" id="custCurrency">
+                            <select class="cust-form-select" id="custCurrency" name="custCurrency">
                                 <option value="INR">INR (₹) - Indian Rupee</option>
                                 <option value="USD">USD ($) - US Dollar</option>
                                 <option value="EUR">EUR (€) - Euro</option>
@@ -1236,28 +402,28 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custContactPerson">Primary Contact Person</label>
-                            <input type="text" class="cust-form-input" id="custContactPerson" placeholder="Full name">
+                            <input type="text" class="cust-form-input" id="custContactPerson" name="custContactPerson" placeholder="Full name">
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custDesignation">Designation</label>
-                            <input type="text" class="cust-form-input" id="custDesignation" placeholder="e.g. Purchase Manager">
+                            <input type="text" class="cust-form-input" id="custDesignation" name="custDesignation" placeholder="e.g. Purchase Manager">
                         </div>
                     </div>
 
                     <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custPhone">Mobile / Phone Number</label>
-                            <input type="tel" class="cust-form-input" id="custPhone" placeholder="+91 98000 00000">
+                            <input type="tel" class="cust-form-input" id="custPhone" name="custPhone" placeholder="+91 98000 00000">
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custEmail">Email Address</label>
-                            <input type="email" class="cust-form-input" id="custEmail" placeholder="contact@company.com">
+                            <input type="email" class="cust-form-input" id="custEmail" name="custEmail" placeholder="contact@company.com">
                         </div>
                     </div>
 
                     <div class="cust-form-group full-width">
                         <label class="cust-form-label" for="custWebsite">Website URL</label>
-                        <input type="url" class="cust-form-input" id="custWebsite" placeholder="https://www.company.com">
+                        <input type="url" class="cust-form-input" id="custWebsite" name="custWebsite" placeholder="https://www.company.com">
                     </div>
                 </div>
 
@@ -1267,18 +433,18 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custGstin">GSTIN / Tax ID</label>
-                            <input type="text" class="cust-form-input" id="custGstin" placeholder="15-character GSTIN" maxlength="15">
+                            <input type="text" class="cust-form-input" id="custGstin" name="custGstin" placeholder="15-character GSTIN" maxlength="15">
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custPan">PAN Number</label>
-                            <input type="text" class="cust-form-input" id="custPan" placeholder="10-character PAN" maxlength="10">
+                            <input type="text" class="cust-form-input" id="custPan" name="custPan" placeholder="10-character PAN" maxlength="10">
                         </div>
                     </div>
 
                     <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custTaxCategory">Tax Category</label>
-                            <select class="cust-form-select" id="custTaxCategory">
+                            <select class="cust-form-select" id="custTaxCategory" name="custTaxCategory">
                                 <option value="regular">Regular / Registered Business</option>
                                 <option value="composition">Composition Scheme</option>
                                 <option value="unregistered">Unregistered Consumer</option>
@@ -1288,7 +454,7 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custPos">Place of Supply (State)</label>
-                            <input type="text" class="cust-form-input" id="custPos" placeholder="e.g. 27-Maharashtra">
+                            <input type="text" class="cust-form-input" id="custPos" name="custPos" placeholder="e.g. 27-Maharashtra">
                         </div>
                     </div>
                 </div>
@@ -1298,28 +464,28 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-block-header">Address Details</div>
                     <div class="cust-form-group full-width">
                         <label class="cust-form-label" for="custAddressLine1">Address Line 1</label>
-                        <input type="text" class="cust-form-input" id="custAddressLine1" placeholder="Street, Building, Industrial Estate">
+                        <input type="text" class="cust-form-input" id="custAddressLine1" name="custAddressLine1" placeholder="Street, Building, Industrial Estate">
                     </div>
 
                     <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custCity">City / District</label>
-                            <input type="text" class="cust-form-input" id="custCity" placeholder="City">
+                            <input type="text" class="cust-form-input" id="custCity" name="custCity" placeholder="City">
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custState">State</label>
-                            <input type="text" class="cust-form-input" id="custState" placeholder="State">
+                            <input type="text" class="cust-form-input" id="custState" name="custState" placeholder="State">
                         </div>
                     </div>
 
                     <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custPincode">Postal / PIN Code</label>
-                            <input type="text" class="cust-form-input" id="custPincode" placeholder="Pincode">
+                            <input type="text" class="cust-form-input" id="custPincode" name="custPincode" placeholder="Pincode">
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custCountry">Country</label>
-                            <input type="text" class="cust-form-input" id="custCountry" value="India">
+                            <input type="text" class="cust-form-input" id="custCountry" name="custCountry" value="India">
                         </div>
                     </div>
                 </div>
@@ -1329,7 +495,7 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-block-header">Payment &amp; Terms</div>
                     <div class="cust-form-group full-width">
                         <label class="cust-form-label" for="custPaymentTerms">Payment Terms</label>
-                        <select class="cust-form-select" id="custPaymentTerms">
+                        <select class="cust-form-select" id="custPaymentTerms" name="custPaymentTerms">
                             <option value="net30">Net 30 Days</option>
                             <option value="net15">Net 15 Days</option>
                             <option value="net45">Net 45 Days</option>
@@ -1340,7 +506,7 @@ include_once 'viros_includes/viros_header.php';
 
                     <div class="cust-form-group full-width">
                         <label class="cust-form-label" for="custRemarks">Internal Remarks / Notes</label>
-                        <textarea class="cust-form-textarea" id="custRemarks" placeholder="Internal instructions, credit history, special pricing notes..."></textarea>
+                        <textarea class="cust-form-textarea" id="custRemarks" name="custRemarks" placeholder="Internal instructions, credit history, special pricing notes..."></textarea>
                     </div>
                 </div>
             </form>
@@ -1432,11 +598,11 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Payment Terms</span>
-                            <span class="cust-view-txt">Net 30 Days</span>
+                            <span class="cust-view-txt" id="prevPaymentTerms">Net 30 Days</span>
                         </div>
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Billing Currency</span>
-                            <span class="cust-view-txt">INR (₹)</span>
+                            <span class="cust-view-txt" id="prevCurrency">INR (₹)</span>
                         </div>
                     </div>
                 </div>
