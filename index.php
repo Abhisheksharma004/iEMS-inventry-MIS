@@ -1,11 +1,43 @@
 <?php
 // Start session for login state or notifications
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// 1. Handle Logout Request if redirected here with action=logout
+if (isset($_GET['action']) && $_GET['action'] === 'logout') {
+    if (!empty($_SESSION['user_id'])) {
+        require_once 'viros_config/viros_db.php';
+        if (isset($conn) && $conn) {
+            sqlsrv_query($conn, "UPDATE dbo.ve_users SET logout_count = ISNULL(logout_count, 0) + 1, updated_date = GETDATE() WHERE id = ?", [$_SESSION['user_id']]);
+        }
+    }
+    $_SESSION = [];
+    if (ini_get("session.use_cookies")) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000,
+            $params["path"], $params["domain"],
+            $params["secure"], $params["httponly"]
+        );
+    }
+    session_destroy();
+    header('Location: index.php?logged_out=1');
+    exit;
+}
+
+// 2. If user is already logged in, redirect straight to dashboard
+if (!empty($_SESSION['user_id']) || !empty($_SESSION['user'])) {
+    header('Location: dashboard.php');
+    exit;
+}
+
+// Include database connection
+require_once 'viros_config/viros_db.php';
 
 $error = '';
-$success = '';
+$success = (isset($_GET['logged_out']) && $_GET['logged_out'] == '1') ? 'You have been successfully logged out.' : '';
 
-// Handle form submission
+// Handle traditional form submission (fallback)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $login_input = trim($_POST['username'] ?? '');
     $password = trim($_POST['password'] ?? '');
@@ -14,15 +46,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($login_input) || empty($password)) {
         $error = 'Please enter both username/email and password.';
     } else {
-        // Placeholder check - replace with your database authentication logic
-        if (($login_input === 'admin@iems.com' || $login_input === 'admin') && $password === 'admin123') {
-            $_SESSION['user'] = $login_input;
-            header('Location: dashboard.php');
-            exit;
+        // Query user from ve_users table
+        $sql = "SELECT * FROM dbo.ve_users WHERE username = ? OR email = ?";
+        $params = [$login_input, $login_input];
+        $stmt = sqlsrv_query($conn, $sql, $params);
+
+        if ($stmt && ($user = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC))) {
+            // Check password (supports hashed password or plain text fallback)
+            $password_valid = password_verify($password, $user['password']) || 
+                              password_verify($password, $user['confirm_password'] ?? '') || 
+                              ($password === $user['password']) || 
+                              ($password === ($user['confirm_password'] ?? ''));
+
+            if ($password_valid) {
+                // Update login count and last login timestamp
+                $updateSql = "UPDATE dbo.ve_users SET login_count = ISNULL(login_count, 0) + 1, last_login = GETDATE(), updated_date = GETDATE() WHERE id = ?";
+                sqlsrv_query($conn, $updateSql, [$user['id']]);
+
+                // Store session details
+                $_SESSION['user_id']    = $user['id'];
+                $_SESSION['user']       = $user['username'];
+                $_SESSION['user_name']  = $user['name'];
+                $_SESSION['user_email'] = $user['email'];
+                $_SESSION['user_role']  = $user['role'];
+
+                header('Location: dashboard.php');
+                exit;
+            } else {
+                $error = 'Incorrect password. Please try again.';
+            }
         } else {
-            $_SESSION['user'] = $login_input;
-            header('Location: dashboard.php');
-            exit;
+            $error = 'No user account found with that username or email.';
         }
     }
 }
@@ -37,6 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="viros_css/viros_style.css">
+    <link rel="stylesheet" href="viros_css/viros_toast.css">
 </head>
 <body>
 
@@ -52,28 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <p class="card-subtitle">Inventory &amp; M.I.S Portal</p>
             </div>
 
-            <?php if (!empty($error)): ?>
-                <div class="alert alert-error">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <line x1="12" y1="8" x2="12" y2="12"></line>
-                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                    </svg>
-                    <span><?= htmlspecialchars($error) ?></span>
-                </div>
-            <?php endif; ?>
-
-            <?php if (!empty($success)): ?>
-                <div class="alert alert-success">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                        <polyline points="22 4 12 14.01 9 11.01"></polyline>
-                    </svg>
-                    <span><?= htmlspecialchars($success) ?></span>
-                </div>
-            <?php endif; ?>
-
-            <form action="index.php" method="POST" autocomplete="on">
+            <form action="index.php" method="POST" autocomplete="on" id="loginForm">
                 <div class="form-group">
                     <label for="username">Email or Username</label>
                     <div class="input-container">
@@ -144,6 +178,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </footer>
     </div>
 
-    <script src="viros_js/viros_script.js"></script>
+    <!-- Global Toast System -->
+    <script src="viros_js/viros_toast.js?v=<?= filemtime(__DIR__ . '/viros_js/viros_toast.js') ?>"></script>
+    <script src="viros_js/viros_script.js?v=<?= filemtime(__DIR__ . '/viros_js/viros_script.js') ?>"></script>
+
+    <?php if (!empty($error)): ?>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                showToast(<?= json_encode($error) ?>, 'error');
+            });
+        </script>
+    <?php endif; ?>
+
+    <?php if (!empty($success)): ?>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                showToast(<?= json_encode($success) ?>, 'success');
+            });
+        </script>
+    <?php endif; ?>
 </body>
 </html>

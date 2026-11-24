@@ -1,0 +1,129 @@
+/**
+ * iEMS - Global Toast Notification Styles
+ * File: viros_css/viros_toast.css
+ * Ultra-clean, compact top-right toast notification
+ */
+
+.viros-toast-container {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 999999;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    pointer-events: none;
+}
+
+.viros-toast {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 7px 11px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
+    font-size: 12px;
+    font-weight: 500;
+    color: #1e293b;
+    line-height: 1.35;
+    max-width: 320px;
+    animation: virosToastSlide 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+@keyframes virosToastSlide {
+    from {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.viros-toast.toast-hiding {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+}
+
+/* Icon Container */
+.viros-toast-icon {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+}
+
+.viros-toast-icon svg {
+    width: 14px;
+    height: 14px;
+}
+
+/* Message Text */
+.viros-toast-msg {
+    color: #1e293b;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 260px;
+}
+
+/* Toast Variants */
+.viros-toast.toast-error {
+    border-left: 3px solid #ef4444;
+}
+.viros-toast.toast-error .viros-toast-icon {
+    color: #ef4444;
+}
+
+.viros-toast.toast-success {
+    border-left: 3px solid #10b981;
+}
+.viros-toast.toast-success .viros-toast-icon {
+    color: #10b981;
+}
+
+.viros-toast.toast-info {
+    border-left: 3px solid #3b82f6;
+}
+.viros-toast.toast-info .viros-toast-icon {
+    color: #3b82f6;
+}
+
+.viros-toast.toast-warning {
+    border-left: 3px solid #f59e0b;
+}
+.viros-toast.toast-warning .viros-toast-icon {
+    color: #f59e0b;
+}
+
+/* Close Button */
+.viros-toast-close {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    cursor: pointer;
+    padding: 0 0 0 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    line-height: 1;
+    opacity: 0.6;
+    transition: opacity 0.15s ease;
+    flex-shrink: 0;
+}
+
+.viros-toast-close:hover {
+    opacity: 1;
+    color: #0f172a;
+}

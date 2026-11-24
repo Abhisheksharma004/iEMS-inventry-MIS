@@ -3,14 +3,27 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$current_user = $_SESSION['user'] ?? 'admin@iems.com';
-$user_display_name = (strpos($current_user, '@') !== false) ? explode('@', $current_user)[0] : $current_user;
+// Authentication Guard: Redirect guests to login page
+if (empty($_SESSION['user_id']) && empty($_SESSION['user'])) {
+    header('Location: index.php');
+    exit;
+}
+
+$current_user = $_SESSION['user'] ?? 'admin';
+$user_display_name = $_SESSION['user_name'] ?? (strpos($current_user, '@') !== false ? explode('@', $current_user)[0] : $current_user);
 $user_display_name = ucfirst($user_display_name);
 
 $page_title = $page_title ?? 'Home';
 
-// Handle logout
+// Handle logout with logout_count tracking in ve_users
 if (isset($_GET['action']) && $_GET['action'] === 'logout') {
+    if (!empty($_SESSION['user_id'])) {
+        require_once __DIR__ . '/../viros_config/viros_db.php';
+        if (isset($conn) && $conn) {
+            sqlsrv_query($conn, "UPDATE dbo.ve_users SET logout_count = ISNULL(logout_count, 0) + 1, updated_date = GETDATE() WHERE id = ?", [$_SESSION['user_id']]);
+        }
+    }
+    session_unset();
     session_destroy();
     header('Location: index.php');
     exit;
@@ -26,6 +39,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'logout') {
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="viros_css/viros_dashboard.css">
+    <link rel="stylesheet" href="viros_css/viros_toast.css">
 </head>
 <body class="sidebar-collapsed">
 
@@ -80,7 +94,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'logout') {
                                 <span>Profile</span>
                             </a>
                             <div class="user-dropdown-divider"></div>
-                            <a href="index.php?action=logout" class="user-dropdown-item logout-action">
+                            <a href="logout.php" class="user-dropdown-item logout-action">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
                                     <polyline points="16 17 21 12 16 7"></polyline>

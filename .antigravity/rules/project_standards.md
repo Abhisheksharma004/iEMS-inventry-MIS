@@ -7,6 +7,7 @@ Har ek aage ke design aur development me ye strict rules follow honge:
 - **JavaScript Files**: Hamesha `viros_js/` folder ke andar honge, aur har file ka naam `viros_` prefix se start hoga (e.g. `viros_script.js`, `viros_auth.js`).
 - **Images & Assets**: Hamesha `viros_images/` folder ke andar honge, aur har file me `viros_` prefix hoga (e.g. `viros_logo.png`, `viros_favicon.ico`).
 - **Config & Database Files**: Hamesha `viros_config/` folder ke andar honge, aur har file me `viros_` prefix hoga (e.g. `viros_db.php`, `viros_config.php`).
+- **API Endpoints**: Hamesha `viros_api/` folder ke andar honge, aur har file me `viros_` prefix hoga (e.g. `viros_login.php`, `viros_logout.php`).
 - **Settings & Constants Files**: Hamesha `viros_settings/` folder ke andar honge, aur har file me `viros_` prefix hoga (e.g. `viros_settings.php`).
 - **PHP Includes / Components** (agar alag bane): `viros_includes/` with `viros_header.php`, `viros_footer.php`, etc.
 

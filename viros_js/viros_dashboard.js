@@ -122,4 +122,14 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     }
+
+    // 6. Direct & Reliable Logout Handler
+    document.querySelectorAll('.logout-action').forEach(function (logoutLink) {
+        logoutLink.addEventListener('click', function (e) {
+            e.preventDefault();
+            logoutLink.style.opacity = '0.5';
+            logoutLink.style.pointerEvents = 'none';
+            window.location.href = 'logout.php';
+        });
+    });
 });
