@@ -42,7 +42,7 @@ include_once 'viros_includes/viros_header.php';
                 </svg>
             </a>
 
-            <a href="#new-customer" class="shortcut-pill">
+            <a href="customers.php?action=new" class="shortcut-pill">
                 <span>New Customer</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <line x1="7" y1="17" x2="17" y2="7"></line>

@@ -7,6 +7,12 @@
     </div> <!-- End .erp-container -->
 
     <script src="viros_js/viros_toast.js?v=<?= filemtime(__DIR__ . '/../viros_js/viros_toast.js') ?>"></script>
+    <script src="viros_js/viros_dropdown.js?v=<?= filemtime(__DIR__ . '/../viros_js/viros_dropdown.js') ?>"></script>
     <script src="viros_js/viros_dashboard.js?v=<?= filemtime(__DIR__ . '/../viros_js/viros_dashboard.js') ?>"></script>
+    <?php if (!empty($extra_js)): ?>
+        <?php foreach ((array)$extra_js as $js_file): ?>
+            <script src="<?= htmlspecialchars($js_file) ?>?v=<?= file_exists(__DIR__ . '/../' . $js_file) ? filemtime(__DIR__ . '/../' . $js_file) : time() ?>"></script>
+        <?php endforeach; ?>
+    <?php endif; ?>
 </body>
 </html>

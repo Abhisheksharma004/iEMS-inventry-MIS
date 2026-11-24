@@ -1,0 +1,231 @@
+/**
+ * iEMS - Global Searchable Dropdown Styles
+ * File: viros_css/viros_dropdown.css
+ * Ultra-compact, clean ERP Dashboard aesthetic
+ */
+
+.viros-dropdown-container {
+    position: relative;
+    display: inline-block;
+    width: 100%;
+    vertical-align: middle;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+
+/* Inherit width from filter boxes */
+.cust-filter-left .viros-dropdown-container {
+    width: auto;
+    min-width: 130px;
+}
+
+/* Trigger Button */
+.viros-dropdown-trigger {
+    width: 100%;
+    height: 26px;
+    padding: 0 22px 0 8px;
+    border: 1px solid var(--erp-border, #e2e8f0);
+    border-radius: 4px;
+    background: #ffffff;
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    position: relative;
+    user-select: none;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* Form variant (28px height) */
+.cust-form-group .viros-dropdown-trigger {
+    height: 28px;
+}
+
+.viros-dropdown-trigger:hover {
+    border-color: #cbd5e1;
+}
+
+.viros-dropdown-container.open .viros-dropdown-trigger {
+    border-color: #0f172a;
+    box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.05);
+}
+
+.viros-dropdown-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-right: 4px;
+}
+
+.viros-dropdown-arrow {
+    position: absolute;
+    right: 7px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+    pointer-events: none;
+    transition: transform 0.15s ease;
+}
+
+.viros-dropdown-container.open .viros-dropdown-arrow {
+    transform: translateY(-50%) rotate(180deg);
+}
+
+/* Floating Dropdown Menu */
+.viros-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 3px);
+    left: 0;
+    min-width: 100%;
+    width: max-content;
+    max-width: 280px;
+    background: #ffffff;
+    border: 1px solid var(--erp-border, #e2e8f0);
+    border-radius: 5px;
+    box-shadow: 0 8px 20px -3px rgba(0, 0, 0, 0.08), 0 3px 6px -2px rgba(0, 0, 0, 0.04);
+    z-index: 999999;
+    display: none;
+    flex-direction: column;
+    padding: 4px;
+    box-sizing: border-box;
+    animation: virosMenuIn 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes virosMenuIn {
+    from {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.viros-dropdown-container.open .viros-dropdown-menu {
+    display: flex;
+}
+
+/* Dropdown Menu Position Above if Near Bottom */
+.viros-dropdown-container.dropup .viros-dropdown-menu {
+    top: auto;
+    bottom: calc(100% + 3px);
+}
+
+/* Search Box Inside Menu */
+.viros-dropdown-search-wrap {
+    position: relative;
+    padding: 2px 2px 4px 2px;
+    border-bottom: 1px solid #f1f5f9;
+    margin-bottom: 3px;
+}
+
+.viros-dropdown-search-icon {
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    color: #94a3b8;
+    pointer-events: none;
+}
+
+.viros-dropdown-search-input {
+    width: 100%;
+    height: 24px;
+    padding: 0 6px 0 22px;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    font-size: 11px;
+    font-family: inherit;
+    color: #0f172a;
+    background: #f8fafc;
+    box-sizing: border-box;
+    outline: none;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.viros-dropdown-search-input:focus {
+    background: #ffffff;
+    border-color: #94a3b8;
+}
+
+/* Options List Container */
+.viros-dropdown-options-list {
+    max-height: 180px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+/* Custom Scrollbar for Options List */
+.viros-dropdown-options-list::-webkit-scrollbar {
+    width: 4px;
+}
+.viros-dropdown-options-list::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+
+/* Individual Option Item */
+.viros-dropdown-option {
+    padding: 5px 8px;
+    border-radius: 3px;
+    font-size: 11px;
+    color: #334155;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    transition: background 0.1s ease, color 0.1s ease;
+    user-select: none;
+}
+
+.viros-dropdown-option:hover,
+.viros-dropdown-option.highlighted {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+.viros-dropdown-option.selected {
+    background: #f8fafc;
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.viros-dropdown-option-check {
+    display: none;
+    color: #0f172a;
+    flex-shrink: 0;
+}
+
+.viros-dropdown-option.selected .viros-dropdown-option-check {
+    display: inline-flex;
+}
+
+/* Empty State (No Search Match) */
+.viros-dropdown-empty {
+    padding: 10px 8px;
+    font-size: 10.5px;
+    color: #94a3b8;
+    text-align: center;
+    display: none;
+}
+
+.viros-dropdown-empty.visible {
+    display: block;
+}

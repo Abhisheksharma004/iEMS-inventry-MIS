@@ -40,6 +40,12 @@ if (isset($_GET['action']) && $_GET['action'] === 'logout') {
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="viros_css/viros_dashboard.css">
     <link rel="stylesheet" href="viros_css/viros_toast.css">
+    <link rel="stylesheet" href="viros_css/viros_dropdown.css">
+    <?php if (!empty($extra_css)): ?>
+        <?php foreach ((array)$extra_css as $css_file): ?>
+            <link rel="stylesheet" href="<?= htmlspecialchars($css_file) ?>?v=<?= file_exists(__DIR__ . '/../' . $css_file) ? filemtime(__DIR__ . '/../' . $css_file) : time() ?>">
+        <?php endforeach; ?>
+    <?php endif; ?>
 </head>
 <body class="sidebar-collapsed">
 
