@@ -117,23 +117,23 @@
             </ul>
         </li>
 
-        <!-- Data with Submenu -->
-        <li class="menu-item" id="dataMenu">
-            <div class="menu-link" onclick="toggleSubmenu('dataMenu')" title="Data">
+        <!-- Inventory with Submenu -->
+        <li class="menu-item" id="inventoryMenu">
+            <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="Inventory">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-                        <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
-                        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                        <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                        <line x1="12" y1="22.08" x2="12" y2="12"></line>
                     </svg>
-                    <span>Data</span>
+                    <span>Inventory</span>
                 </div>
                 <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <polyline points="9 18 15 12 9 6"></polyline>
                 </svg>
             </div>
             <ul class="submenu">
-                <li class="submenu-header"><span>Data</span></li>
+                <li class="submenu-header"><span>Inventory</span></li>
                 <li>
                     <a href="#customer-po" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -158,7 +158,29 @@
                         <span>Customer Data Sheet</span>
                     </a>
                 </li>
+                <li>
+                    <a href="#rm-store" class="submenu-link">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M3 9l1-4h16l1 4"></path>
+                            <path d="M4 9v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9"></path>
+                            <path d="M9 21V13h6v8"></path>
+                        </svg>
+                        <span>RM Store</span>
+                    </a>
+                </li>
             </ul>
+        </li>
+
+        <li class="menu-item">
+            <a href="#mes" class="menu-link" title="MES">
+                <div class="menu-link-left">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M2 20h20"></path>
+                        <path d="M5 20V8l5 4V8l5 4V4h5v16"></path>
+                    </svg>
+                    <span>MES</span>
+                </div>
+            </a>
         </li>
 
         <li class="menu-item">
