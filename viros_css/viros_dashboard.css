@@ -1,0 +1,930 @@
+:root {
+    --erp-bg: #f8fafc;
+    --erp-surface: #ffffff;
+    --erp-text: #1e293b;
+    --erp-text-secondary: #64748b;
+    --erp-text-muted: #94a3b8;
+    --erp-border: #e2e8f0;
+    --erp-border-light: #f1f5f9;
+    --erp-primary: #1e293b;
+    --erp-primary-hover: #0f172a;
+    --erp-sidebar-width: 200px;
+    --erp-sidebar-collapsed-width: 52px; /* Mini icon-only width */
+    --erp-header-height: 44px;
+    --erp-radius: 8px;
+    --transition: all 0.15s ease;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+    background-color: var(--erp-bg);
+    color: var(--erp-text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Container */
+.erp-container {
+    display: flex;
+    min-height: 100vh;
+}
+
+/* ==========================================================================
+   ERPNext Style Sidebar (Full & Mini Collapsed Mode)
+   ========================================================================== */
+.erp-sidebar {
+    width: var(--erp-sidebar-width);
+    background-color: #ffffff;
+    border-right: 1px solid var(--erp-border);
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 100;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none; /* Hide scrollbar in Firefox */
+    -ms-overflow-style: none; /* Hide scrollbar in IE & Edge */
+    transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.erp-sidebar::-webkit-scrollbar {
+    display: none; /* Hide scrollbar in Chrome, Safari & Edge */
+    width: 0;
+    height: 0;
+}
+
+.sidebar-top-brand {
+    padding: 12px 14px 10px 14px;
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--erp-border-light);
+    user-select: none;
+    transition: padding 0.2s ease;
+}
+
+.sidebar-brand-link {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    text-decoration: none;
+    color: var(--erp-text);
+    width: 100%;
+}
+
+.sidebar-company-logo {
+    height: 26px;
+    width: auto;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.company-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--erp-text);
+    letter-spacing: -0.2px;
+    white-space: nowrap;
+    transition: opacity 0.15s ease;
+}
+
+.sidebar-menu {
+    list-style: none;
+    padding: 6px 8px;
+    flex: 1;
+    transition: padding 0.2s ease;
+}
+
+.menu-item {
+    margin-bottom: 2px;
+}
+
+.menu-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--erp-text);
+    text-decoration: none;
+    transition: var(--transition);
+    cursor: pointer;
+}
+
+.menu-link:hover {
+    background-color: #f1f5f9;
+}
+
+.menu-link.active {
+    background-color: #f1f5f9;
+    font-weight: 600;
+}
+
+.menu-link-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.menu-link-left svg {
+    width: 14px;
+    height: 14px;
+    color: var(--erp-text-secondary);
+    flex-shrink: 0;
+}
+
+.menu-arrow {
+    width: 12px;
+    height: 12px;
+    color: var(--erp-text-muted);
+    transition: transform 0.2s ease;
+}
+
+.menu-item.open > .menu-link .menu-arrow {
+    transform: rotate(90deg);
+}
+
+.submenu {
+    list-style: none;
+    padding-left: 24px;
+    margin-top: 2px;
+    margin-bottom: 4px;
+    display: none;
+}
+
+.menu-item.open > .submenu {
+    display: block;
+}
+
+.submenu-header {
+    display: none;
+}
+
+.submenu-link {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    color: var(--erp-text-secondary);
+    text-decoration: none;
+    border-radius: 4px;
+    transition: var(--transition);
+}
+
+.submenu-icon {
+    width: 12px;
+    height: 12px;
+    color: var(--erp-text-muted);
+    flex-shrink: 0;
+    transition: var(--transition);
+}
+
+.submenu-link:hover {
+    color: var(--erp-text);
+    background-color: #f8fafc;
+}
+
+.submenu-link:hover .submenu-icon {
+    color: var(--erp-text);
+}
+
+/* Sidebar Bottom Collapse Button - Soft & Minimalist */
+.sidebar-bottom-collapse {
+    padding: 6px 8px;
+    border-top: 1px solid var(--erp-border-light);
+    margin-top: auto;
+    background: transparent;
+}
+
+.sidebar-bottom-toggle-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--erp-text-secondary);
+    cursor: pointer;
+    transition: var(--transition);
+    outline: none;
+}
+
+.sidebar-bottom-toggle-btn:hover {
+    background-color: #f1f5f9;
+    color: var(--erp-text);
+}
+
+.sidebar-bottom-toggle-btn svg {
+    color: var(--erp-text-muted);
+    transition: color 0.15s ease;
+}
+
+.sidebar-bottom-toggle-btn:hover svg {
+    color: var(--erp-text);
+}
+
+.sidebar-bottom-toggle-btn .collapse-icon-collapsed {
+    display: none;
+}
+
+.sidebar-bottom-toggle-btn .collapse-icon-expanded {
+    display: inline-block;
+}
+
+/* ==========================================================================
+   MINI / ICON-ONLY COLLAPSED STATE
+   ========================================================================== */
+body.sidebar-collapsed .erp-sidebar,
+.erp-sidebar.collapsed {
+    width: var(--erp-sidebar-collapsed-width) !important;
+    transform: none !important; /* Keep visible on screen */
+    overflow: visible !important; /* Allows flyout popup on hover */
+}
+
+body.sidebar-collapsed .erp-main {
+    margin-left: var(--erp-sidebar-collapsed-width) !important;
+    width: calc(100% - var(--erp-sidebar-collapsed-width)) !important;
+}
+
+/* Mini Header / Logo */
+body.sidebar-collapsed .sidebar-top-brand,
+.erp-sidebar.collapsed .sidebar-top-brand {
+    padding: 10px 0;
+    justify-content: center;
+}
+
+body.sidebar-collapsed .sidebar-brand-link,
+.erp-sidebar.collapsed .sidebar-brand-link {
+    justify-content: center;
+    gap: 0;
+}
+
+body.sidebar-collapsed .company-name,
+.erp-sidebar.collapsed .company-name {
+    display: none !important;
+}
+
+body.sidebar-collapsed .sidebar-company-logo,
+.erp-sidebar.collapsed .sidebar-company-logo {
+    height: 22px;
+}
+
+/* Mini Menu Items (Center icons, hide text & submenus) */
+body.sidebar-collapsed .sidebar-menu,
+.erp-sidebar.collapsed .sidebar-menu {
+    padding: 6px 4px;
+    overflow: visible;
+}
+
+body.sidebar-collapsed .menu-item,
+.erp-sidebar.collapsed .menu-item {
+    position: relative;
+}
+
+body.sidebar-collapsed .menu-link,
+.erp-sidebar.collapsed .menu-link {
+    justify-content: center;
+    padding: 7px 0;
+    border-radius: 6px;
+}
+
+body.sidebar-collapsed .menu-link-left,
+.erp-sidebar.collapsed .menu-link-left {
+    justify-content: center;
+    gap: 0;
+}
+
+body.sidebar-collapsed .menu-link-left span,
+.erp-sidebar.collapsed .menu-link-left span,
+body.sidebar-collapsed .menu-arrow,
+.erp-sidebar.collapsed .menu-arrow {
+    display: none !important;
+}
+
+body.sidebar-collapsed .menu-link-left svg,
+.erp-sidebar.collapsed .menu-link-left svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* Normal state in mini mode: hide submenu */
+body.sidebar-collapsed .submenu,
+.erp-sidebar.collapsed .submenu {
+    display: none;
+}
+
+/* Active icon highlight when open in collapsed mode */
+body.sidebar-collapsed .menu-item.open > .menu-link,
+.erp-sidebar.collapsed .menu-item.open > .menu-link {
+    background-color: #eceff1;
+    color: var(--erp-primary);
+}
+
+/* Click-activated flyout state in collapsed mini mode */
+body.sidebar-collapsed .menu-item.open > .submenu,
+.erp-sidebar.collapsed .menu-item.open > .submenu {
+    display: block !important;
+    position: absolute;
+    left: calc(var(--erp-sidebar-collapsed-width) + 2px);
+    top: 0;
+    min-width: 175px;
+    background: #ffffff;
+    border: 1px solid var(--erp-border);
+    border-radius: 6px;
+    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.12), 0 2px 6px -1px rgba(0, 0, 0, 0.05);
+    padding: 6px;
+    z-index: 1000;
+    margin: 0;
+}
+
+body.sidebar-collapsed .menu-item.open > .submenu .submenu-header,
+.erp-sidebar.collapsed .menu-item.open > .submenu .submenu-header {
+    display: block !important;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--erp-text);
+    padding: 4px 8px 6px 8px;
+    border-bottom: 1px solid var(--erp-border-light);
+    margin-bottom: 4px;
+}
+
+body.sidebar-collapsed .menu-item.open > .submenu .submenu-link,
+.erp-sidebar.collapsed .menu-item.open > .submenu .submenu-link {
+    display: flex !important;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 8px;
+    font-size: 11.5px;
+    color: var(--erp-text);
+    border-radius: 4px;
+}
+
+body.sidebar-collapsed .menu-item.open > .submenu .submenu-link:hover,
+.erp-sidebar.collapsed .menu-item.open > .submenu .submenu-link:hover {
+    background-color: #f1f5f9;
+}
+
+body.sidebar-collapsed .menu-item.open > .submenu .submenu-icon,
+.erp-sidebar.collapsed .menu-item.open > .submenu .submenu-icon {
+    display: inline-block !important;
+    width: 13px !important;
+    height: 13px !important;
+}
+
+/* Mini Bottom Collapse Button in Collapsed Mode */
+body.sidebar-collapsed .sidebar-bottom-collapse,
+.erp-sidebar.collapsed .sidebar-bottom-collapse {
+    padding: 6px 4px;
+    display: flex;
+    justify-content: center;
+}
+
+body.sidebar-collapsed .sidebar-bottom-toggle-btn,
+.erp-sidebar.collapsed .sidebar-bottom-toggle-btn {
+    justify-content: center;
+    padding: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    margin: 0 auto;
+    background: transparent;
+}
+
+body.sidebar-collapsed .sidebar-bottom-toggle-btn:hover,
+.erp-sidebar.collapsed .sidebar-bottom-toggle-btn:hover {
+    background-color: #f1f5f9;
+}
+
+body.sidebar-collapsed .collapse-btn-text,
+.erp-sidebar.collapsed .collapse-btn-text {
+    display: none !important;
+}
+
+body.sidebar-collapsed .sidebar-bottom-toggle-btn .collapse-icon-expanded,
+.erp-sidebar.collapsed .sidebar-bottom-toggle-btn .collapse-icon-expanded {
+    display: none !important;
+}
+
+body.sidebar-collapsed .sidebar-bottom-toggle-btn .collapse-icon-collapsed,
+.erp-sidebar.collapsed .sidebar-bottom-toggle-btn .collapse-icon-collapsed {
+    display: inline-block !important;
+}
+
+/* ==========================================================================
+   Main Content Layout
+   ========================================================================== */
+.erp-main {
+    flex: 1;
+    margin-left: var(--erp-sidebar-width);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    width: calc(100% - var(--erp-sidebar-width));
+    max-width: 100%;
+    transition: margin-left 0.22s cubic-bezier(0.16, 1, 0.3, 1), width 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Header */
+.erp-header {
+    height: 40px;
+    background: #ffffff;
+    border-bottom: 1px solid var(--erp-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    position: sticky;
+    top: 0;
+    z-index: 90;
+}
+
+.header-left-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--erp-text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.mobile-sidebar-toggle-btn {
+    display: none;
+    background: none;
+    border: 1px solid var(--erp-border);
+    border-radius: 4px;
+    padding: 3px 5px;
+    color: var(--erp-text-secondary);
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+}
+
+.mobile-sidebar-toggle-btn:hover {
+    background-color: #f1f5f9;
+    color: var(--erp-text);
+}
+
+.header-page-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--erp-text);
+}
+
+.header-right-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* User Profile Header Menu & Dropdown - Simple Minimal Dashboard Aesthetic */
+.header-user-menu {
+    position: relative;
+    display: inline-block;
+}
+
+.header-user-btn {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 3px 6px;
+    cursor: pointer;
+    transition: var(--transition);
+    outline: none;
+}
+
+.header-user-btn:hover,
+.header-user-menu.open .header-user-btn {
+    background-color: #f1f5f9;
+}
+
+/* Soft neutral avatar circle matching simple dashboard theme */
+.user-avatar-circle {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: #f1f5f9;
+    border: 1px solid var(--erp-border);
+    color: var(--erp-text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: var(--transition);
+}
+
+.header-user-btn:hover .user-avatar-circle,
+.header-user-menu.open .user-avatar-circle {
+    background-color: #e2e8f0;
+    color: var(--erp-text);
+}
+
+.header-user-name {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--erp-text);
+    letter-spacing: -0.2px;
+}
+
+.header-user-caret {
+    color: var(--erp-text-muted);
+    transition: transform 0.15s ease;
+}
+
+.header-user-menu.open .header-user-caret {
+    transform: rotate(180deg);
+}
+
+/* Dropdown Card - Clean Minimalist Box */
+.user-dropdown-panel {
+    display: none;
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    min-width: 160px;
+    background: #ffffff;
+    border: 1px solid var(--erp-border);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.08), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
+    padding: 4px;
+    z-index: 1000;
+    animation: userDropdownAnim 0.12s ease-out;
+}
+
+@keyframes userDropdownAnim {
+    from {
+        opacity: 0;
+        transform: translateY(-3px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.header-user-menu.open .user-dropdown-panel {
+    display: block;
+}
+
+.user-dropdown-header {
+    padding: 6px 8px;
+}
+
+.dropdown-user-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--erp-text);
+    line-height: 1.2;
+}
+
+.dropdown-user-role {
+    font-size: 11px;
+    color: var(--erp-text-muted);
+    margin-top: 1px;
+}
+
+.user-dropdown-divider {
+    height: 1px;
+    background-color: var(--erp-border-light);
+    margin: 3px 0;
+}
+
+.user-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--erp-text);
+    text-decoration: none;
+    transition: var(--transition);
+}
+
+.user-dropdown-item svg {
+    color: var(--erp-text-secondary);
+    transition: color 0.15s ease;
+}
+
+.user-dropdown-item:hover {
+    background-color: #f1f5f9;
+    color: var(--erp-text);
+}
+
+.user-dropdown-item:hover svg {
+    color: var(--erp-text);
+}
+
+.user-dropdown-item.logout-action {
+    color: var(--erp-text);
+}
+
+.user-dropdown-item.logout-action svg {
+    color: var(--erp-text-secondary);
+}
+
+.user-dropdown-item.logout-action:hover {
+    background-color: #fff1f2;
+    color: #e11d48;
+}
+
+.user-dropdown-item.logout-action:hover svg {
+    color: #e11d48;
+}
+
+/* Content Body (Full-Screen Edge-to-Edge with Compact Margins) */
+.erp-body {
+    flex: 1;
+    padding: 10px 14px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+/* ==========================================================================
+   Quick Actions Row (Shortcut Pills with ↗) - Compact & Aligned
+   ========================================================================== */
+.shortcuts-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.shortcut-pill {
+    background: #ffffff;
+    border: 1px solid var(--erp-border);
+    border-radius: 6px;
+    padding: 7px 11px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-decoration: none;
+    color: var(--erp-text);
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+    transition: var(--transition);
+}
+
+.shortcut-pill:hover {
+    border-color: #cbd5e1;
+    background-color: #fafbfc;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+.shortcut-pill svg {
+    color: var(--erp-text-muted);
+    width: 12px;
+    height: 12px;
+    transition: transform 0.15s ease;
+}
+
+.shortcut-pill:hover svg {
+    transform: translate(1px, -1px);
+    color: var(--erp-text);
+}
+
+/* ==========================================================================
+   Two Chart / Report Cards (Profit and Loss, Bank Balance) - Tightly Fitted
+   ========================================================================== */
+.charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.chart-card {
+    background: #ffffff;
+    border: 1px solid var(--erp-border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 165px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.chart-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.chart-card-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--erp-text);
+}
+
+.chart-card-controls {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.chart-pill-btn {
+    background: #ffffff;
+    border: 1px solid var(--erp-border);
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-size: 10.5px;
+    color: var(--erp-text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.chart-pill-btn:hover {
+    background-color: #f8fafc;
+    color: var(--erp-text);
+}
+
+.chart-icon-btn {
+    background: #ffffff;
+    border: 1px solid var(--erp-border);
+    border-radius: 4px;
+    padding: 3px 5px;
+    font-size: 10.5px;
+    color: var(--erp-text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+}
+
+.chart-icon-btn:hover {
+    background-color: #f8fafc;
+}
+
+.chart-card-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 4px 10px;
+}
+
+.chart-empty-icon {
+    width: 28px;
+    height: 28px;
+    background: #f1f5f9;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--erp-text-muted);
+    margin-bottom: 6px;
+}
+
+.chart-empty-text {
+    font-size: 11px;
+    color: var(--erp-text-secondary);
+    max-width: 320px;
+    line-height: 1.35;
+}
+
+.chart-notice-box {
+    background-color: #f8fafc;
+    border: 1px solid #f1f5f9;
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 11px;
+    color: var(--erp-text);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    line-height: 1.4;
+    text-align: left;
+}
+
+.chart-notice-icon {
+    color: #f59e0b;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+/* ==========================================================================
+   Dense KPI Cards (4 Column Grid, Compact & Uniform 8px Gap)
+   ========================================================================== */
+.kpi-dense-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.kpi-card-compact {
+    background: #ffffff;
+    border: 1px solid var(--erp-border);
+    border-radius: 6px;
+    padding: 7px 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 52px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+    transition: var(--transition);
+}
+
+.kpi-card-compact:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+.kpi-card-title {
+    font-size: 11px;
+    color: var(--erp-text-secondary);
+    font-weight: 500;
+    margin-bottom: 2px;
+}
+
+.kpi-card-value {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--erp-text);
+    letter-spacing: -0.2px;
+    line-height: 1.2;
+}
+
+/* ==========================================================================
+   Footer - Compact & Unobtrusive
+   ========================================================================== */
+.erp-footer {
+    padding: 8px 16px;
+    border-top: 1px solid var(--erp-border);
+    background: #ffffff;
+    font-size: 11px;
+    color: var(--erp-text-muted);
+    text-align: center;
+    margin-top: auto;
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+    .shortcuts-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .kpi-dense-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .charts-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .mobile-sidebar-toggle-btn {
+        display: flex;
+    }
+
+    .erp-sidebar {
+        transform: translateX(-100%);
+    }
+
+    .erp-sidebar.open {
+        transform: translateX(0) !important;
+        width: var(--erp-sidebar-width) !important;
+    }
+
+    .erp-main {
+        margin-left: 0 !important;
+    }
+
+    .shortcuts-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .kpi-dense-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+}
