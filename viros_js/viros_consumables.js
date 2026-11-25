@@ -223,6 +223,12 @@ document.addEventListener('DOMContentLoaded', function () {
         consumableForm.addEventListener('submit', function (e) {
             e.preventDefault();
 
+            const catInput = document.getElementById('cnsCategory');
+            if (!catInput || !catInput.value.trim()) {
+                toast('Please select a Category (Consumable or Component).', 'error');
+                return;
+            }
+
             const nameInput = document.getElementById('cnsName');
             if (!nameInput || !nameInput.value.trim()) {
                 toast('Consumable / Chemical Name is required.', 'error');

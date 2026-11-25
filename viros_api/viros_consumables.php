@@ -23,16 +23,8 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if ($action === 'next_code') {
     $category = trim($_GET['category'] ?? '');
     $prefix = 'CNS';
-    if (stripos($category, 'paste') !== false) {
-        $prefix = 'CNS-SLP';
-    } elseif (stripos($category, 'bar') !== false) {
-        $prefix = 'CNS-BAR';
-    } elseif (stripos($category, 'flux') !== false) {
-        $prefix = 'CNS-FLX';
-    } elseif (stripos($category, 'pest') !== false) {
-        $prefix = 'CNS-PST';
-    } elseif (stripos($category, 'clean') !== false || stripos($category, 'solvent') !== false) {
-        $prefix = 'CNS-SLV';
+    if (stripos($category, 'component') !== false) {
+        $prefix = 'CMP';
     }
 
     $sql = "SELECT TOP 1 consumable_code FROM [dbo].[ve_consumables] WHERE consumable_code LIKE ? ORDER BY consumable_code DESC";
@@ -124,7 +116,11 @@ if ($action === 'save') {
         $code = sprintf("CNS-%03d", $nextNum);
     }
 
-    $category     = trim($_POST['category'] ?? $_POST['cnsCategory'] ?? 'Solder Paste');
+    $category     = trim($_POST['category'] ?? $_POST['cnsCategory'] ?? '');
+    if (empty($category)) {
+        echo json_encode(['status' => false, 'message' => 'Category is required.']);
+        exit;
+    }
     $uom          = trim($_POST['uom'] ?? $_POST['cnsUom'] ?? 'Kg');
     $customerCode = trim($_POST['customer_code'] ?? $_POST['cnsCustomerCode'] ?? 'ALL');
     $minReorder   = floatval($_POST['min_reorder_level'] ?? $_POST['cnsMinReorder'] ?? 5.00);
@@ -285,7 +281,7 @@ if ($action === 'sample_csv') {
     fputcsv($output, [
         'CNS-SLP-010',
         'Solder Paste Sn63/Pb37 Water Washable',
-        'Solder Paste',
+        'Consumable',
         'Kg',
         'ALL',
         '10.00',
@@ -381,7 +377,7 @@ if ($action === 'import') {
             $code = 'CNS-' . uniqid();
         }
 
-        $category = isset($colMap['category']) ? trim($row[$colMap['category']] ?? 'Solder Paste') : 'Solder Paste';
+        $category = isset($colMap['category']) ? trim($row[$colMap['category']] ?? 'Consumable') : 'Consumable';
         $uom = isset($colMap['uom']) ? trim($row[$colMap['uom']] ?? 'Kg') : 'Kg';
         $customer = isset($colMap['customer']) ? trim($row[$colMap['customer']] ?? 'ALL') : 'ALL';
         $minReorder = isset($colMap['reorder']) ? floatval($row[$colMap['reorder']] ?? 5.00) : 5.00;

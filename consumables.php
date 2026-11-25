@@ -189,13 +189,8 @@ include_once 'viros_includes/viros_header.php';
 
                     <select class="cust-filter-select" id="categoryFilter" aria-label="Filter by Category">
                         <option value="">All Categories</option>
-                        <option value="solder paste">Solder Paste</option>
-                        <option value="solder bar">Solder Bar</option>
-                        <option value="flux & activators">Flux &amp; Activators</option>
-                        <option value="cleaning & solvents">Cleaning &amp; Solvents</option>
-                        <option value="pest & tip care">Pest &amp; Tip Care</option>
-                        <option value="adhesives & tapes">Adhesives &amp; Tapes</option>
-                        <option value="solder wire">Solder Wire</option>
+                        <option value="consumable">Consumable</option>
+                        <option value="component">Component</option>
                     </select>
 
                     <select class="cust-filter-select" id="uomFilter" aria-label="Filter by UOM">
@@ -386,15 +381,10 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="cnsCategory">Category <span class="req">*</span></label>
-                            <select class="cust-form-select" id="cnsCategory" name="cnsCategory">
-                                <option value="Solder Paste">Solder Paste</option>
-                                <option value="Solder Bar">Solder Bar</option>
-                                <option value="Flux & Activators">Flux &amp; Activators</option>
-                                <option value="Cleaning & Solvents">Cleaning &amp; Solvents</option>
-                                <option value="Pest & Tip Care">Pest &amp; Tip Care</option>
-                                <option value="Adhesives & Tapes">Adhesives &amp; Tapes</option>
-                                <option value="Solder Wire">Solder Wire</option>
-                                <option value="Other">Other Consumables</option>
+                            <select class="cust-form-select" id="cnsCategory" name="cnsCategory" required>
+                                <option value="">-- Select Category --</option>
+                                <option value="Consumable">Consumable</option>
+                                <option value="Component">Component</option>
                             </select>
                         </div>
                     </div>
