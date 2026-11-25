@@ -72,18 +72,27 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const statusGroup = document.getElementById('cnsStatusGroup');
         const codeInput = document.getElementById('cnsCode');
+        const idInput = document.getElementById('cnsId');
 
         if (mode === 'edit' && data) {
             const code = data.consumable_code || '';
             if (drawerTitle) drawerTitle.textContent = 'Edit Consumable (' + code + ')';
             if (statusGroup) statusGroup.style.display = 'block';
-            if (codeInput) codeInput.readOnly = true;
+            if (codeInput) {
+                codeInput.readOnly = false;
+                codeInput.dataset.manual = '1';
+            }
+            if (idInput) idInput.value = data.id || '';
             populateForm(data);
             if (window.VirosDropdown && consumableForm) window.VirosDropdown.sync(consumableForm);
         } else {
             if (drawerTitle) drawerTitle.textContent = 'New Consumable';
             if (statusGroup) statusGroup.style.display = 'none';
-            if (codeInput) codeInput.readOnly = false;
+            if (codeInput) {
+                codeInput.readOnly = false;
+                delete codeInput.dataset.manual;
+            }
+            if (idInput) idInput.value = '';
             if (consumableForm) {
                 consumableForm.reset();
                 if (window.VirosDropdown) window.VirosDropdown.sync(consumableForm);
@@ -114,12 +123,26 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(() => {});
     }
 
-    // Update code prefix on category change during 'add' mode
+    // Track manual edits to code input so category change doesn't overwrite user's custom code
+    const codeInputEl = document.getElementById('cnsCode');
+    if (codeInputEl) {
+        codeInputEl.addEventListener('input', function () {
+            if (this.value.trim() !== '') {
+                this.dataset.manual = '1';
+            } else {
+                delete this.dataset.manual;
+            }
+        });
+    }
+
+    // Update code prefix on category change during 'add' mode (only if user hasn't entered a custom code)
     const catSelect = document.getElementById('cnsCategory');
     if (catSelect) {
         catSelect.addEventListener('change', function () {
             const codeInput = document.getElementById('cnsCode');
-            if (codeInput && !codeInput.readOnly) {
+            const idInput = document.getElementById('cnsId');
+            const isAddMode = !idInput || !idInput.value;
+            if (codeInput && isAddMode && !codeInput.dataset.manual) {
                 fetchNextCode();
             }
         });

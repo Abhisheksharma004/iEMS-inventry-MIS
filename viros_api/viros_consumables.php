@@ -116,6 +116,7 @@ if ($action === 'save') {
         $code = sprintf("CNS-%03d", $nextNum);
     }
 
+    $id           = intval($_POST['id'] ?? $_POST['cnsId'] ?? 0);
     $category     = trim($_POST['category'] ?? $_POST['cnsCategory'] ?? '');
     if (empty($category)) {
         echo json_encode(['status' => false, 'message' => 'Category is required.']);
@@ -129,22 +130,25 @@ if ($action === 'save') {
     $status       = strtolower(trim($_POST['status'] ?? $_POST['cnsStatus'] ?? 'active'));
     $remarks      = trim($_POST['remarks'] ?? $_POST['cnsRemarks'] ?? '');
 
-    // Check if exists
-    $checkSql = "SELECT id FROM [dbo].[ve_consumables] WHERE consumable_code = ?";
-    $checkStmt = sqlsrv_query($conn, $checkSql, [$code]);
-    $exists = ($checkStmt && sqlsrv_has_rows($checkStmt));
+    if ($id > 0) {
+        // Edit mode: ensure new code doesn't collide with another record
+        $dupStmt = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_consumables] WHERE consumable_code = ? AND id <> ?", [$code, $id]);
+        if ($dupStmt && sqlsrv_has_rows($dupStmt)) {
+            http_response_code(400);
+            echo json_encode(['status' => false, 'message' => "Consumable Code {$code} already exists."]);
+            exit;
+        }
 
-    if ($exists) {
         $upSql = "
             UPDATE [dbo].[ve_consumables] SET
-                consumable_name = ?, category = ?, uom = ?, customer_code = ?,
+                consumable_code = ?, consumable_name = ?, category = ?, uom = ?, customer_code = ?,
                 min_reorder_level = ?, storage_condition = ?, shelf_life_days = ?,
                 status = ?, remarks = ?, updated_at = GETDATE()
-            WHERE consumable_code = ?
+            WHERE id = ?
         ";
         $upParams = [
-            $name, $category, $uom, $customerCode, $minReorder,
-            $storage, $shelfLife, $status, $remarks, $code
+            $code, $name, $category, $uom, $customerCode, $minReorder,
+            $storage, $shelfLife, $status, $remarks, $id
         ];
         $stmt = sqlsrv_query($conn, $upSql, $upParams);
         if ($stmt === false) {
@@ -154,6 +158,15 @@ if ($action === 'save') {
         }
         echo json_encode(['status' => true, 'action' => 'update', 'message' => "Consumable {$code} updated successfully.", 'consumable_code' => $code]);
     } else {
+        // Add mode: duplicate check by code (do NOT update existing record)
+        $checkSql = "SELECT id FROM [dbo].[ve_consumables] WHERE consumable_code = ?";
+        $checkStmt = sqlsrv_query($conn, $checkSql, [$code]);
+        if ($checkStmt && sqlsrv_has_rows($checkStmt)) {
+            http_response_code(400);
+            echo json_encode(['status' => false, 'message' => "Duplicate Consumable Code: {$code} already exists."]);
+            exit;
+        }
+
         $insSql = "
             INSERT INTO [dbo].[ve_consumables] (
                 consumable_code, consumable_name, category, uom, customer_code,

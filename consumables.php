@@ -1,5 +1,5 @@
 <?php
-$page_title = "Consumables";
+$page_title = "Consumables / Components";
 $extra_css  = ['viros_css/viros_customers.css'];
 $extra_js   = ['viros_js/viros_consumables.js'];
 
@@ -77,7 +77,7 @@ include_once 'viros_includes/viros_header.php';
                     <span class="cust-breadcrumb-separator">/</span>
                     <span class="cust-breadcrumb-link">Masters</span>
                     <span class="cust-breadcrumb-separator">/</span>
-                    <span class="cust-breadcrumb-current">Consumables &amp; Chemicals</span>
+                    <span class="cust-breadcrumb-current">Consumables &amp; Components</span>
                     <span class="cust-badge-count" id="headerCountBadge"><?= number_format($totalItems) ?> Items</span>
                 </div>
 
@@ -91,7 +91,7 @@ include_once 'viros_includes/viros_header.php';
                         <span>Refresh</span>
                     </button>
 
-                    <button type="button" class="cust-btn cust-btn-secondary" id="exportBtn" title="Export consumables">
+                    <button type="button" class="cust-btn cust-btn-secondary" id="exportBtn" title="Export consumables & components">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                             <polyline points="7 10 12 15 17 10"></polyline>
@@ -100,7 +100,7 @@ include_once 'viros_includes/viros_header.php';
                         <span>Export CSV</span>
                     </button>
 
-                    <button type="button" class="cust-btn cust-btn-secondary" id="openImportBtn" title="Import consumables">
+                    <button type="button" class="cust-btn cust-btn-secondary" id="openImportBtn" title="Import consumables & Components">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                             <polyline points="17 8 12 3 7 8"></polyline>
@@ -114,7 +114,7 @@ include_once 'viros_includes/viros_header.php';
                             <line x1="12" y1="5" x2="12" y2="19"></line>
                             <line x1="5" y1="12" x2="19" y2="12"></line>
                         </svg>
-                        <span>Add Consumable</span>
+                        <span>Add Consumable / Components</span>
                     </button>
                 </div>
             </div>
@@ -124,7 +124,7 @@ include_once 'viros_includes/viros_header.php';
                 <!-- Total Consumables -->
                 <div class="cust-stat-card">
                     <div class="cust-stat-info">
-                        <span class="cust-stat-label">Total Consumables</span>
+                        <span class="cust-stat-label">Total Consumables & Components</span>
                         <div class="cust-stat-val-row">
                             <span class="cust-stat-value" id="kpiTotal"><?= number_format($totalItems) ?></span>
                             <span class="cust-stat-badge badge-neutral">Items</span>
@@ -184,7 +184,7 @@ include_once 'viros_includes/viros_header.php';
                                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                             </svg>
                         </span>
-                        <input type="text" class="cust-search-input" id="cnsSearchInput" placeholder="Search code, chemical name, UOM, storage...">
+                        <input type="text" class="cust-search-input" id="cnsSearchInput" placeholder="Search code, name, UOM, storage...">
                     </div>
 
                     <select class="cust-filter-select" id="categoryFilter" aria-label="Filter by Category">
@@ -261,7 +261,7 @@ include_once 'viros_includes/viros_header.php';
                                 </th>
                                 <th style="width: 38px; text-align: center;">#</th>
                                 <th>Item Code</th>
-                                <th>Consumable / Chemical Name</th>
+                                <th>Consumable / Components</th>
                                 <th>Category</th>
                                 <th>UOM</th>
                                 <th>Customer Link</th>
@@ -275,7 +275,7 @@ include_once 'viros_includes/viros_header.php';
                             <?php if (empty($consumables)): ?>
                                 <tr id="emptyConsumableRow">
                                     <td colspan="11" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
-                                        No consumable records found. Click <strong>"Add Consumable"</strong> to register chemicals, solder paste, or flux.
+                                        No consumable records found. Click <strong>"Add Consumable / Components"</strong> to register consumables, components, solder paste, or flux.
                                     </td>
                                 </tr>
                             <?php else: ?>
@@ -371,12 +371,13 @@ include_once 'viros_includes/viros_header.php';
             </div>
 
             <form id="consumableForm" class="cust-drawer-body cust-form-simple-body">
+                <input type="hidden" id="cnsId" name="cnsId" value="">
                 <!-- 1. General Chemical Info -->
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">General Consumable Information</div>
+                    <div class="cust-form-block-header">General Consumable / Components Information</div>
                     <div class="cust-form-row">
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="cnsCode">Consumable Code</label>
+                            <label class="cust-form-label" for="cnsCode">Consumable / Components Code</label>
                             <input type="text" class="cust-form-input" id="cnsCode" name="cnsCode" value="<?= htmlspecialchars($nextCode) ?>" placeholder="e.g. CNS-SLP-001">
                         </div>
                         <div class="cust-form-group">
@@ -390,7 +391,7 @@ include_once 'viros_includes/viros_header.php';
                     </div>
 
                     <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="cnsName">Consumable / Chemical Name <span class="req">*</span></label>
+                        <label class="cust-form-label" for="cnsName">Consumable / Components Name <span class="req">*</span></label>
                         <input type="text" class="cust-form-input" id="cnsName" name="cnsName" placeholder="e.g. Solder Paste SAC305 Lead-Free Type 4" required>
                     </div>
 
@@ -460,7 +461,7 @@ include_once 'viros_includes/viros_header.php';
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="cancelDrawerBtn">Cancel</button>
-                <button type="submit" form="consumableForm" class="cust-btn cust-btn-primary">Save Consumable</button>
+                <button type="submit" form="consumableForm" class="cust-btn cust-btn-primary">Save Consumable / Components </button>
             </div>
         </div>
     </div>
@@ -491,7 +492,7 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-view-block-header">General Information</div>
                     <div class="cust-view-grid">
                         <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Consumable Code</span>
+                            <span class="cust-view-lbl">Consumable / Components Code</span>
                             <span class="cust-view-txt" id="prevCode" style="font-family: monospace; font-weight: 600;">-</span>
                         </div>
                         <div class="cust-view-cell">
@@ -499,7 +500,7 @@ include_once 'viros_includes/viros_header.php';
                             <span class="cust-view-txt" id="prevStatus">-</span>
                         </div>
                         <div class="cust-view-cell full-span">
-                            <span class="cust-view-lbl">Consumable / Chemical Name</span>
+                            <span class="cust-view-lbl">Consumable / Components Name</span>
                             <span class="cust-view-txt" id="prevName" style="font-weight: 600;">-</span>
                         </div>
                         <div class="cust-view-cell">
@@ -582,7 +583,7 @@ include_once 'viros_includes/viros_header.php';
                         <polyline points="17 8 12 3 7 8"></polyline>
                         <line x1="12" y1="3" x2="12" y2="15"></line>
                     </svg>
-                    <span class="cust-drawer-title">Import Consumables</span>
+                    <span class="cust-drawer-title">Import Consumables & Components</span>
                 </div>
                 <button type="button" class="cust-drawer-close" id="closeImportDrawerBtn" aria-label="Close Drawer">&times;</button>
             </div>
