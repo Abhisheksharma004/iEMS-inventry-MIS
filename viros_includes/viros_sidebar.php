@@ -129,7 +129,7 @@ $page_title = $page_title ?? '';
             <ul class="submenu">
                 <li class="submenu-header"><span>BOM &amp; Orders</span></li>
                 <li>
-                    <a href="#bom" class="submenu-link <?= ($page_title === 'BOM & ECN') ? 'active' : '' ?>">
+                    <a href="bom.php" class="submenu-link <?= ($page_title === 'BOM & ECN') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <line x1="8" y1="6" x2="21" y2="6"></line>
                             <line x1="8" y1="12" x2="21" y2="12"></line>
@@ -142,7 +142,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#customer-pos" class="submenu-link <?= ($page_title === 'Customer POs') ? 'active' : '' ?>">
+                    <a href="customer_pos.php" class="submenu-link <?= ($page_title === 'Customer POs') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="2" y="5" width="20" height="14" rx="2"></rect>
                             <line x1="2" y1="10" x2="22" y2="10"></line>

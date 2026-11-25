@@ -1,0 +1,570 @@
+<?php
+/**
+ * iEMS - Customer BOM & ECN Management API Endpoint
+ * File: viros_api/viros_bom.php
+ */
+
+if (session_status() === PHP_SESSION_NONE) {
+    @session_start();
+}
+
+header('Content-Type: application/json; charset=UTF-8');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+
+require_once __DIR__ . '/../viros_config/viros_db.php';
+
+$action = $_GET['action'] ?? $_POST['action'] ?? '';
+$currentUser = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'QC / Admin';
+
+// --------------------------------------------------------------------------
+// 1. GET: Next BOM Code
+// --------------------------------------------------------------------------
+if ($action === 'next_code') {
+    $sql = "SELECT TOP 1 bom_code FROM [dbo].[ve_boms] WHERE bom_code LIKE 'BOM-%' ORDER BY id DESC";
+    $stmt = sqlsrv_query($conn, $sql);
+    $nextNum = 1;
+    if ($stmt && $row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+        if (preg_match('/BOM-(\d+)/', $row['bom_code'], $m)) {
+            $nextNum = intval($m[1]) + 1;
+        }
+    }
+    echo json_encode(['status' => true, 'next_code' => sprintf('BOM-%03d', $nextNum)]);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 2. GET: List BOMs
+// --------------------------------------------------------------------------
+if ($action === 'list') {
+    $sql = "
+        SELECT 
+            b.id, b.bom_code, b.part_id, b.part_number, b.customer_code,
+            b.ecn_version, b.ecn_reason, b.qc_status, b.approved_by,
+            CONVERT(VARCHAR(19), b.approved_at, 120) AS approved_at,
+            b.is_locked, b.status, b.remarks,
+            CONVERT(VARCHAR(10), b.created_at, 120) AS created_date,
+            p.part_name,
+            c.customer_name,
+            (SELECT COUNT(*) FROM [dbo].[ve_bom_items] bi WHERE bi.bom_id = b.id) AS item_count
+        FROM [dbo].[ve_boms] b
+        LEFT JOIN [dbo].[ve_parts] p ON b.part_id = p.id
+        LEFT JOIN [dbo].[ve_customers] c ON b.customer_code = c.customer_code
+        ORDER BY b.id DESC
+    ";
+    $stmt = sqlsrv_query($conn, $sql);
+    if ($stmt === false) {
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => 'Failed to fetch BOMs.', 'errors' => sqlsrv_errors()]);
+        exit;
+    }
+
+    $items = [];
+    while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+        $items[] = $row;
+    }
+    echo json_encode(['status' => true, 'data' => $items]);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 3. GET: Single BOM Details (with Items & ECN History)
+// --------------------------------------------------------------------------
+if ($action === 'get') {
+    $id = intval($_GET['id'] ?? 0);
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'BOM ID is required.']);
+        exit;
+    }
+
+    $sql = "
+        SELECT 
+            b.*, 
+            CONVERT(VARCHAR(19), b.approved_at, 120) AS approved_at_str,
+            CONVERT(VARCHAR(19), b.created_at, 120) AS created_at_str,
+            p.part_name, p.motherboard_name,
+            c.customer_name
+        FROM [dbo].[ve_boms] b
+        LEFT JOIN [dbo].[ve_parts] p ON b.part_id = p.id
+        LEFT JOIN [dbo].[ve_customers] c ON b.customer_code = c.customer_code
+        WHERE b.id = ?
+    ";
+    $stmt = sqlsrv_query($conn, $sql, [$id]);
+    $bom = $stmt ? sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC) : null;
+    if (!$bom) {
+        http_response_code(404);
+        echo json_encode(['status' => false, 'message' => 'BOM record not found.']);
+        exit;
+    }
+
+    // Items
+    $itemStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_bom_items] WHERE bom_id = ? ORDER BY line_no ASC, id ASC", [$id]);
+    $bomItems = [];
+    if ($itemStmt) {
+        while ($ir = sqlsrv_fetch_array($itemStmt, SQLSRV_FETCH_ASSOC)) {
+            $bomItems[] = $ir;
+        }
+    }
+    $bom['items'] = $bomItems;
+
+    // ECN Logs
+    $logStmt = sqlsrv_query($conn, "SELECT *, CONVERT(VARCHAR(19), created_at, 120) AS created_at_str FROM [dbo].[ve_bom_ecn_logs] WHERE bom_id = ? ORDER BY id DESC", [$id]);
+    $logs = [];
+    if ($logStmt) {
+        while ($lr = sqlsrv_fetch_array($logStmt, SQLSRV_FETCH_ASSOC)) {
+            $logs[] = $lr;
+        }
+    }
+    $bom['ecn_logs'] = $logs;
+
+    echo json_encode(['status' => true, 'data' => $bom]);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 4. POST: Save BOM (Create or Update if Unlocked)
+// --------------------------------------------------------------------------
+if ($action === 'save') {
+    $id           = intval($_POST['id'] ?? $_POST['bomId'] ?? 0);
+    $bomCode      = trim($_POST['bomCode'] ?? '');
+    $partId       = intval($_POST['bomPartId'] ?? 0);
+    $ecnVersion   = trim($_POST['bomEcnVersion'] ?? 'R01');
+    $ecnReason    = trim($_POST['bomEcnReason'] ?? '');
+    $status       = strtolower(trim($_POST['bomStatus'] ?? 'active'));
+    $remarks      = trim($_POST['bomRemarks'] ?? '');
+    $itemsRaw     = $_POST['items'] ?? '[]';
+    $itemsList    = is_array($itemsRaw) ? $itemsRaw : json_decode($itemsRaw, true);
+    if (!is_array($itemsList)) $itemsList = [];
+
+    if ($partId <= 0) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Please select a Part Number.']);
+        exit;
+    }
+    if (empty($itemsList)) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Please add at least one BOM line item.']);
+        exit;
+    }
+
+    // Lookup part info
+    $pStmt = sqlsrv_query($conn, "SELECT id, part_number, customer_code FROM [dbo].[ve_parts] WHERE id = ?", [$partId]);
+    $partRow = $pStmt ? sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC) : null;
+    if (!$partRow) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Selected Part not found.']);
+        exit;
+    }
+    $partNumber   = $partRow['part_number'];
+    $customerCode = $partRow['customer_code'];
+
+    if (empty($bomCode)) {
+        $stmt = sqlsrv_query($conn, "SELECT TOP 1 bom_code FROM [dbo].[ve_boms] WHERE bom_code LIKE 'BOM-%' ORDER BY id DESC");
+        $nextNum = 1;
+        if ($stmt && $r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+            if (preg_match('/BOM-(\d+)/', $r['bom_code'], $m)) $nextNum = intval($m[1]) + 1;
+        }
+        $bomCode = sprintf('BOM-%03d', $nextNum);
+    }
+
+    sqlsrv_begin_transaction($conn);
+    try {
+        if ($id > 0) {
+            // Check lock status
+            $chkStmt = sqlsrv_query($conn, "SELECT is_locked, qc_status FROM [dbo].[ve_boms] WHERE id = ?", [$id]);
+            $existing = $chkStmt ? sqlsrv_fetch_array($chkStmt, SQLSRV_FETCH_ASSOC) : null;
+            if (!$existing) {
+                throw new Exception('BOM record not found.');
+            }
+            if ((int)$existing['is_locked'] === 1) {
+                throw new Exception('This BOM is QC Approved & Locked. Create a New ECN Revision to modify quantities or components.');
+            }
+
+            // Duplicate code check
+            $dupStmt = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_boms] WHERE bom_code = ? AND id <> ?", [$bomCode, $id]);
+            if ($dupStmt && sqlsrv_has_rows($dupStmt)) {
+                throw new Exception("Duplicate BOM Code: {$bomCode} already exists.");
+            }
+
+            $upSql = "
+                UPDATE [dbo].[ve_boms] SET
+                    bom_code = ?, part_id = ?, part_number = ?, customer_code = ?,
+                    ecn_version = ?, ecn_reason = ?, status = ?, remarks = ?,
+                    qc_status = 'pending', updated_at = GETDATE()
+                WHERE id = ?
+            ";
+            $upStmt = sqlsrv_query($conn, $upSql, [
+                $bomCode, $partId, $partNumber, $customerCode,
+                $ecnVersion, $ecnReason, $status, $remarks, $id
+            ]);
+            if ($upStmt === false) throw new Exception('Failed to update BOM header.');
+
+            sqlsrv_query($conn, "DELETE FROM [dbo].[ve_bom_items] WHERE bom_id = ?", [$id]);
+            $bomId = $id;
+            $logAction = 'UPDATED';
+            $logSummary = "BOM updated with " . count($itemsList) . " line items ({$ecnVersion}).";
+        } else {
+            // Duplicate code check
+            $dupStmt = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_boms] WHERE bom_code = ?", [$bomCode]);
+            if ($dupStmt && sqlsrv_has_rows($dupStmt)) {
+                throw new Exception("Duplicate BOM Code: {$bomCode} already exists.");
+            }
+
+            $insSql = "
+                INSERT INTO [dbo].[ve_boms] (
+                    bom_code, part_id, part_number, customer_code,
+                    ecn_version, ecn_reason, qc_status, is_locked, status, remarks
+                ) OUTPUT INSERTED.id
+                VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?)
+            ";
+            $insStmt = sqlsrv_query($conn, $insSql, [
+                $bomCode, $partId, $partNumber, $customerCode,
+                $ecnVersion, $ecnReason, $status, $remarks
+            ]);
+            if ($insStmt === false || !($insRow = sqlsrv_fetch_array($insStmt, SQLSRV_FETCH_ASSOC))) {
+                throw new Exception('Failed to create BOM header.');
+            }
+            $bomId = (int)$insRow['id'];
+            $logAction = 'CREATED';
+            $logSummary = "BOM created for {$partNumber} ({$ecnVersion}) with " . count($itemsList) . " items.";
+        }
+
+        // Insert line items
+        $itemSql = "
+            INSERT INTO [dbo].[ve_bom_items] (
+                bom_id, line_no, item_code, item_name, item_category,
+                mpn, designators, qty_per_pcb, uom, mount_side, remarks
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ";
+        foreach ($itemsList as $idx => $it) {
+            $lineNo   = intval($it['line_no'] ?? ($idx + 1));
+            $itemCode = trim($it['item_code'] ?? '');
+            $itemName = trim($it['item_name'] ?? '');
+            $itemCat  = trim($it['item_category'] ?? 'Component');
+            $mpn      = trim($it['mpn'] ?? '');
+            $desig    = trim($it['designators'] ?? '');
+            $qty      = floatval($it['qty_per_pcb'] ?? 1);
+            $uom      = trim($it['uom'] ?? 'Nos');
+            $side     = trim($it['mount_side'] ?? 'TOP');
+            $itRem    = trim($it['remarks'] ?? '');
+
+            if (empty($itemCode) && empty($itemName)) continue;
+            if (empty($itemName)) $itemName = $itemCode;
+
+            $iStmt = sqlsrv_query($conn, $itemSql, [
+                $bomId, $lineNo, $itemCode, $itemName, $itemCat,
+                $mpn, $desig, $qty, $uom, $side, $itRem
+            ]);
+            if ($iStmt === false) throw new Exception('Failed to insert BOM line item #' . $lineNo);
+        }
+
+        // Log ECN history
+        sqlsrv_query(
+            $conn,
+            "INSERT INTO [dbo].[ve_bom_ecn_logs] (bom_id, bom_code, ecn_version, action_type, change_summary, action_by) VALUES (?, ?, ?, ?, ?, ?)",
+            [$bomId, $bomCode, $ecnVersion, $logAction, $logSummary, $currentUser]
+        );
+
+        sqlsrv_commit($conn);
+        echo json_encode([
+            'status' => true,
+            'message' => "BOM {$bomCode} saved successfully.",
+            'id' => $bomId,
+            'bom_code' => $bomCode
+        ]);
+    } catch (Exception $e) {
+        sqlsrv_rollback($conn);
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 5. POST: QC Approve & Lock BOM
+// --------------------------------------------------------------------------
+if ($action === 'qc_approve') {
+    $id = intval($_POST['id'] ?? 0);
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'BOM ID required.']);
+        exit;
+    }
+
+    $stmt = sqlsrv_query($conn, "SELECT id, bom_code, part_id, ecn_version FROM [dbo].[ve_boms] WHERE id = ?", [$id]);
+    $bom = $stmt ? sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC) : null;
+    if (!$bom) {
+        http_response_code(404);
+        echo json_encode(['status' => false, 'message' => 'BOM not found.']);
+        exit;
+    }
+
+    sqlsrv_begin_transaction($conn);
+    try {
+        $up = sqlsrv_query(
+            $conn,
+            "UPDATE [dbo].[ve_boms] SET qc_status = 'approved', is_locked = 1, approved_by = ?, approved_at = GETDATE(), updated_at = GETDATE() WHERE id = ?",
+            [$currentUser, $id]
+        );
+        if ($up === false) throw new Exception('Failed to approve BOM.');
+
+        // Sync approved ECN version back to Part Master
+        sqlsrv_query($conn, "UPDATE [dbo].[ve_parts] SET bom_version = ?, updated_at = GETDATE() WHERE id = ?", [$bom['ecn_version'], $bom['part_id']]);
+
+        // Log ECN
+        sqlsrv_query(
+            $conn,
+            "INSERT INTO [dbo].[ve_bom_ecn_logs] (bom_id, bom_code, ecn_version, action_type, change_summary, action_by) VALUES (?, ?, ?, 'QC_APPROVED', 'QC Verified and Locked for Production.', ?)",
+            [$id, $bom['bom_code'], $bom['ecn_version'], $currentUser]
+        );
+
+        sqlsrv_commit($conn);
+        echo json_encode(['status' => true, 'message' => "BOM {$bom['bom_code']} ({$bom['ecn_version']}) QC Approved & Locked."]);
+    } catch (Exception $e) {
+        sqlsrv_rollback($conn);
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 6. POST: QC Reject BOM
+// --------------------------------------------------------------------------
+if ($action === 'qc_reject') {
+    $id     = intval($_POST['id'] ?? 0);
+    $reason = trim($_POST['reason'] ?? 'Rejected during QC review.');
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'BOM ID required.']);
+        exit;
+    }
+
+    $stmt = sqlsrv_query($conn, "SELECT id, bom_code, ecn_version FROM [dbo].[ve_boms] WHERE id = ?", [$id]);
+    $bom = $stmt ? sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC) : null;
+    if (!$bom) {
+        http_response_code(404);
+        echo json_encode(['status' => false, 'message' => 'BOM not found.']);
+        exit;
+    }
+
+    sqlsrv_query($conn, "UPDATE [dbo].[ve_boms] SET qc_status = 'rejected', is_locked = 0, updated_at = GETDATE() WHERE id = ?", [$id]);
+    sqlsrv_query(
+        $conn,
+        "INSERT INTO [dbo].[ve_bom_ecn_logs] (bom_id, bom_code, ecn_version, action_type, change_summary, action_by) VALUES (?, ?, ?, 'QC_REJECTED', ?, ?)",
+        [$id, $bom['bom_code'], $bom['ecn_version'], $reason, $currentUser]
+    );
+
+    echo json_encode(['status' => true, 'message' => "BOM {$bom['bom_code']} marked as QC Rejected (Unlocked for revision)."]);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 7. POST: Create New ECN Revision from Locked BOM
+// --------------------------------------------------------------------------
+if ($action === 'new_ecn') {
+    $sourceId = intval($_POST['id'] ?? 0);
+    $reason   = trim($_POST['reason'] ?? 'Engineering Change Notice (ECN)');
+    if ($sourceId <= 0) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Source BOM ID required.']);
+        exit;
+    }
+
+    $srcStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_boms] WHERE id = ?", [$sourceId]);
+    $src = $srcStmt ? sqlsrv_fetch_array($srcStmt, SQLSRV_FETCH_ASSOC) : null;
+    if (!$src) {
+        http_response_code(404);
+        echo json_encode(['status' => false, 'message' => 'Source BOM not found.']);
+        exit;
+    }
+
+    // Compute next ECN version (R01 -> R02, etc.)
+    $curVer = $src['ecn_version'];
+    if (preg_match('/R(\d+)/i', $curVer, $m)) {
+        $nextVer = sprintf('R%02d', intval($m[1]) + 1);
+    } else {
+        $nextVer = $curVer . '-R2';
+    }
+
+    // Base code without -Rxx suffix
+    $baseCode = preg_replace('/-R\d+$/i', '', $src['bom_code']);
+    $newCode  = $baseCode . '-' . $nextVer;
+
+    // Ensure unique code
+    $chk = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_boms] WHERE bom_code = ?", [$newCode]);
+    if ($chk && sqlsrv_has_rows($chk)) {
+        $newCode .= '-' . date('His');
+    }
+
+    sqlsrv_begin_transaction($conn);
+    try {
+        $insSql = "
+            INSERT INTO [dbo].[ve_boms] (
+                bom_code, part_id, part_number, customer_code,
+                ecn_version, ecn_reason, qc_status, is_locked, status, remarks
+            ) OUTPUT INSERTED.id
+            VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, 'active', ?)
+        ";
+        $insStmt = sqlsrv_query($conn, $insSql, [
+            $newCode, $src['part_id'], $src['part_number'], $src['customer_code'],
+            $nextVer, $reason, $src['remarks']
+        ]);
+        if ($insStmt === false || !($newRow = sqlsrv_fetch_array($insStmt, SQLSRV_FETCH_ASSOC))) {
+            throw new Exception('Failed to create ECN revision.');
+        }
+        $newBomId = (int)$newRow['id'];
+
+        // Copy line items
+        $copySql = "
+            INSERT INTO [dbo].[ve_bom_items] (
+                bom_id, line_no, item_code, item_name, item_category,
+                mpn, designators, qty_per_pcb, uom, mount_side, remarks
+            )
+            SELECT ?, line_no, item_code, item_name, item_category,
+                   mpn, designators, qty_per_pcb, uom, mount_side, remarks
+            FROM [dbo].[ve_bom_items]
+            WHERE bom_id = ?
+        ";
+        sqlsrv_query($conn, $copySql, [$newBomId, $sourceId]);
+
+        // Mark old BOM as superseded
+        sqlsrv_query($conn, "UPDATE [dbo].[ve_boms] SET status = 'inactive', updated_at = GETDATE() WHERE id = ?", [$sourceId]);
+
+        // Log on new BOM
+        sqlsrv_query(
+            $conn,
+            "INSERT INTO [dbo].[ve_bom_ecn_logs] (bom_id, bom_code, ecn_version, action_type, change_summary, action_by) VALUES (?, ?, ?, 'NEW_ECN_REVISION', ?, ?)",
+            [$newBomId, $newCode, $nextVer, "Branched from {$src['bom_code']} ({$src['ecn_version']}): {$reason}", $currentUser]
+        );
+
+        sqlsrv_commit($conn);
+        echo json_encode([
+            'status' => true,
+            'message' => "New ECN Revision {$newCode} ({$nextVer}) created and unlocked for editing.",
+            'new_id' => $newBomId
+        ]);
+    } catch (Exception $e) {
+        sqlsrv_rollback($conn);
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 8. POST: Delete BOM (Only if Unlocked)
+// --------------------------------------------------------------------------
+if ($action === 'delete') {
+    $id = intval($_POST['id'] ?? 0);
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'BOM ID is required.']);
+        exit;
+    }
+
+    $chk = sqlsrv_query($conn, "SELECT is_locked, bom_code FROM [dbo].[ve_boms] WHERE id = ?", [$id]);
+    $row = $chk ? sqlsrv_fetch_array($chk, SQLSRV_FETCH_ASSOC) : null;
+    if (!$row) {
+        http_response_code(404);
+        echo json_encode(['status' => false, 'message' => 'BOM not found.']);
+        exit;
+    }
+    if ((int)$row['is_locked'] === 1) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Cannot delete a QC Approved & Locked BOM.']);
+        exit;
+    }
+
+    sqlsrv_query($conn, "DELETE FROM [dbo].[ve_bom_items] WHERE bom_id = ?", [$id]);
+    sqlsrv_query($conn, "DELETE FROM [dbo].[ve_bom_ecn_logs] WHERE bom_id = ?", [$id]);
+    sqlsrv_query($conn, "DELETE FROM [dbo].[ve_boms] WHERE id = ?", [$id]);
+
+    echo json_encode(['status' => true, 'message' => "BOM {$row['bom_code']} deleted."]);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 9. GET: Download Sample BOM Items CSV
+// --------------------------------------------------------------------------
+if ($action === 'sample_csv') {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="viros_bom_items_template.csv"');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['Line No', 'Item Code', 'Item Name', 'Category', 'MPN / Spec', 'Designators', 'Qty Per PCB', 'UOM', 'Mount Side', 'Remarks']);
+    fputcsv($out, ['1', 'CMP-001', 'SMD Resistor 10K 0603', 'Component', 'RC0603FR-0710KL', 'R1, R2, R5, R10', '4', 'Nos', 'TOP', '1% Tolerance']);
+    fputcsv($out, ['2', 'CNS-001', 'SAC305 Solder Paste', 'Consumable', 'Type 4 No-Clean', 'SMT Stencil', '0.0025', 'Kg', 'TOP', 'Reflow profile A']);
+    fclose($out);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 10. POST: Parse Uploaded CSV into BOM Line Items JSON
+// --------------------------------------------------------------------------
+if ($action === 'parse_csv') {
+    if (!isset($_FILES['csv_file']) || $_FILES['csv_file']['error'] !== UPLOAD_ERR_OK) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Please upload a valid CSV file.']);
+        exit;
+    }
+
+    $handle = fopen($_FILES['csv_file']['tmp_name'], 'r');
+    if (!$handle) {
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => 'Unable to read CSV file.']);
+        exit;
+    }
+
+    $headers = fgetcsv($handle);
+    if (!$headers) {
+        fclose($handle);
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'CSV file is empty.']);
+        exit;
+    }
+
+    $colMap = [];
+    foreach ($headers as $idx => $h) {
+        $clean = strtolower(trim(preg_replace('/[\x{FEFF}]/u', '', $h)));
+        if (in_array($clean, ['line', 'line no', 'sr', 'sr no'])) $colMap['line'] = $idx;
+        elseif (in_array($clean, ['item code', 'code', 'part code'])) $colMap['code'] = $idx;
+        elseif (in_array($clean, ['item name', 'name', 'description'])) $colMap['name'] = $idx;
+        elseif (in_array($clean, ['category', 'type'])) $colMap['cat'] = $idx;
+        elseif (in_array($clean, ['mpn', 'mpn / spec', 'spec', 'value'])) $colMap['mpn'] = $idx;
+        elseif (in_array($clean, ['designators', 'ref', 'refdes'])) $colMap['desig'] = $idx;
+        elseif (in_array($clean, ['qty', 'qty per pcb', 'quantity'])) $colMap['qty'] = $idx;
+        elseif (in_array($clean, ['uom', 'unit'])) $colMap['uom'] = $idx;
+        elseif (in_array($clean, ['side', 'mount side'])) $colMap['side'] = $idx;
+        elseif (in_array($clean, ['remarks', 'notes'])) $colMap['rem'] = $idx;
+    }
+
+    $parsed = [];
+    $lineCounter = 1;
+    while (($row = fgetcsv($handle)) !== false) {
+        if (count(array_filter($row)) === 0) continue;
+        $code = isset($colMap['code']) ? trim($row[$colMap['code']] ?? '') : '';
+        $name = isset($colMap['name']) ? trim($row[$colMap['name']] ?? '') : '';
+        if (empty($code) && empty($name)) continue;
+
+        $parsed[] = [
+            'line_no'       => isset($colMap['line']) && is_numeric($row[$colMap['line']]) ? intval($row[$colMap['line']]) : $lineCounter,
+            'item_code'     => $code,
+            'item_name'     => $name ?: $code,
+            'item_category' => isset($colMap['cat']) ? (trim($row[$colMap['cat']] ?? '') ?: 'Component') : 'Component',
+            'mpn'           => isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '',
+            'designators'   => isset($colMap['desig']) ? trim($row[$colMap['desig']] ?? '') : '',
+            'qty_per_pcb'   => isset($colMap['qty']) ? floatval($row[$colMap['qty']] ?? 1) : 1,
+            'uom'           => isset($colMap['uom']) ? (trim($row[$colMap['uom']] ?? '') ?: 'Nos') : 'Nos',
+            'mount_side'    => isset($colMap['side']) ? (trim($row[$colMap['side']] ?? '') ?: 'TOP') : 'TOP',
+            'remarks'       => isset($colMap['rem']) ? trim($row[$colMap['rem']] ?? '') : ''
+        ];
+        $lineCounter++;
+    }
+    fclose($handle);
+
+    echo json_encode(['status' => true, 'items' => $parsed, 'count' => count($parsed)]);
+    exit;
+}
+
+echo json_encode(['status' => false, 'message' => 'Invalid API action.']);
