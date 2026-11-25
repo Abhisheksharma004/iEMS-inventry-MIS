@@ -159,6 +159,38 @@ select[data-viros-upgraded="true"] {
     bottom: calc(100% + 3px);
 }
 
+/* Right-aligned dropdown menu when near right boundary */
+.viros-dropdown-container.align-right .viros-dropdown-menu {
+    left: auto;
+    right: 0;
+}
+
+/* Compact / No-Search dropdown menu */
+.viros-dropdown-menu.no-search-menu {
+    min-width: 100px;
+    width: max-content;
+}
+
+/* Status indicator dot */
+.viros-status-dot {
+    display: inline-block;
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
+.viros-status-dot.dot-active {
+    background-color: #10b981;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+}
+
+.viros-status-dot.dot-inactive {
+    background-color: #94a3b8;
+}
+
 /* Search Box Inside Menu */
 .viros-dropdown-search-wrap {
     position: relative;
@@ -210,13 +242,35 @@ select[data-viros-upgraded="true"] {
     list-style: none;
 }
 
-/* Custom Scrollbar for Options List */
+/* Custom Scrollbar for Options List (Zero Border-Radius) */
+@supports not selector(::-webkit-scrollbar) {
+    .viros-dropdown-options-list {
+        scrollbar-width: thin;
+        scrollbar-color: #94a3b8 transparent;
+    }
+}
 .viros-dropdown-options-list::-webkit-scrollbar {
-    width: 4px;
+    width: 4px !important;
+    height: 4px !important;
+}
+.viros-dropdown-options-list::-webkit-scrollbar-track {
+    background: transparent !important;
+    border-radius: 0 !important;
 }
 .viros-dropdown-options-list::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
-    border-radius: 4px;
+    background: #94a3b8 !important;
+    border-radius: 0 !important;
+    -webkit-border-radius: 0 !important;
+    border: none !important;
+    outline: none !important;
+}
+.viros-dropdown-options-list::-webkit-scrollbar-thumb:hover {
+    background: #64748b !important;
+}
+.viros-dropdown-options-list::-webkit-scrollbar-button {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
 }
 
 /* Individual Option Item */
