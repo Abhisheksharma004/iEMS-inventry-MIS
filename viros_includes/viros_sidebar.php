@@ -171,7 +171,7 @@ $page_title = $page_title ?? '';
             <ul class="submenu">
                 <li class="submenu-header"><span>Inventory (RM Store)</span></li>
                 <li>
-                    <a href="#inward" class="submenu-link <?= ($page_title === 'Material Inward') ? 'active' : '' ?>">
+                    <a href="inward.php" class="submenu-link <?= ($page_title === 'Material Inward') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                             <polyline points="17 8 12 3 7 8"></polyline>
@@ -181,7 +181,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#grn" class="submenu-link <?= ($page_title === 'GRN') ? 'active' : '' ?>">
+                    <a href="grn.php" class="submenu-link <?= ($page_title === 'GRN') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                             <polyline points="14 2 14 8 20 8"></polyline>
@@ -192,7 +192,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#iqc" class="submenu-link <?= ($page_title === 'IQC Inspection') ? 'active' : '' ?>">
+                    <a href="iqc.php" class="submenu-link <?= ($page_title === 'IQC Inspection') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="9 11 12 14 22 4"></polyline>
                             <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
@@ -201,7 +201,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#batch-barcodes" class="submenu-link <?= ($page_title === 'Batch Barcodes') ? 'active' : '' ?>">
+                    <a href="batch_barcodes.php" class="submenu-link <?= ($page_title === 'Batch Barcodes') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <line x1="3" y1="5" x2="3" y2="19"></line>
                             <line x1="7" y1="5" x2="7" y2="19"></line>
@@ -214,7 +214,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#stock-ledger" class="submenu-link <?= ($page_title === 'Stock Ledger') ? 'active' : '' ?>">
+                    <a href="stock_ledger.php" class="submenu-link <?= ($page_title === 'Stock Ledger') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="21 8 21 21 3 21 3 8"></polyline>
                             <rect x="1" y="3" width="22" height="5"></rect>
@@ -224,7 +224,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#material-return" class="submenu-link <?= ($page_title === 'Material Return') ? 'active' : '' ?>">
+                    <a href="material_return.php" class="submenu-link <?= ($page_title === 'Material Return') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="1 4 1 10 7 10"></polyline>
                             <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
