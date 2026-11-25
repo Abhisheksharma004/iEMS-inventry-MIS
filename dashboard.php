@@ -8,50 +8,50 @@ include_once 'viros_includes/viros_header.php';
     <!-- Page Content Body -->
     <main class="erp-body">
         
-        <!-- Quick Actions Shortcuts Row (3 Column Grid) -->
+        <!-- Quick Actions Shortcuts Row (PCB Manufacturing ERP) -->
         <div class="shortcuts-grid">
-            <a href="#new-sales-invoice" class="shortcut-pill">
-                <span>New Sales Invoice</span>
+            <a href="#new-job-traveler" class="shortcut-pill">
+                <span>New Job Traveler</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <line x1="7" y1="17" x2="17" y2="7"></line>
                     <polyline points="7 7 17 7 17 17"></polyline>
                 </svg>
             </a>
 
-            <a href="#new-purchase-invoice" class="shortcut-pill">
-                <span>New Purchase Invoice</span>
+            <a href="#gerber-dfm" class="shortcut-pill">
+                <span>Gerber DFM Check</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <line x1="7" y1="17" x2="17" y2="7"></line>
                     <polyline points="7 7 17 7 17 17"></polyline>
                 </svg>
             </a>
 
-            <a href="#new-payment-entry" class="shortcut-pill">
-                <span>New Payment Entry</span>
+            <a href="#new-customer-order" class="shortcut-pill">
+                <span>New Customer Order</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <line x1="7" y1="17" x2="17" y2="7"></line>
                     <polyline points="7 7 17 7 17 17"></polyline>
                 </svg>
             </a>
 
-            <a href="#new-journal-entry" class="shortcut-pill">
-                <span>New Journal Entry</span>
+            <a href="#new-grn" class="shortcut-pill">
+                <span>Material Inward (GRN)</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <line x1="7" y1="17" x2="17" y2="7"></line>
                     <polyline points="7 7 17 7 17 17"></polyline>
                 </svg>
             </a>
 
-            <a href="customers.php?action=new" class="shortcut-pill">
-                <span>New Customer</span>
+            <a href="#e-test-qa" class="shortcut-pill">
+                <span>E-Test &amp; Inspection</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <line x1="7" y1="17" x2="17" y2="7"></line>
                     <polyline points="7 7 17 7 17 17"></polyline>
                 </svg>
             </a>
 
-            <a href="#new-item" class="shortcut-pill">
-                <span>New Item</span>
+            <a href="#pcb-rfq" class="shortcut-pill">
+                <span>PCB RFQ &amp; Costing</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <line x1="7" y1="17" x2="17" y2="7"></line>
                     <polyline points="7 7 17 7 17 17"></polyline>

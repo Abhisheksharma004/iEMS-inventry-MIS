@@ -1,28 +1,29 @@
-<!-- ERPNext / Frappe Style Compact Sidebar -->
+<!-- PCB Manufacturing ERP Sidebar -->
 <aside class="erp-sidebar collapsed" id="erpSidebar">
     <!-- Top Company Brand / Logo -->
     <div class="sidebar-top-brand">
-        <a href="dashboard.php" class="sidebar-brand-link" title="Integral EMS">
+        <a href="dashboard.php" class="sidebar-brand-link" title="PCB Manufacturing ERP">
             <img src="viros_images/viros_logo.png" alt="Integral EMS Logo" class="sidebar-company-logo">
-            <span class="company-name">Integral EMS</span>
+            <span class="company-name">PCB ERP</span>
         </a>
     </div>
 
     <ul class="sidebar-menu">
+        <!-- 1. Dashboard -->
         <li class="menu-item">
-            <a href="dashboard.php" class="menu-link <?= ($page_title === 'Home') ? 'active' : '' ?>" title="Home">
+            <a href="dashboard.php" class="menu-link <?= ($page_title === 'Home') ? 'active' : '' ?>" title="Dashboard">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
                         <polyline points="9 22 9 12 15 12 15 22"></polyline>
                     </svg>
-                    <span>Home</span>
+                    <span>Dashboard</span>
                 </div>
             </a>
         </li>
 
-        <!-- Masters with Submenu -->
-        <li class="menu-item <?= ($page_title === 'Customers') ? 'open' : '' ?>" id="mastersMenu">
+        <!-- 2. Masters (Simple & Above Inventory) -->
+        <li class="menu-item" id="mastersMenu">
             <div class="menu-link" onclick="toggleSubmenu('mastersMenu')" title="Masters">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -39,85 +40,67 @@
             <ul class="submenu">
                 <li class="submenu-header"><span>Masters</span></li>
                 <li>
-                    <a href="customers.php" class="submenu-link <?= ($page_title === 'Customers') ? 'active' : '' ?>">
+                    <a href="#customers" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                             <circle cx="9" cy="7" r="4"></circle>
-                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
                         </svg>
                         <span>Customers</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#bom" class="submenu-link">
+                    <a href="#suppliers" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <line x1="8" y1="6" x2="21" y2="6"></line>
-                            <line x1="8" y1="12" x2="21" y2="12"></line>
-                            <line x1="8" y1="18" x2="21" y2="18"></line>
-                            <polyline points="3 6 4 7 6 5"></polyline>
-                            <polyline points="3 12 4 13 6 11"></polyline>
-                            <polyline points="3 18 4 19 6 17"></polyline>
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
                         </svg>
-                        <span>BOM</span>
+                        <span>Suppliers</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#components" class="submenu-link">
+                    <a href="#pcb-items" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect>
+                            <rect x="4" y="4" width="16" height="16" rx="2"></rect>
                             <rect x="9" y="9" width="6" height="6"></rect>
-                            <line x1="9" y1="1" x2="9" y2="4"></line>
-                            <line x1="15" y1="1" x2="15" y2="4"></line>
-                            <line x1="9" y1="20" x2="9" y2="23"></line>
-                            <line x1="15" y1="20" x2="15" y2="23"></line>
-                            <line x1="20" y1="9" x2="23" y2="9"></line>
-                            <line x1="20" y1="14" x2="23" y2="14"></line>
-                            <line x1="1" y1="9" x2="4" y2="9"></line>
-                            <line x1="1" y1="14" x2="4" y2="14"></line>
                         </svg>
-                        <span>Components</span>
+                        <span>PCB Items</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#consumables" class="submenu-link">
+                    <a href="#raw-materials" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+                            <rect x="2" y="7" width="20" height="14" rx="2"></rect>
+                            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
                         </svg>
-                        <span>Consumables</span>
+                        <span>Raw Materials</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#processes" class="submenu-link">
+                    <a href="#process-stages" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <polyline points="23 4 23 10 17 10"></polyline>
-                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                            <circle cx="18" cy="5" r="3"></circle>
+                            <circle cx="6" cy="12" r="3"></circle>
+                            <circle cx="18" cy="19" r="3"></circle>
+                            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
                         </svg>
-                        <span>Processes</span>
+                        <span>Process Stages</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#parts" class="submenu-link">
+                    <a href="#machines" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                            <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+                            <line x1="8" y1="21" x2="16" y2="21"></line>
+                            <line x1="12" y1="17" x2="12" y2="21"></line>
                         </svg>
-                        <span>Parts</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#bin" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <polyline points="21 8 21 21 3 21 3 8"></polyline>
-                            <rect x="1" y="3" width="22" height="5"></rect>
-                            <line x1="10" y1="12" x2="14" y2="12"></line>
-                        </svg>
-                        <span>Bin</span>
+                        <span>Machines</span>
                     </a>
                 </li>
             </ul>
         </li>
 
-        <!-- Inventory with Submenu -->
+        <!-- 3. Inventory -->
         <li class="menu-item" id="inventoryMenu">
             <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="Inventory">
                 <div class="menu-link-left">
@@ -135,352 +118,293 @@
             <ul class="submenu">
                 <li class="submenu-header"><span>Inventory</span></li>
                 <li>
-                    <a href="#customer-po" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                            <polyline points="14 2 14 8 20 8"></polyline>
-                            <line x1="16" y1="13" x2="8" y2="13"></line>
-                            <line x1="16" y1="17" x2="8" y2="17"></line>
-                            <polyline points="10 9 9 9 8 9"></polyline>
-                        </svg>
-                        <span>Customer PO</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#customer-data" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                            <line x1="3" y1="9" x2="21" y2="9"></line>
-                            <line x1="3" y1="15" x2="21" y2="15"></line>
-                            <line x1="9" y1="3" x2="9" y2="21"></line>
-                            <line x1="15" y1="3" x2="15" y2="21"></line>
-                        </svg>
-                        <span>Customer Data</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#material-in" class="submenu-link">
+                    <a href="#material-inward" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M12 2v10"></path>
                             <path d="M17 7l-5 5-5-5"></path>
                             <path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"></path>
                         </svg>
-                        <span>Material IN</span>
+                        <span>Material Inward (GRN)</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#rm-store" class="submenu-link">
+                    <a href="#stock-ledger" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M3 9l1-4h16l1 4"></path>
-                            <path d="M4 9v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9"></path>
-                            <path d="M9 21V13h6v8"></path>
+                            <polyline points="21 8 21 21 3 21 3 8"></polyline>
+                            <rect x="1" y="3" width="22" height="5"></rect>
+                            <line x1="10" y1="12" x2="14" y2="12"></line>
                         </svg>
-                        <span>RM Store</span>
+                        <span>Stock Ledger</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="#dispatch" class="submenu-link">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="1" y="3" width="15" height="13"></rect>
+                            <polygon points="16 8 20 8 23 11 23 16 16 16 8"></polygon>
+                            <circle cx="5.5" cy="18.5" r="2.5"></circle>
+                            <circle cx="18.5" cy="18.5" r="2.5"></circle>
+                        </svg>
+                        <span>Dispatch</span>
                     </a>
                 </li>
             </ul>
         </li>
 
-        <li class="menu-item">
-            <a href="#mes" class="menu-link" title="MES">
+        <!-- 4. Sales -->
+        <li class="menu-item" id="salesMenu">
+            <div class="menu-link" onclick="toggleSubmenu('salesMenu')" title="Sales">
+                <div class="menu-link-left">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="16" y1="13" x2="8" y2="13"></line>
+                        <line x1="16" y1="17" x2="8" y2="17"></line>
+                    </svg>
+                    <span>Sales</span>
+                </div>
+                <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+            </div>
+            <ul class="submenu">
+                <li class="submenu-header"><span>Sales</span></li>
+                <li>
+                    <a href="#quotations" class="submenu-link">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="12" y1="1" x2="12" y2="23"></line>
+                            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                        </svg>
+                        <span>Quotations</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="#customer-orders" class="submenu-link">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                            <line x1="2" y1="10" x2="22" y2="10"></line>
+                        </svg>
+                        <span>Customer Orders</span>
+                    </a>
+                </li>
+            </ul>
+        </li>
+
+        <!-- 5. CAM / Engineering -->
+        <li class="menu-item" id="camMenu">
+            <div class="menu-link" onclick="toggleSubmenu('camMenu')" title="CAM &amp; Engineering">
+                <div class="menu-link-left">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                        <rect x="9" y="9" width="6" height="6"></rect>
+                        <line x1="9" y1="1" x2="9" y2="4"></line>
+                        <line x1="15" y1="1" x2="15" y2="4"></line>
+                        <line x1="9" y1="20" x2="9" y2="23"></line>
+                        <line x1="15" y1="20" x2="15" y2="23"></line>
+                        <line x1="20" y1="9" x2="23" y2="9"></line>
+                        <line x1="20" y1="14" x2="23" y2="14"></line>
+                        <line x1="1" y1="9" x2="4" y2="9"></line>
+                        <line x1="1" y1="14" x2="4" y2="14"></line>
+                    </svg>
+                    <span>CAM / Engineering</span>
+                </div>
+                <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+            </div>
+            <ul class="submenu">
+                <li class="submenu-header"><span>CAM / Engineering</span></li>
+                <li>
+                    <a href="#gerber-files" class="submenu-link">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                            <polyline points="2 17 12 22 22 17"></polyline>
+                            <polyline points="2 12 12 17 22 12"></polyline>
+                        </svg>
+                        <span>Gerber Files</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="#layer-stackup" class="submenu-link">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="2" y1="6" x2="22" y2="6"></line>
+                            <line x1="2" y1="12" x2="22" y2="12"></line>
+                            <line x1="2" y1="18" x2="22" y2="18"></line>
+                        </svg>
+                        <span>Layer Stackup</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="#pcba-bom" class="submenu-link">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="8" y1="6" x2="21" y2="6"></line>
+                            <line x1="8" y1="12" x2="21" y2="12"></line>
+                            <line x1="8" y1="18" x2="21" y2="18"></line>
+                            <polyline points="3 6 4 7 6 5"></polyline>
+                            <polyline points="3 12 4 13 6 11"></polyline>
+                            <polyline points="3 18 4 19 6 17"></polyline>
+                        </svg>
+                        <span>BOM</span>
+                    </a>
+                </li>
+            </ul>
+        </li>
+
+        <!-- 6. Production -->
+        <li class="menu-item" id="mesMenu">
+            <div class="menu-link" onclick="toggleSubmenu('mesMenu')" title="Production">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M2 20h20"></path>
                         <path d="M5 20V8l5 4V8l5 4V4h5v16"></path>
                     </svg>
-                    <span>MES</span>
-                </div>
-            </a>
-        </li>
-
-        <li class="menu-item">
-            <a href="#users" class="menu-link" title="Users">
-                <div class="menu-link-left">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                        <circle cx="9" cy="7" r="4"></circle>
-                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                    </svg>
-                    <span>Users</span>
-                </div>
-            </a>
-        </li>
-
-        <!-- 1. Organization with Submenu -->
-        <li class="menu-item" id="orgMenu">
-            <div class="menu-link" onclick="toggleSubmenu('orgMenu')" title="Organization">
-                <div class="menu-link-left">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-                        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-                    </svg>
-                    <span>Organization</span>
+                    <span>Production</span>
                 </div>
                 <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <polyline points="9 18 15 12 9 6"></polyline>
                 </svg>
             </div>
             <ul class="submenu">
-                <li class="submenu-header"><span>Organization</span></li>
+                <li class="submenu-header"><span>Production</span></li>
                 <li>
-                    <a href="#branch" class="submenu-link">
+                    <a href="#job-travelers" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <line x1="6" y1="3" x2="6" y2="15"></line>
-                            <circle cx="18" cy="6" r="3"></circle>
-                            <circle cx="6" cy="18" r="3"></circle>
-                            <path d="M18 9a9 9 0 0 1-9 9"></path>
+                            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+                            <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
                         </svg>
-                        <span>Branch</span>
+                        <span>Job Travelers</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#department" class="submenu-link">
+                    <a href="#shop-floor-wip" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <rect x="3" y="3" width="7" height="7"></rect>
-                            <rect x="14" y="3" width="7" height="7"></rect>
-                            <rect x="14" y="14" width="7" height="7"></rect>
-                            <rect x="3" y="14" width="7" height="7"></rect>
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
                         </svg>
-                        <span>Department</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#designation" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                        </svg>
-                        <span>Designation</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#holiday-list" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                            <line x1="16" y1="2" x2="16" y2="6"></line>
-                            <line x1="8" y1="2" x2="8" y2="6"></line>
-                            <line x1="3" y1="10" x2="21" y2="10"></line>
-                        </svg>
-                        <span>Holiday List</span>
+                        <span>Work In Progress (WIP)</span>
                     </a>
                 </li>
             </ul>
         </li>
 
-        <!-- 2. Access with Submenu -->
-        <li class="menu-item" id="accessMenu">
-            <div class="menu-link" onclick="toggleSubmenu('accessMenu')" title="Access">
+        <!-- 7. Quality & Testing -->
+        <li class="menu-item" id="qualityMenu">
+            <div class="menu-link" onclick="toggleSubmenu('qualityMenu')" title="Quality">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        <polyline points="9 12 11 14 15 10"></polyline>
                     </svg>
-                    <span>Access</span>
+                    <span>Quality</span>
                 </div>
                 <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <polyline points="9 18 15 12 9 6"></polyline>
                 </svg>
             </div>
             <ul class="submenu">
-                <li class="submenu-header"><span>Access</span></li>
+                <li class="submenu-header"><span>Quality</span></li>
                 <li>
-                    <a href="#role-permission" class="submenu-link">
+                    <a href="#inspections" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M21 2l-2 2m-1.5 1.5L12 11l-4-4-5 5 1.5 1.5L8 10l4 4 5.5-5.5"></path>
+                            <polyline points="9 11 12 14 22 4"></polyline>
+                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
                         </svg>
-                        <span>Role Permission</span>
+                        <span>Inspections (QC)</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#user-permissions" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                            <circle cx="8.5" cy="7" r="4"></circle>
-                            <polyline points="17 11 19 13 23 9"></polyline>
-                        </svg>
-                        <span>User Permissions</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#activity-log" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="12" cy="12" r="10"></circle>
-                            <polyline points="12 6 12 12 16 14"></polyline>
-                        </svg>
-                        <span>Activity Log</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-        <!-- 3. Printing with Submenu -->
-        <li class="menu-item" id="printingMenu">
-            <div class="menu-link" onclick="toggleSubmenu('printingMenu')" title="Printing">
-                <div class="menu-link-left">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
-                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-                        <rect x="6" y="14" width="12" height="8"></rect>
-                    </svg>
-                    <span>Printing</span>
-                </div>
-                <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
-            </div>
-            <ul class="submenu">
-                <li class="submenu-header"><span>Printing</span></li>
-                <li>
-                    <a href="#print-format" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                            <polyline points="14 2 14 8 20 8"></polyline>
-                        </svg>
-                        <span>Print Format</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#print-settings" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="12" cy="12" r="3"></circle>
-                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                        </svg>
-                        <span>Print Settings</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#letter-head" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-                        </svg>
-                        <span>Letter Head</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-        <!-- 4. Email with Submenu -->
-        <li class="menu-item" id="emailMenu">
-            <div class="menu-link" onclick="toggleSubmenu('emailMenu')" title="Email">
-                <div class="menu-link-left">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-                        <polyline points="22,6 12,13 2,6"></polyline>
-                    </svg>
-                    <span>Email</span>
-                </div>
-                <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
-            </div>
-            <ul class="submenu">
-                <li class="submenu-header"><span>Email</span></li>
-                <li>
-                    <a href="#email-account" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="12" cy="12" r="4"></circle>
-                            <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"></path>
-                        </svg>
-                        <span>Email Account</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#email-queue" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <line x1="8" y1="6" x2="21" y2="6"></line>
-                            <line x1="8" y1="12" x2="21" y2="12"></line>
-                            <line x1="8" y1="18" x2="21" y2="18"></line>
-                            <line x1="3" y1="6" x2="3.01" y2="6"></line>
-                            <line x1="3" y1="12" x2="3.01" y2="12"></line>
-                            <line x1="3" y1="18" x2="3.01" y2="18"></line>
-                        </svg>
-                        <span>Email Queue</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#email-template" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                            <line x1="3" y1="9" x2="21" y2="9"></line>
-                            <line x1="9" y1="21" x2="9" y2="9"></line>
-                        </svg>
-                        <span>Email Template</span>
-                    </a>
-                </li>
-            </ul>
-        </li>
-
-
-        <!-- 6. Integrations with Submenu -->
-        <li class="menu-item" id="integrationsMenu">
-            <div class="menu-link" onclick="toggleSubmenu('integrationsMenu')" title="Integrations">
-                <div class="menu-link-left">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <line x1="6" y1="18" x2="10" y2="14"></line>
-                        <line x1="8" y1="22" x2="12" y2="18"></line>
-                        <polyline points="14 18 18 14 14 10 10 14"></polyline>
-                        <polyline points="10 6 14 2 18 6 14 10"></polyline>
-                    </svg>
-                    <span>Integrations</span>
-                </div>
-                <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
-            </div>
-            <ul class="submenu">
-                <li class="submenu-header"><span>Integrations</span></li>
-                <li>
-                    <a href="#api-access" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <polyline points="16 18 22 12 16 6"></polyline>
-                            <polyline points="8 6 2 12 8 18"></polyline>
-                        </svg>
-                        <span>API Access</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#webhooks" class="submenu-link">
+                    <a href="#e-testing" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
                         </svg>
-                        <span>Webhooks</span>
+                        <span>E-Testing</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#payment-gateways" class="submenu-link">
+                    <a href="#defects-scrap" class="submenu-link">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
-                            <line x1="1" y1="10" x2="23" y2="10"></line>
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <line x1="15" y1="9" x2="9" y2="15"></line>
+                            <line x1="9" y1="9" x2="15" y2="15"></line>
                         </svg>
-                        <span>Payment Gateways</span>
+                        <span>Defects &amp; Scrap</span>
                     </a>
                 </li>
             </ul>
         </li>
 
-        <li class="menu-item">
-            <a href="#settings" class="menu-link" title="System Settings">
+        <!-- 8. Reports -->
+        <li class="menu-item" id="reportsMenu">
+            <div class="menu-link" onclick="toggleSubmenu('reportsMenu')" title="Reports">
+                <div class="menu-link-left">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="20" x2="18" y2="10"></line>
+                        <line x1="12" y1="20" x2="12" y2="4"></line>
+                        <line x1="6" y1="20" x2="6" y2="14"></line>
+                    </svg>
+                    <span>Reports</span>
+                </div>
+                <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+            </div>
+            <ul class="submenu">
+                <li class="submenu-header"><span>Reports</span></li>
+                <li>
+                    <a href="#production-yield" class="submenu-link">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+                            <polyline points="17 6 23 6 23 12"></polyline>
+                        </svg>
+                        <span>Production Yield</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="#daily-summary" class="submenu-link">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 14 10"></polyline>
+                        </svg>
+                        <span>Daily Summary</span>
+                    </a>
+                </li>
+            </ul>
+        </li>
+
+        <!-- 9. Settings -->
+        <li class="menu-item" id="adminMenu">
+            <div class="menu-link" onclick="toggleSubmenu('adminMenu')" title="Settings">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <circle cx="12" cy="12" r="3"></circle>
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                     </svg>
-                    <span>System Settings</span>
+                    <span>Settings</span>
                 </div>
-            </a>
-        </li>
-
-        <li class="menu-item">
-            <a href="#global-defaults" class="menu-link" title="Global Defaults">
-                <div class="menu-link-left">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <line x1="2" y1="12" x2="22" y2="12"></line>
-                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-                    </svg>
-                    <span>Global Defaults</span>
-                </div>
-            </a>
+                <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+            </div>
+            <ul class="submenu">
+                <li class="submenu-header"><span>Settings</span></li>
+                <li>
+                    <a href="#users" class="submenu-link">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                        </svg>
+                        <span>Users &amp; Roles</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="#system-settings" class="submenu-link">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"></path>
+                        </svg>
+                        <span>System Setup</span>
+                    </a>
+                </li>
+            </ul>
         </li>
     </ul>
 
