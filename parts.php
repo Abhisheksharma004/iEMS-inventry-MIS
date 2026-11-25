@@ -479,7 +479,7 @@ include_once 'viros_includes/viros_header.php';
                             <strong>QC Approval Required</strong>
                         </label>
                         <div id="partStatusGroup" style="display: none; margin-left: auto; align-items: center;">
-                            <select class="cust-form-select no-search" id="partStatus" name="status" data-no-search="true" style="height: 24px; font-size: 11px; padding: 2px 6px;">
+                            <select class="cust-form-select" id="partStatus" name="status" style="height: 24px; font-size: 11px; padding: 2px 6px;">
                                 <option value="active">Active</option>
                                 <option value="inactive">Inactive</option>
                             </select>

@@ -53,14 +53,7 @@
             if (select.id === 'pageSizeSelect' || (select.id && select.id.toLowerCase().includes('pagesize'))) {
                 return true;
             }
-            // 4. Status / binary toggles (Active / Inactive, Locked / Unlocked, etc.) with <= 3 options disable search
-            const idOrName = ((select.id || '') + ' ' + (select.name || '')).toLowerCase();
-            const isStatusLike = idOrName.includes('status') || idOrName.includes('lock') || idOrName.includes('mandatory');
-            if (isStatusLike && select.options.length <= 3) {
-                return true;
-            }
-            // 5. All master data dropdowns (Customers, Parts, BOM, Processes, Consumables, Bins, Tools, etc.)
-            // and general selects are ALWAYS searchable by default!
+            // 4. All master data, status, and filter dropdowns are searchable by default!
             return false;
         }
 
