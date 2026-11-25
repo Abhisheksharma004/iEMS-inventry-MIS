@@ -38,9 +38,9 @@ if (isset($_GET['action']) && $_GET['action'] === 'logout') {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="viros_css/viros_dashboard.css">
-    <link rel="stylesheet" href="viros_css/viros_toast.css">
-    <link rel="stylesheet" href="viros_css/viros_dropdown.css">
+    <link rel="stylesheet" href="viros_css/viros_dashboard.css?v=<?= filemtime(__DIR__ . '/../viros_css/viros_dashboard.css') ?>">
+    <link rel="stylesheet" href="viros_css/viros_toast.css?v=<?= filemtime(__DIR__ . '/../viros_css/viros_toast.css') ?>">
+    <link rel="stylesheet" href="viros_css/viros_dropdown.css?v=<?= filemtime(__DIR__ . '/../viros_css/viros_dropdown.css') ?>">
     <?php if (!empty($extra_css)): ?>
         <?php foreach ((array)$extra_css as $css_file): ?>
             <link rel="stylesheet" href="<?= htmlspecialchars($css_file) ?>?v=<?= file_exists(__DIR__ . '/../' . $css_file) ? filemtime(__DIR__ . '/../' . $css_file) : time() ?>">

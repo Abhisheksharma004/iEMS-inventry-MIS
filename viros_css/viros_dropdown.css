@@ -4,6 +4,11 @@
  * Ultra-compact, clean ERP Dashboard aesthetic
  */
 
+/* Fully hide upgraded native select so it never renders on screen */
+select[data-viros-upgraded="true"] {
+    display: none !important;
+}
+
 .viros-dropdown-container {
     position: relative;
     display: inline-block;
@@ -13,10 +18,20 @@
     box-sizing: border-box;
 }
 
+.viros-dropdown-container.open {
+    z-index: 10000;
+}
+
 /* Inherit width from filter boxes */
 .cust-filter-left .viros-dropdown-container {
     width: auto;
     min-width: 130px;
+}
+
+/* Form variant (full width) */
+.cust-form-group .viros-dropdown-container,
+.cust-drawer .cust-form-group .viros-dropdown-container {
+    width: 100%;
 }
 
 /* Trigger Button */
@@ -41,9 +56,18 @@
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-/* Form variant (28px height) */
-.cust-form-group .viros-dropdown-trigger {
+/* Form variant (28px height to match ERP standard controls) */
+.cust-form-group .viros-dropdown-trigger,
+.cust-drawer .cust-form-group .viros-dropdown-trigger {
     height: 28px;
+    font-size: 11px;
+}
+
+/* Table cell variant (compact 26px height) */
+.cust-table .viros-dropdown-trigger {
+    height: 26px;
+    font-size: 10.5px;
+    padding: 0 18px 0 6px;
 }
 
 .viros-dropdown-trigger:hover {
@@ -86,17 +110,32 @@
     left: 0;
     min-width: 100%;
     width: max-content;
-    max-width: 280px;
+    max-width: 320px;
     background: #ffffff;
     border: 1px solid var(--erp-border, #e2e8f0);
     border-radius: 5px;
-    box-shadow: 0 8px 20px -3px rgba(0, 0, 0, 0.08), 0 3px 6px -2px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 8px 20px -3px rgba(0, 0, 0, 0.10), 0 3px 6px -2px rgba(0, 0, 0, 0.05);
     z-index: 999999;
     display: none;
     flex-direction: column;
     padding: 4px;
     box-sizing: border-box;
     animation: virosMenuIn 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* In forms and drawers, dropdown menu matches 100% width of the trigger */
+.cust-form-group .viros-dropdown-menu,
+.cust-drawer .cust-form-group .viros-dropdown-menu {
+    width: 100%;
+    min-width: 100%;
+    max-width: 100%;
+}
+
+/* In table cells, dropdown menu extends nicely to avoid truncating long names */
+.cust-table .viros-dropdown-menu {
+    width: max-content;
+    min-width: 180px;
+    max-width: 340px;
 }
 
 @keyframes virosMenuIn {

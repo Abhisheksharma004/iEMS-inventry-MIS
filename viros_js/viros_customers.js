@@ -44,12 +44,19 @@ document.addEventListener('DOMContentLoaded', function () {
             // Show Account Status in Edit mode
             if (statusGroup) statusGroup.style.display = 'block';
             populateForm(data);
+            if (window.VirosDropdown && customerForm) window.VirosDropdown.sync(customerForm);
         } else {
             if (drawerTitle) drawerTitle.textContent = 'New Customer';
             // Hide Account Status in Add mode and default to active
             if (statusGroup) statusGroup.style.display = 'none';
-            if (customerForm) customerForm.reset();
-            if (statusSelect) statusSelect.value = 'active';
+            if (customerForm) {
+                customerForm.reset();
+                if (window.VirosDropdown) window.VirosDropdown.sync(customerForm);
+            }
+            if (statusSelect) {
+                statusSelect.value = 'active';
+                statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            }
 
             // Fetch next code dynamically
             fetch('viros_api/viros_customers.php?action=next_code')

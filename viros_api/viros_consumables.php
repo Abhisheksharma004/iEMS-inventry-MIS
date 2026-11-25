@@ -1,0 +1,418 @@
+<?php
+/**
+ * iEMS - Consumables API Endpoint
+ * File: viros_api/viros_consumables.php
+ */
+
+if (session_status() === PHP_SESSION_NONE) {
+    @session_start();
+}
+
+header('Content-Type: application/json; charset=UTF-8');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+
+require_once __DIR__ . '/../viros_config/viros_db.php';
+
+$action = $_GET['action'] ?? $_POST['action'] ?? '';
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+// --------------------------------------------------------------------------
+// 1. GET: Next Consumable Code
+// --------------------------------------------------------------------------
+if ($action === 'next_code') {
+    $category = trim($_GET['category'] ?? '');
+    $prefix = 'CNS';
+    if (stripos($category, 'paste') !== false) {
+        $prefix = 'CNS-SLP';
+    } elseif (stripos($category, 'bar') !== false) {
+        $prefix = 'CNS-BAR';
+    } elseif (stripos($category, 'flux') !== false) {
+        $prefix = 'CNS-FLX';
+    } elseif (stripos($category, 'pest') !== false) {
+        $prefix = 'CNS-PST';
+    } elseif (stripos($category, 'clean') !== false || stripos($category, 'solvent') !== false) {
+        $prefix = 'CNS-SLV';
+    }
+
+    $sql = "SELECT TOP 1 consumable_code FROM [dbo].[ve_consumables] WHERE consumable_code LIKE ? ORDER BY consumable_code DESC";
+    $stmt = sqlsrv_query($conn, $sql, ["{$prefix}-%"]);
+    $nextNum = 1;
+    if ($stmt && $row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+        $parts = explode('-', $row['consumable_code']);
+        $lastPart = end($parts);
+        if (is_numeric($lastPart)) {
+            $nextNum = intval($lastPart) + 1;
+        }
+    }
+    $nextCode = sprintf("%s-%03d", $prefix, $nextNum);
+    echo json_encode(['status' => true, 'next_code' => $nextCode]);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 2. GET: List Consumables & KPI Stats
+// --------------------------------------------------------------------------
+if ($action === 'list') {
+    $sql = "
+        SELECT 
+            c.id, c.consumable_code, c.consumable_name, c.category, c.uom,
+            c.customer_code, c.min_reorder_level, c.storage_condition,
+            c.shelf_life_days, c.status, c.remarks,
+            CONVERT(VARCHAR(19), c.created_at, 120) AS created_at,
+            CONVERT(VARCHAR(19), c.updated_at, 120) AS updated_at,
+            CASE WHEN c.customer_code = 'ALL' THEN 'Company Owned / General' ELSE cust.customer_name END AS customer_display
+        FROM [dbo].[ve_consumables] c
+        LEFT JOIN [dbo].[ve_customers] cust ON c.customer_code = cust.customer_code
+        ORDER BY c.id DESC
+    ";
+    $stmt = sqlsrv_query($conn, $sql);
+    if ($stmt === false) {
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => 'Database query failed.', 'errors' => sqlsrv_errors()]);
+        exit;
+    }
+
+    $items = [];
+    while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+        $items[] = $row;
+    }
+
+    // KPI Stats
+    $total = count($items);
+    $active = 0;
+    $solderFlux = 0;
+    foreach ($items as $it) {
+        if (strtolower($it['status']) === 'active') $active++;
+        if (in_array($it['category'], ['Solder Paste', 'Solder Bar', 'Flux & Activators'])) $solderFlux++;
+    }
+
+    echo json_encode([
+        'status' => true,
+        'count'  => $total,
+        'stats'  => [
+            'total'       => $total,
+            'active'      => $active,
+            'solder_flux' => $solderFlux
+        ],
+        'data'   => $items
+    ]);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 3. POST: Save Consumable (Insert / Update)
+// --------------------------------------------------------------------------
+if ($action === 'save') {
+    $name = trim($_POST['consumable_name'] ?? $_POST['cnsName'] ?? '');
+    if (empty($name)) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Consumable / Chemical Name is required.']);
+        exit;
+    }
+
+    $code = trim($_POST['consumable_code'] ?? $_POST['cnsCode'] ?? '');
+    if (empty($code)) {
+        $sql = "SELECT TOP 1 consumable_code FROM [dbo].[ve_consumables] ORDER BY id DESC";
+        $stmt = sqlsrv_query($conn, $sql);
+        $nextNum = 1;
+        if ($stmt && $row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+            $parts = explode('-', $row['consumable_code']);
+            $lastPart = end($parts);
+            if (is_numeric($lastPart)) $nextNum = intval($lastPart) + 1;
+        }
+        $code = sprintf("CNS-%03d", $nextNum);
+    }
+
+    $category     = trim($_POST['category'] ?? $_POST['cnsCategory'] ?? 'Solder Paste');
+    $uom          = trim($_POST['uom'] ?? $_POST['cnsUom'] ?? 'Kg');
+    $customerCode = trim($_POST['customer_code'] ?? $_POST['cnsCustomerCode'] ?? 'ALL');
+    $minReorder   = floatval($_POST['min_reorder_level'] ?? $_POST['cnsMinReorder'] ?? 5.00);
+    $storage      = trim($_POST['storage_condition'] ?? $_POST['cnsStorage'] ?? 'Room Temp');
+    $shelfLife    = intval($_POST['shelf_life_days'] ?? $_POST['cnsShelfLife'] ?? 180);
+    $status       = strtolower(trim($_POST['status'] ?? $_POST['cnsStatus'] ?? 'active'));
+    $remarks      = trim($_POST['remarks'] ?? $_POST['cnsRemarks'] ?? '');
+
+    // Check if exists
+    $checkSql = "SELECT id FROM [dbo].[ve_consumables] WHERE consumable_code = ?";
+    $checkStmt = sqlsrv_query($conn, $checkSql, [$code]);
+    $exists = ($checkStmt && sqlsrv_has_rows($checkStmt));
+
+    if ($exists) {
+        $upSql = "
+            UPDATE [dbo].[ve_consumables] SET
+                consumable_name = ?, category = ?, uom = ?, customer_code = ?,
+                min_reorder_level = ?, storage_condition = ?, shelf_life_days = ?,
+                status = ?, remarks = ?, updated_at = GETDATE()
+            WHERE consumable_code = ?
+        ";
+        $upParams = [
+            $name, $category, $uom, $customerCode, $minReorder,
+            $storage, $shelfLife, $status, $remarks, $code
+        ];
+        $stmt = sqlsrv_query($conn, $upSql, $upParams);
+        if ($stmt === false) {
+            http_response_code(500);
+            echo json_encode(['status' => false, 'message' => 'Failed to update consumable.', 'errors' => sqlsrv_errors()]);
+            exit;
+        }
+        echo json_encode(['status' => true, 'action' => 'update', 'message' => "Consumable {$code} updated successfully.", 'consumable_code' => $code]);
+    } else {
+        $insSql = "
+            INSERT INTO [dbo].[ve_consumables] (
+                consumable_code, consumable_name, category, uom, customer_code,
+                min_reorder_level, storage_condition, shelf_life_days, status, remarks
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ";
+        $insParams = [
+            $code, $name, $category, $uom, $customerCode,
+            $minReorder, $storage, $shelfLife, $status, $remarks
+        ];
+        $stmt = sqlsrv_query($conn, $insSql, $insParams);
+        if ($stmt === false) {
+            http_response_code(500);
+            echo json_encode(['status' => false, 'message' => 'Failed to insert consumable.', 'errors' => sqlsrv_errors()]);
+            exit;
+        }
+        echo json_encode(['status' => true, 'action' => 'create', 'message' => "Consumable {$code} created successfully.", 'consumable_code' => $code]);
+    }
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 4. POST: Delete Consumable
+// --------------------------------------------------------------------------
+if ($action === 'delete') {
+    $code = trim($_POST['code'] ?? $_POST['consumable_code'] ?? '');
+    if (empty($code)) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Consumable code is required.']);
+        exit;
+    }
+
+    $sql = "DELETE FROM [dbo].[ve_consumables] WHERE consumable_code = ?";
+    $stmt = sqlsrv_query($conn, $sql, [$code]);
+    if ($stmt === false) {
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => 'Failed to delete consumable.', 'errors' => sqlsrv_errors()]);
+        exit;
+    }
+    echo json_encode(['status' => true, 'message' => "Consumable {$code} deleted successfully."]);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 5. POST: Bulk Status Update
+// --------------------------------------------------------------------------
+if ($action === 'bulk_status') {
+    $input = json_decode(file_get_contents('php://input'), true);
+    $codes = $input['codes'] ?? $_POST['codes'] ?? [];
+    $status = trim($input['status'] ?? $_POST['status'] ?? 'active');
+
+    if (empty($codes) || !is_array($codes)) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'No items specified.']);
+        exit;
+    }
+
+    $placeholders = implode(',', array_fill(0, count($codes), '?'));
+    $sql = "UPDATE [dbo].[ve_consumables] SET status = ?, updated_at = GETDATE() WHERE consumable_code IN ($placeholders)";
+    $params = array_merge([$status], $codes);
+
+    $stmt = sqlsrv_query($conn, $sql, $params);
+    if ($stmt === false) {
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => 'Bulk status update failed.', 'errors' => sqlsrv_errors()]);
+        exit;
+    }
+    $affected = sqlsrv_rows_affected($stmt);
+    echo json_encode(['status' => true, 'message' => "Updated status for {$affected} item(s)."]);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 6. POST: Bulk Delete
+// --------------------------------------------------------------------------
+if ($action === 'bulk_delete') {
+    $input = json_decode(file_get_contents('php://input'), true);
+    $codes = $input['codes'] ?? $_POST['codes'] ?? [];
+
+    if (empty($codes) || !is_array($codes)) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'No items specified for deletion.']);
+        exit;
+    }
+
+    $placeholders = implode(',', array_fill(0, count($codes), '?'));
+    $sql = "DELETE FROM [dbo].[ve_consumables] WHERE consumable_code IN ($placeholders)";
+
+    $stmt = sqlsrv_query($conn, $sql, $codes);
+    if ($stmt === false) {
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => 'Bulk delete failed.', 'errors' => sqlsrv_errors()]);
+        exit;
+    }
+    $affected = sqlsrv_rows_affected($stmt);
+    echo json_encode(['status' => true, 'message' => "Deleted {$affected} item(s) from database."]);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 7. GET: Download Sample CSV Template
+// --------------------------------------------------------------------------
+if ($action === 'sample_csv') {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="consumables_import_sample.csv"');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+
+    $output = fopen('php://output', 'w');
+    fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF));
+
+    fputcsv($output, [
+        'Consumable Code',
+        'Consumable Name',
+        'Category',
+        'UOM',
+        'Customer Code',
+        'Min Reorder Level',
+        'Storage Condition',
+        'Shelf Life Days',
+        'Status',
+        'Remarks'
+    ]);
+
+    fputcsv($output, [
+        'CNS-SLP-010',
+        'Solder Paste Sn63/Pb37 Water Washable',
+        'Solder Paste',
+        'Kg',
+        'ALL',
+        '10.00',
+        'Refrigerated (2-8°C)',
+        '180',
+        'active',
+        'For high speed jet dispensing'
+    ]);
+
+    fputcsv($output, [
+        'CNS-FLX-010',
+        'Halide-Free RMA Paste Flux Tacky',
+        'Flux & Activators',
+        'Tube',
+        'ALL',
+        '20.00',
+        'Room Temp',
+        '365',
+        'active',
+        'For BGA rework and manual soldering'
+    ]);
+
+    fclose($output);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 8. POST: Import Consumables via CSV
+// --------------------------------------------------------------------------
+if ($action === 'import') {
+    if (empty($_FILES['file']['tmp_name'])) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Please upload a valid CSV file.']);
+        exit;
+    }
+
+    $file = $_FILES['file'];
+    $tmpName = $file['tmp_name'];
+    $handle = fopen($tmpName, 'r');
+    if ($handle === false) {
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => 'Failed to open uploaded CSV file.']);
+        exit;
+    }
+
+    $bom = fread($handle, 3);
+    if ($bom !== "\xEF\xBB\xBF") rewind($handle);
+
+    $rawHeaders = fgetcsv($handle, 4096, ",");
+    if (!$rawHeaders) {
+        fclose($handle);
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'CSV file appears to be empty.']);
+        exit;
+    }
+
+    $colMap = [];
+    foreach ($rawHeaders as $idx => $header) {
+        $clean = strtolower(trim(str_replace([' ', '_', '-', '/', '.'], '', $header)));
+        if (in_array($clean, ['consumablecode', 'code', 'cnscode', 'itemcode'])) $colMap['code'] = $idx;
+        elseif (in_array($clean, ['consumablename', 'name', 'itemname', 'chemicalname'])) $colMap['name'] = $idx;
+        elseif (in_array($clean, ['category', 'type'])) $colMap['category'] = $idx;
+        elseif (in_array($clean, ['uom', 'unit', 'measure'])) $colMap['uom'] = $idx;
+        elseif (in_array($clean, ['customercode', 'customer', 'custcode'])) $colMap['customer'] = $idx;
+        elseif (in_array($clean, ['minreorderlevel', 'minreorder', 'reorderlevel'])) $colMap['reorder'] = $idx;
+        elseif (in_array($clean, ['storagecondition', 'storage', 'temp'])) $colMap['storage'] = $idx;
+        elseif (in_array($clean, ['shelflifedays', 'shelflife', 'expiry'])) $colMap['shelflife'] = $idx;
+        elseif (in_array($clean, ['status'])) $colMap['status'] = $idx;
+        elseif (in_array($clean, ['remarks', 'notes', 'description'])) $colMap['remarks'] = $idx;
+    }
+
+    if (!isset($colMap['name'])) {
+        fclose($handle);
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Required column "Consumable Name" not found in CSV header.']);
+        exit;
+    }
+
+    $inserted = 0;
+    $updated = 0;
+    $skipped = 0;
+    $rowNum = 1;
+
+    while (($row = fgetcsv($handle, 4096, ",")) !== false) {
+        $rowNum++;
+        if (count(array_filter($row, fn($v) => trim($v) !== '')) === 0) continue;
+
+        $name = trim($row[$colMap['name']] ?? '');
+        if (empty($name)) { $skipped++; continue; }
+
+        $code = isset($colMap['code']) ? trim($row[$colMap['code']] ?? '') : '';
+        if (empty($code)) {
+            $code = 'CNS-' . uniqid();
+        }
+
+        $category = isset($colMap['category']) ? trim($row[$colMap['category']] ?? 'Solder Paste') : 'Solder Paste';
+        $uom = isset($colMap['uom']) ? trim($row[$colMap['uom']] ?? 'Kg') : 'Kg';
+        $customer = isset($colMap['customer']) ? trim($row[$colMap['customer']] ?? 'ALL') : 'ALL';
+        $minReorder = isset($colMap['reorder']) ? floatval($row[$colMap['reorder']] ?? 5.00) : 5.00;
+        $storage = isset($colMap['storage']) ? trim($row[$colMap['storage']] ?? 'Room Temp') : 'Room Temp';
+        $shelfLife = isset($colMap['shelflife']) ? intval($row[$colMap['shelflife']] ?? 180) : 180;
+        $status = isset($colMap['status']) ? strtolower(trim($row[$colMap['status']] ?? 'active')) : 'active';
+        $remarks = isset($colMap['remarks']) ? trim($row[$colMap['remarks']] ?? '') : '';
+
+        $chk = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_consumables] WHERE consumable_code = ?", [$code]);
+        if ($chk && sqlsrv_has_rows($chk)) {
+            $upSql = "UPDATE [dbo].[ve_consumables] SET consumable_name = ?, category = ?, uom = ?, customer_code = ?, min_reorder_level = ?, storage_condition = ?, shelf_life_days = ?, status = ?, remarks = ?, updated_at = GETDATE() WHERE consumable_code = ?";
+            sqlsrv_query($conn, $upSql, [$name, $category, $uom, $customer, $minReorder, $storage, $shelfLife, $status, $remarks, $code]);
+            $updated++;
+        } else {
+            $insSql = "INSERT INTO [dbo].[ve_consumables] (consumable_code, consumable_name, category, uom, customer_code, min_reorder_level, storage_condition, shelf_life_days, status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            sqlsrv_query($conn, $insSql, [$code, $name, $category, $uom, $customer, $minReorder, $storage, $shelfLife, $status, $remarks]);
+            $inserted++;
+        }
+    }
+
+    fclose($handle);
+    echo json_encode([
+        'status' => true,
+        'message' => "CSV Import complete: {$inserted} added, {$updated} updated.",
+        'inserted' => $inserted,
+        'updated' => $updated,
+        'skipped' => $skipped
+    ]);
+    exit;
+}
+
+// Fallback
+echo json_encode(['status' => false, 'message' => 'Invalid or missing API action.']);
+exit;

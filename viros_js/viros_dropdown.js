@@ -22,12 +22,21 @@
         </svg>`;
 
     function upgradeSelect(select) {
-        if (!select || select.dataset.virosUpgraded === 'true') return;
+        if (!select) return;
+        if (select.dataset.virosUpgraded === 'true') {
+            select.style.display = 'none';
+            return;
+        }
         if (select.classList.contains('no-search') || select.dataset.noSearch === 'true') return;
+
+        // If next sibling is already a viros-dropdown-container, remove old duplicate container
+        if (select.nextElementSibling && select.nextElementSibling.classList.contains('viros-dropdown-container')) {
+            select.nextElementSibling.remove();
+        }
 
         select.dataset.virosUpgraded = 'true';
 
-        // Hide native select visually but keep in DOM for forms/events
+        // Force native select to be completely hidden so it never shows twice
         select.style.display = 'none';
 
         // Create container wrapper
@@ -100,6 +109,8 @@
         // Insert container right after native select
         select.parentNode.insertBefore(container, select.nextSibling);
 
+        let highlightedIndex = -1;
+
         // Build option items from select
         function renderOptions() {
             optionsList.innerHTML = '';
@@ -142,7 +153,6 @@
         function selectOption(value) {
             if (select.value !== value) {
                 select.value = value;
-                // Dispatch native event
                 select.dispatchEvent(new Event('change', { bubbles: true }));
             }
             updateSelectionState();
@@ -166,6 +176,8 @@
                 triggerText.textContent = foundText;
             } else if (select.options[select.selectedIndex]) {
                 triggerText.textContent = select.options[select.selectedIndex].textContent;
+            } else if (select.options[0]) {
+                triggerText.textContent = select.options[0].textContent;
             }
         }
 
@@ -178,7 +190,7 @@
             // Viewport collision check (open up or down)
             const rect = trigger.getBoundingClientRect();
             const spaceBelow = window.innerHeight - rect.bottom;
-            if (spaceBelow < 210 && rect.top > 210) {
+            if (spaceBelow < 220 && rect.top > 220) {
                 container.classList.add('dropup');
             } else {
                 container.classList.remove('dropup');
@@ -198,6 +210,37 @@
             trigger.setAttribute('aria-expanded', 'false');
             searchInput.value = '';
             filterList('');
+            clearHighlight();
+        }
+
+        function getVisibleItems() {
+            return Array.from(optionsList.querySelectorAll('.viros-dropdown-option'))
+                .filter(el => el.style.display !== 'none');
+        }
+
+        function clearHighlight() {
+            highlightedIndex = -1;
+            optionsList.querySelectorAll('.viros-dropdown-option.highlighted').forEach(el => {
+                el.classList.remove('highlighted');
+            });
+        }
+
+        function setHighlight(index) {
+            const visible = getVisibleItems();
+            if (visible.length === 0) {
+                highlightedIndex = -1;
+                return;
+            }
+            if (index < 0) index = 0;
+            if (index >= visible.length) index = visible.length - 1;
+
+            clearHighlight();
+            highlightedIndex = index;
+            const target = visible[index];
+            if (target) {
+                target.classList.add('highlighted');
+                target.scrollIntoView({ block: 'nearest' });
+            }
         }
 
         function filterList(query) {
@@ -207,12 +250,17 @@
 
             items.forEach(item => {
                 const label = (item.querySelector('.viros-dropdown-option-label')?.textContent || '').toLowerCase();
-                const matches = !lowerQuery || label.includes(lowerQuery);
+                const val = (item.dataset.value || '').toLowerCase();
+                const matches = !lowerQuery || label.includes(lowerQuery) || val.includes(lowerQuery);
                 item.style.display = matches ? 'flex' : 'none';
                 if (matches) matchCount++;
             });
 
             emptyState.classList.toggle('visible', matchCount === 0);
+            clearHighlight();
+            if (lowerQuery && matchCount > 0) {
+                setHighlight(0);
+            }
         }
 
         // Event Listeners
@@ -237,16 +285,24 @@
         });
 
         searchInput.addEventListener('keydown', function (e) {
+            const visible = getVisibleItems();
             if (e.key === 'Escape') {
+                e.preventDefault();
                 closeDropdown();
                 trigger.focus();
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setHighlight(highlightedIndex + 1);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setHighlight(highlightedIndex - 1);
             } else if (e.key === 'Enter') {
                 e.preventDefault();
-                // Select first visible option
-                const firstVisible = Array.from(optionsList.querySelectorAll('.viros-dropdown-option'))
-                    .find(el => el.style.display !== 'none');
-                if (firstVisible) {
-                    selectOption(firstVisible.dataset.value);
+                if (visible.length > 0) {
+                    const chosen = (highlightedIndex >= 0 && visible[highlightedIndex]) ? visible[highlightedIndex] : visible[0];
+                    if (chosen) {
+                        selectOption(chosen.dataset.value);
+                    }
                 }
             }
         });
@@ -265,7 +321,7 @@
         };
     }
 
-    // Global document listeners
+    // Global document click listener
     document.addEventListener('click', function (e) {
         if (!e.target.closest('.viros-dropdown-container')) {
             document.querySelectorAll('.viros-dropdown-container.open').forEach(dd => {
@@ -282,6 +338,18 @@
         }
     });
 
+    // Auto sync on form reset
+    document.addEventListener('reset', function (e) {
+        if (e.target && (e.target.tagName === 'FORM' || e.target.classList.contains('cust-form-simple-body'))) {
+            setTimeout(() => {
+                const formSelects = e.target.querySelectorAll('select[data-viros-upgraded="true"]');
+                formSelects.forEach(sel => {
+                    if (sel._virosDropdown) sel._virosDropdown.update();
+                });
+            }, 30);
+        }
+    });
+
     // Auto initialize on DOM ready
     function initAll(root = document) {
         const selects = root.querySelectorAll('select:not([data-viros-upgraded="true"])');
@@ -292,6 +360,30 @@
         document.addEventListener('DOMContentLoaded', () => initAll());
     } else {
         initAll();
+    }
+
+    // Auto-detect and upgrade any dynamically created <select> elements in the DOM
+    if (typeof MutationObserver !== 'undefined') {
+        const observer = new MutationObserver(mutations => {
+            mutations.forEach(m => {
+                if (m.addedNodes && m.addedNodes.length > 0) {
+                    m.addedNodes.forEach(node => {
+                        if (node.nodeType === 1) {
+                            if (node.classList && (node.classList.contains('viros-dropdown-container') || node.classList.contains('viros-dropdown-menu'))) {
+                                return;
+                            }
+                            if (node.tagName === 'SELECT') {
+                                upgradeSelect(node);
+                            } else if (node.querySelectorAll) {
+                                const newSelects = node.querySelectorAll('select:not([data-viros-upgraded="true"])');
+                                newSelects.forEach(upgradeSelect);
+                            }
+                        }
+                    });
+                }
+            });
+        });
+        observer.observe(document.documentElement, { childList: true, subtree: true });
     }
 
     // Expose Global API
@@ -305,6 +397,14 @@
                 const el = document.querySelector(select);
                 if (el && el._virosDropdown) el._virosDropdown.refresh();
             }
+        },
+        sync: function (formOrContainer) {
+            const root = typeof formOrContainer === 'string' ? document.querySelector(formOrContainer) : (formOrContainer || document);
+            if (!root) return;
+            const selects = root.querySelectorAll('select[data-viros-upgraded="true"]');
+            selects.forEach(sel => {
+                if (sel._virosDropdown) sel._virosDropdown.update();
+            });
         }
     };
 })();

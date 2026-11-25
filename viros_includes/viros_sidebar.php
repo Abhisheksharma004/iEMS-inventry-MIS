@@ -68,7 +68,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#consumables" class="submenu-link <?= ($page_title === 'Consumables') ? 'active' : '' ?>">
+                    <a href="consumables.php" class="submenu-link <?= ($page_title === 'Consumables') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M10 2v7.31"></path>
                             <path d="M14 9.3V2"></path>
@@ -79,7 +79,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#processes" class="submenu-link <?= ($page_title === 'Process Library') ? 'active' : '' ?>">
+                    <a href="processes.php" class="submenu-link <?= ($page_title === 'Process Library') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <circle cx="18" cy="5" r="3"></circle>
                             <circle cx="6" cy="12" r="3"></circle>
@@ -91,7 +91,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#bins" class="submenu-link <?= ($page_title === 'BIN Master') ? 'active' : '' ?>">
+                    <a href="bins.php" class="submenu-link <?= ($page_title === 'BIN Master') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="2" y="7" width="20" height="14" rx="2"></rect>
                             <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
@@ -100,7 +100,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#tools-jigs" class="submenu-link <?= ($page_title === 'Tools & Jigs') ? 'active' : '' ?>">
+                    <a href="tools.php" class="submenu-link <?= ($page_title === 'Tools & Jigs') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
                         </svg>
@@ -210,7 +210,7 @@ $page_title = $page_title ?? '';
                             <line x1="19" y1="5" x2="19" y2="19"></line>
                             <line x1="21" y1="5" x2="21" y2="19"></line>
                         </svg>
-                        <span>Batch Barcodes (Zebra)</span>
+                        <span>Batch Barcodes</span>
                     </a>
                 </li>
                 <li>

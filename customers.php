@@ -204,7 +204,7 @@ include_once 'viros_includes/viros_header.php';
                 </div>
 
                 <div class="cust-filter-right">
-                    <select class="cust-filter-select" id="pageSizeSelect" aria-label="Entries to show">
+                    <select class="cust-filter-select no-search" id="pageSizeSelect" aria-label="Entries to show">
                         <option value="10" selected>Show 10</option>
                         <option value="25">Show 25</option>
                         <option value="50">Show 50</option>
