@@ -30,9 +30,9 @@ $activePct = $totalCustomers > 0 ? round(($activeCustomers / $totalCustomers) * 
 $customersSql = "
     SELECT 
         id, customer_code, customer_name, customer_group, account_status,
-        billing_currency, contact_person, designation, phone, email, website,
+        billing_currency, contact_person, designation, phone, email,
         gstin, pan, tax_category, place_of_supply, address_line1, city, state,
-        pincode, country, payment_terms, remarks,
+        pincode, country, remarks, inventory_locked,
         CONVERT(VARCHAR(10), created_at, 120) AS created_date
     FROM [dbo].[ve_customers]
     ORDER BY id DESC
@@ -292,7 +292,14 @@ include_once 'viros_includes/viros_header.php';
                                         <td><span class="cust-code-text"><?= htmlspecialchars($c['customer_code']) ?></span></td>
                                         <td>
                                             <a href="#view" class="cust-company-name"><?= htmlspecialchars($c['customer_name']) ?></a>
-                                            <div class="cust-group-text"><?= $group ?></div>
+                                            <div style="display: flex; align-items: center; gap: 6px; margin-top: 3px;">
+                                                <span class="cust-group-text" style="margin: 0;"><?= $group ?></span>
+                                                <?php if (!empty($c['inventory_locked'])): ?>
+                                                    <span class="cust-badge" style="background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; font-size: 9.5px; padding: 1px 5px;" title="Customer Inventory is Locked (Dedicated)">🔒 Locked</span>
+                                                <?php else: ?>
+                                                    <span class="cust-badge" style="background: #fffbeb; color: #92400e; border: 1px solid #fde68a; font-size: 9.5px; padding: 1px 5px;" title="Inventory may be shared with approval">🔓 Shared</span>
+                                                <?php endif; ?>
+                                            </div>
                                         </td>
                                         <td>
                                             <span class="cust-contact-person" style="font-weight: 500;"><?= htmlspecialchars($c['contact_person'] ?: '-') ?></span>
@@ -373,11 +380,11 @@ include_once 'viros_includes/viros_header.php';
                             <input type="text" class="cust-form-input" id="custCode" name="custCode" value="<?= htmlspecialchars($nextCustomerCode) ?>" placeholder="e.g. CUST2026011">
                         </div>
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="custStatus">Account Status</label>
-                            <select class="cust-form-select" id="custStatus" name="custStatus">
-                                <option value="active">Active</option>
-                                <option value="on-hold">On Hold</option>
-                                <option value="inactive">Inactive</option>
+                            <label class="cust-form-label" for="custCurrency">Billing Currency</label>
+                            <select class="cust-form-select" id="custCurrency" name="custCurrency">
+                                <option value="INR">INR (₹) - Indian Rupee</option>
+                                <option value="USD">USD ($) - US Dollar</option>
+                                <option value="EUR">EUR (€) - Euro</option>
                             </select>
                         </div>
                     </div>
@@ -401,13 +408,22 @@ include_once 'viros_includes/viros_header.php';
                             </select>
                         </div>
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="custCurrency">Billing Currency</label>
-                            <select class="cust-form-select" id="custCurrency" name="custCurrency">
-                                <option value="INR">INR (₹) - Indian Rupee</option>
-                                <option value="USD">USD ($) - US Dollar</option>
-                                <option value="EUR">EUR (€) - Euro</option>
+                            <label class="cust-form-label" for="custInventoryLock">Inventory Locking (Job Work)</label>
+                            <select class="cust-form-select" id="custInventoryLock" name="custInventoryLock">
+                                <option value="1" selected>Locked (Customer Dedicated Stock)</option>
+                                <option value="0">Shared (Interchangeable with Approval)</option>
                             </select>
                         </div>
+                    </div>
+
+                    <!-- Account Status: Only visible in Edit Form (Hidden by default in Add Form) -->
+                    <div class="cust-form-group full-width" id="custStatusFormGroup" style="display: none; margin-top: 6px;">
+                        <label class="cust-form-label" for="custStatus">Account Status</label>
+                        <select class="cust-form-select" id="custStatus" name="custStatus">
+                            <option value="active">Active</option>
+                            <option value="on-hold">On Hold</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
                     </div>
                 </div>
 
@@ -434,11 +450,6 @@ include_once 'viros_includes/viros_header.php';
                             <label class="cust-form-label" for="custEmail">Email Address</label>
                             <input type="email" class="cust-form-input" id="custEmail" name="custEmail" placeholder="contact@company.com">
                         </div>
-                    </div>
-
-                    <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="custWebsite">Website URL</label>
-                        <input type="url" class="cust-form-input" id="custWebsite" name="custWebsite" placeholder="https://www.company.com">
                     </div>
                 </div>
 
@@ -505,23 +516,11 @@ include_once 'viros_includes/viros_header.php';
                     </div>
                 </div>
 
-                <!-- 5. Payment & Notes -->
+                <!-- 5. Internal Notes -->
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Payment &amp; Terms</div>
+                    <div class="cust-form-block-header">Internal Notes &amp; Instructions</div>
                     <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="custPaymentTerms">Payment Terms</label>
-                        <select class="cust-form-select" id="custPaymentTerms" name="custPaymentTerms">
-                            <option value="net30">Net 30 Days</option>
-                            <option value="net15">Net 15 Days</option>
-                            <option value="net45">Net 45 Days</option>
-                            <option value="net60">Net 60 Days</option>
-                            <option value="immediate">Immediate / Advance</option>
-                        </select>
-                    </div>
-
-                    <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="custRemarks">Internal Notes</label>
-                        <textarea class="cust-form-textarea" id="custRemarks" name="custRemarks" placeholder="Internal instructions, credit history, special pricing notes..."></textarea>
+                        <textarea class="cust-form-textarea" id="custRemarks" name="custRemarks" placeholder="Internal instructions, special PCB requirements, job work instructions..."></textarea>
                     </div>
                 </div>
             </form>
@@ -612,17 +611,41 @@ include_once 'viros_includes/viros_header.php';
                             <span class="cust-view-txt" id="prevPos">Domestic (Registered)</span>
                         </div>
                         <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Payment Terms</span>
-                            <span class="cust-view-txt" id="prevPaymentTerms">Net 30 Days</span>
-                        </div>
-                        <div class="cust-view-cell">
                             <span class="cust-view-lbl">Billing Currency</span>
                             <span class="cust-view-txt" id="prevCurrency">INR (₹)</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- 4. Account Summary -->
+                <!-- 4. Inventory Lock & PCB Job Work Policy -->
+                <div class="cust-view-block">
+                    <div class="cust-view-block-header">PCB Job Work Policy &amp; 360° Hub</div>
+                    <div class="cust-view-grid" style="grid-template-columns: repeat(2, 1fr); margin-bottom: 8px;">
+                        <div class="cust-view-cell">
+                            <span class="cust-view-lbl">Inventory Locking</span>
+                            <span class="cust-view-txt" id="prevInventoryLock">🔒 Locked (Customer Dedicated)</span>
+                        </div>
+                        <div class="cust-view-cell">
+                            <span class="cust-view-lbl">Cross-Customer Issue</span>
+                            <span class="cust-view-txt" style="color: #dc2626; font-weight: 500;">Blocked Without QC Approval</span>
+                        </div>
+                    </div>
+
+                    <!-- Customer 360 Hub Quick Links -->
+                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px;">
+                        <a href="parts.php" class="cust-btn cust-btn-secondary" style="justify-content: center; font-size: 10px; padding: 4px;" title="View Customer Parts">
+                            <span>Part Master</span>
+                        </a>
+                        <a href="#bom" class="cust-btn cust-btn-secondary" style="justify-content: center; font-size: 10px; padding: 4px;" title="View Customer BOMs">
+                            <span>BOM &amp; ECN</span>
+                        </a>
+                        <a href="#stock-ledger" class="cust-btn cust-btn-secondary" style="justify-content: center; font-size: 10px; padding: 4px;" title="View Locked Inventory">
+                            <span>RM Stock</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- 5. Account Summary -->
                 <div class="cust-view-block">
                     <div class="cust-view-block-header">Account Summary</div>
                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 8px 10px; font-size: 11px; color: #475569;" id="prevSummary">

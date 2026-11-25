@@ -35,13 +35,22 @@ document.addEventListener('DOMContentLoaded', function () {
         drawerOverlay.classList.add('open');
         document.body.style.overflow = 'hidden';
 
+        const statusGroup = document.getElementById('custStatusFormGroup');
+        const statusSelect = document.getElementById('custStatus');
+
         if (mode === 'edit' && data) {
             const code = data.code || data.customer_code || '';
             if (drawerTitle) drawerTitle.textContent = 'Edit Customer (' + code + ')';
+            // Show Account Status in Edit mode
+            if (statusGroup) statusGroup.style.display = 'block';
             populateForm(data);
         } else {
             if (drawerTitle) drawerTitle.textContent = 'New Customer';
+            // Hide Account Status in Add mode and default to active
+            if (statusGroup) statusGroup.style.display = 'none';
             if (customerForm) customerForm.reset();
+            if (statusSelect) statusSelect.value = 'active';
+
             // Fetch next code dynamically
             fetch('viros_api/viros_customers.php?action=next_code')
                 .then(r => r.json())
@@ -692,7 +701,6 @@ document.addEventListener('DOMContentLoaded', function () {
         setVal('custDesignation', data.designation || '');
         setVal('custPhone', data.phone || '');
         setVal('custEmail', data.email || '');
-        setVal('custWebsite', data.website || '');
         setVal('custGstin', data.gstin || '');
         setVal('custPan', data.pan || '');
         setVal('custTaxCategory', data.tax_cat || data.tax_category || 'regular');
@@ -702,8 +710,8 @@ document.addEventListener('DOMContentLoaded', function () {
         setVal('custState', data.state || '');
         setVal('custPincode', data.pincode || '');
         setVal('custCountry', data.country || 'India');
-        setVal('custPaymentTerms', data.terms || data.payment_terms || 'net30');
         setVal('custRemarks', data.remarks || '');
+        setVal('custInventoryLock', data.inventory_locked !== undefined ? (parseInt(data.inventory_locked, 10) === 1 ? '1' : '0') : '1');
     }
 
     // ========================================================================
@@ -773,6 +781,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const summEl = document.getElementById('prevSummary');
         if (summEl) {
             summEl.textContent = currentViewData.remarks || 'Customer account is verified with active GST registration and standard payment terms.';
+        }
+
+        const invLockEl = document.getElementById('prevInventoryLock');
+        if (invLockEl) {
+            const isLocked = currentViewData.inventory_locked !== undefined ? (parseInt(currentViewData.inventory_locked, 10) === 1) : true;
+            invLockEl.innerHTML = isLocked
+                ? '<span style="color: #047857; font-weight: 600;">🔒 Locked (Customer Dedicated)</span>'
+                : '<span style="color: #b45309; font-weight: 600;">🔓 Shared (Approval Required)</span>';
         }
 
         viewDrawerOverlay.classList.add('open');

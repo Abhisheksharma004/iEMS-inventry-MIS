@@ -43,9 +43,9 @@ if ($action === 'list') {
     $sql = "
         SELECT 
             id, customer_code, customer_name, customer_group, account_status,
-            billing_currency, contact_person, designation, phone, email, website,
+            billing_currency, contact_person, designation, phone, email,
             gstin, pan, tax_category, place_of_supply, address_line1, city, state,
-            pincode, country, payment_terms, remarks,
+            pincode, country, remarks, inventory_locked,
             CONVERT(VARCHAR(19), created_at, 120) AS created_at,
             CONVERT(VARCHAR(19), updated_at, 120) AS updated_at
         FROM [dbo].[ve_customers]
@@ -118,7 +118,6 @@ if ($action === 'save') {
     $designation= trim($_POST['designation'] ?? $_POST['custDesignation'] ?? '');
     $phone      = trim($_POST['phone'] ?? $_POST['custPhone'] ?? '');
     $email      = trim($_POST['email'] ?? $_POST['custEmail'] ?? '');
-    $website    = trim($_POST['website'] ?? $_POST['custWebsite'] ?? '');
     $gstin      = trim($_POST['gstin'] ?? $_POST['custGstin'] ?? '');
     $pan        = trim($_POST['pan'] ?? $_POST['custPan'] ?? '');
     $taxCat     = trim($_POST['tax_category'] ?? $_POST['custTaxCategory'] ?? 'regular');
@@ -128,8 +127,8 @@ if ($action === 'save') {
     $state      = trim($_POST['state'] ?? $_POST['custState'] ?? '');
     $pincode    = trim($_POST['pincode'] ?? $_POST['custPincode'] ?? '');
     $country    = trim($_POST['country'] ?? $_POST['custCountry'] ?? 'India');
-    $terms      = trim($_POST['payment_terms'] ?? $_POST['custPaymentTerms'] ?? 'net30');
     $remarks    = trim($_POST['remarks'] ?? $_POST['custRemarks'] ?? '');
+    $invLocked  = isset($_POST['inventory_locked']) ? intval($_POST['inventory_locked']) : (isset($_POST['custInventoryLock']) ? intval($_POST['custInventoryLock']) : 1);
 
     // Check if customer exists by code
     $checkSql = "SELECT id FROM [dbo].[ve_customers] WHERE customer_code = ?";
@@ -148,7 +147,6 @@ if ($action === 'save') {
                 [designation] = ?,
                 [phone] = ?,
                 [email] = ?,
-                [website] = ?,
                 [gstin] = ?,
                 [pan] = ?,
                 [tax_category] = ?,
@@ -158,15 +156,15 @@ if ($action === 'save') {
                 [state] = ?,
                 [pincode] = ?,
                 [country] = ?,
-                [payment_terms] = ?,
                 [remarks] = ?,
+                [inventory_locked] = ?,
                 [updated_at] = GETDATE()
             WHERE [customer_code] = ?
         ";
         $params = [
             $name, $group, $status, $currency, $contact, $designation, $phone,
-            $email, $website, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
-            $pincode, $country, $terms, $remarks, $code
+            $email, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
+            $pincode, $country, $remarks, $invLocked, $code
         ];
         $stmt = sqlsrv_query($conn, $updateSql, $params);
         if ($stmt === false) {
@@ -181,14 +179,14 @@ if ($action === 'save') {
             INSERT INTO [dbo].[ve_customers] (
                 [customer_code], [customer_name], [customer_group], [account_status],
                 [billing_currency], [contact_person], [designation], [phone],
-                [email], [website], [gstin], [pan], [tax_category], [place_of_supply],
-                [address_line1], [city], [state], [pincode], [country], [payment_terms], [remarks]
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                [email], [gstin], [pan], [tax_category], [place_of_supply],
+                [address_line1], [city], [state], [pincode], [country], [remarks], [inventory_locked]
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ";
         $params = [
             $code, $name, $group, $status, $currency, $contact, $designation, $phone,
-            $email, $website, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
-            $pincode, $country, $terms, $remarks
+            $email, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
+            $pincode, $country, $remarks, $invLocked
         ];
         $stmt = sqlsrv_query($conn, $insertSql, $params);
         if ($stmt === false) {
@@ -306,7 +304,6 @@ if ($action === 'sample_csv') {
         'Designation',
         'Phone',
         'Email',
-        'Website',
         'GSTIN',
         'PAN',
         'Tax Category',
@@ -316,7 +313,6 @@ if ($action === 'sample_csv') {
         'State',
         'Pincode',
         'Country',
-        'Payment Terms',
         'Remarks'
     ]);
 
@@ -331,7 +327,6 @@ if ($action === 'sample_csv') {
         'Procurement Head',
         '+91 98220 11223',
         'ramesh@alphacircuits.com',
-        'https://alphacircuits.com',
         '27AAACA1234A1Z5',
         'AAACA1234A',
         'regular',
@@ -341,7 +336,6 @@ if ($action === 'sample_csv') {
         'Maharashtra',
         '411018',
         'India',
-        'net30',
         'High-density multilayer rigid boards'
     ]);
 
@@ -356,7 +350,6 @@ if ($action === 'sample_csv') {
         'Senior Purchase Manager',
         '+91 98450 67890',
         'pooja@apexembedded.com',
-        'https://apexembedded.com',
         '29BBBCA5678B1Z2',
         'BBBCA5678B',
         'regular',
@@ -366,7 +359,6 @@ if ($action === 'sample_csv') {
         'Karnataka',
         '560100',
         'India',
-        'net45',
         'Standard FR4 double-sided PCB orders'
     ]);
 
@@ -551,16 +543,16 @@ if ($action === 'import') {
                 $upSql = "
                     UPDATE [dbo].[ve_customers] SET
                         customer_name = ?, customer_group = ?, account_status = ?, billing_currency = ?,
-                        contact_person = ?, designation = ?, phone = ?, email = ?, website = ?,
+                        contact_person = ?, designation = ?, phone = ?, email = ?,
                         gstin = ?, pan = ?, tax_category = ?, place_of_supply = ?, address_line1 = ?,
-                        city = ?, state = ?, pincode = ?, country = ?, payment_terms = ?, remarks = ?,
+                        city = ?, state = ?, pincode = ?, country = ?, remarks = ?,
                         updated_at = GETDATE()
                     WHERE customer_code = ?
                 ";
                 $upParams = [
                     $name, $group, $status, $currency, $contact, $designation, $phone,
-                    $email, $website, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
-                    $pincode, $country, $terms, $remarks, $code
+                    $email, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
+                    $pincode, $country, $remarks, $code
                 ];
                 $upStmt = sqlsrv_query($conn, $upSql, $upParams);
                 if ($upStmt) {
@@ -576,14 +568,14 @@ if ($action === 'import') {
             $insSql = "
                 INSERT INTO [dbo].[ve_customers] (
                     customer_code, customer_name, customer_group, account_status, billing_currency,
-                    contact_person, designation, phone, email, website, gstin, pan, tax_category,
-                    place_of_supply, address_line1, city, state, pincode, country, payment_terms, remarks
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    contact_person, designation, phone, email, gstin, pan, tax_category,
+                    place_of_supply, address_line1, city, state, pincode, country, remarks
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ";
             $insParams = [
                 $code, $name, $group, $status, $currency, $contact, $designation, $phone,
-                $email, $website, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
-                $pincode, $country, $terms, $remarks
+                $email, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
+                $pincode, $country, $remarks
             ];
             $insStmt = sqlsrv_query($conn, $insSql, $insParams);
             if ($insStmt) {
