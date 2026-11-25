@@ -39,8 +39,32 @@
         // Force native select to be completely hidden so it never shows twice
         select.style.display = 'none';
 
-        // Check if search bar should be hidden (no-search specified or short option list)
-        const isNoSearch = select.classList.contains('no-search') || select.dataset.noSearch === 'true' || select.options.length <= 4;
+        // Dynamic helper to determine if search bar should be displayed
+        function getIsNoSearch() {
+            // 1. Explicit search flag (data-search="true" or class="searchable") ALWAYS enables search
+            if (select.dataset.search === 'true' || select.classList.contains('searchable')) {
+                return false;
+            }
+            // 2. Explicit no-search flag (data-no-search="true" or class="no-search") disables search
+            if (select.dataset.noSearch === 'true' || select.classList.contains('no-search')) {
+                return true;
+            }
+            // 3. Page size selector (entries per page) should not have search
+            if (select.id === 'pageSizeSelect' || (select.id && select.id.toLowerCase().includes('pagesize'))) {
+                return true;
+            }
+            // 4. Status / binary toggles (Active / Inactive, Locked / Unlocked, etc.) with <= 3 options disable search
+            const idOrName = ((select.id || '') + ' ' + (select.name || '')).toLowerCase();
+            const isStatusLike = idOrName.includes('status') || idOrName.includes('lock') || idOrName.includes('mandatory');
+            if (isStatusLike && select.options.length <= 3) {
+                return true;
+            }
+            // 5. All master data dropdowns (Customers, Parts, BOM, Processes, Consumables, Bins, Tools, etc.)
+            // and general selects are ALWAYS searchable by default!
+            return false;
+        }
+
+        const isNoSearch = getIsNoSearch();
 
         // Create container wrapper
         const container = document.createElement('div');
@@ -90,7 +114,7 @@
         const searchInput = document.createElement('input');
         searchInput.type = 'text';
         searchInput.className = 'viros-dropdown-search-input';
-        searchInput.placeholder = 'Search...';
+        searchInput.placeholder = select.dataset.searchPlaceholder || 'Search...';
         searchInput.autocomplete = 'off';
 
         searchWrap.appendChild(searchIcon);
@@ -119,6 +143,11 @@
 
         // Build option items from select
         function renderOptions() {
+            const noSearch = getIsNoSearch();
+            searchWrap.style.display = noSearch ? 'none' : '';
+            menu.classList.toggle('no-search-menu', noSearch);
+            searchInput.placeholder = select.dataset.searchPlaceholder || 'Search...';
+
             optionsList.innerHTML = '';
             const options = Array.from(select.options);
             let selectedHtml = '';
@@ -237,7 +266,7 @@
             filterList('');
 
             // Focus search input only if search box is visible
-            if (!isNoSearch) {
+            if (!getIsNoSearch()) {
                 setTimeout(() => searchInput.focus(), 50);
             }
         }
