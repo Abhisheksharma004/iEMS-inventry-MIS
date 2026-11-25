@@ -23,7 +23,7 @@
         </li>
 
         <!-- 2. Masters (Simple & Above Inventory) -->
-        <li class="menu-item" id="mastersMenu">
+        <li class="menu-item <?= ($page_title === 'Customers') ? 'open' : '' ?>" id="mastersMenu">
             <div class="menu-link" onclick="toggleSubmenu('mastersMenu')" title="Masters">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -40,21 +40,12 @@
             <ul class="submenu">
                 <li class="submenu-header"><span>Masters</span></li>
                 <li>
-                    <a href="#customers" class="submenu-link">
+                    <a href="customers.php" class="submenu-link <?= ($page_title === 'Customers') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                             <circle cx="9" cy="7" r="4"></circle>
                         </svg>
                         <span>Customers</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#suppliers" class="submenu-link">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                            <circle cx="12" cy="7" r="4"></circle>
-                        </svg>
-                        <span>Suppliers</span>
                     </a>
                 </li>
                 <li>
