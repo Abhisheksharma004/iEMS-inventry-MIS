@@ -245,12 +245,18 @@ document.addEventListener('DOMContentLoaded', function () {
         drawerOverlay.classList.add('open');
         document.body.style.overflow = 'hidden';
 
+        const formBody = drawerOverlay.querySelector('.cust-drawer-body');
+        if (formBody) {
+            formBody.scrollTop = 0;
+            formBody.scrollLeft = 0;
+        }
+
         const statusGroup = document.getElementById('partStatusGroup');
         const idInput = document.getElementById('partId');
 
         if (mode === 'edit' && partId > 0) {
             if (drawerTitle) drawerTitle.textContent = 'Edit Part Master & Routing';
-            if (statusGroup) statusGroup.style.display = 'block';
+            if (statusGroup) statusGroup.style.display = 'flex';
             if (idInput) idInput.value = partId;
 
             // Fetch live part details with mapped processes & formulas

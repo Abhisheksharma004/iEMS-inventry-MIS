@@ -27,7 +27,7 @@
             select.style.display = 'none';
             return;
         }
-        if (select.classList.contains('no-search') || select.dataset.noSearch === 'true') return;
+        if (select.dataset.native === 'true') return;
 
         // If next sibling is already a viros-dropdown-container, remove old duplicate container
         if (select.nextElementSibling && select.nextElementSibling.classList.contains('viros-dropdown-container')) {
@@ -38,6 +38,9 @@
 
         // Force native select to be completely hidden so it never shows twice
         select.style.display = 'none';
+
+        // Check if search bar should be hidden (no-search specified or short option list)
+        const isNoSearch = select.classList.contains('no-search') || select.dataset.noSearch === 'true' || select.options.length <= 4;
 
         // Create container wrapper
         const container = document.createElement('div');
@@ -71,11 +74,14 @@
 
         // Floating menu
         const menu = document.createElement('div');
-        menu.className = 'viros-dropdown-menu';
+        menu.className = 'viros-dropdown-menu' + (isNoSearch ? ' no-search-menu' : '');
 
         // Search box inside menu
         const searchWrap = document.createElement('div');
         searchWrap.className = 'viros-dropdown-search-wrap';
+        if (isNoSearch) {
+            searchWrap.style.display = 'none';
+        }
 
         const searchIcon = document.createElement('span');
         searchIcon.className = 'viros-dropdown-search-icon';
@@ -115,6 +121,7 @@
         function renderOptions() {
             optionsList.innerHTML = '';
             const options = Array.from(select.options);
+            let selectedHtml = '';
             let selectedText = '';
 
             options.forEach((opt, index) => {
@@ -125,7 +132,16 @@
 
                 const textSpan = document.createElement('span');
                 textSpan.className = 'viros-dropdown-option-label';
-                textSpan.textContent = opt.textContent;
+
+                const valLower = (opt.value || '').toLowerCase();
+                let dotHtml = '';
+                if (valLower === 'active') {
+                    dotHtml = '<span class="viros-status-dot dot-active"></span>';
+                } else if (valLower === 'inactive') {
+                    dotHtml = '<span class="viros-status-dot dot-inactive"></span>';
+                }
+
+                textSpan.innerHTML = dotHtml + (opt.textContent || '');
 
                 const checkSpan = document.createElement('span');
                 checkSpan.className = 'viros-dropdown-option-check';
@@ -136,6 +152,7 @@
 
                 if (opt.selected) {
                     li.classList.add('selected');
+                    selectedHtml = textSpan.innerHTML;
                     selectedText = opt.textContent;
                 }
 
@@ -147,7 +164,11 @@
                 optionsList.appendChild(li);
             });
 
-            triggerText.textContent = selectedText || (options[0] ? options[0].textContent : 'Select...');
+            if (selectedHtml) {
+                triggerText.innerHTML = selectedHtml;
+            } else {
+                triggerText.textContent = selectedText || (options[0] ? options[0].textContent : 'Select...');
+            }
         }
 
         function selectOption(value) {
@@ -162,20 +183,25 @@
         function updateSelectionState() {
             const currentVal = select.value;
             const items = optionsList.querySelectorAll('.viros-dropdown-option');
-            let foundText = '';
+            let foundHtml = '';
 
             items.forEach(item => {
                 const isSelected = item.dataset.value === currentVal;
                 item.classList.toggle('selected', isSelected);
                 if (isSelected) {
-                    foundText = item.querySelector('.viros-dropdown-option-label').textContent;
+                    foundHtml = item.querySelector('.viros-dropdown-option-label').innerHTML;
                 }
             });
 
-            if (foundText) {
-                triggerText.textContent = foundText;
+            if (foundHtml) {
+                triggerText.innerHTML = foundHtml;
             } else if (select.options[select.selectedIndex]) {
-                triggerText.textContent = select.options[select.selectedIndex].textContent;
+                const opt = select.options[select.selectedIndex];
+                const valLower = (opt.value || '').toLowerCase();
+                let dot = '';
+                if (valLower === 'active') dot = '<span class="viros-status-dot dot-active"></span>';
+                else if (valLower === 'inactive') dot = '<span class="viros-status-dot dot-inactive"></span>';
+                triggerText.innerHTML = dot + opt.textContent;
             } else if (select.options[0]) {
                 triggerText.textContent = select.options[0].textContent;
             }
@@ -196,13 +222,24 @@
                 container.classList.remove('dropup');
             }
 
+            // Horizontal alignment check (open towards left if near boundary)
+            const drawer = container.closest('.cust-drawer') || container.closest('.cust-page-container');
+            const boundaryRight = drawer ? drawer.getBoundingClientRect().right : window.innerWidth;
+            if ((boundaryRight - rect.left < 210) || (rect.right > boundaryRight - 40)) {
+                container.classList.add('align-right');
+            } else {
+                container.classList.remove('align-right');
+            }
+
             container.classList.add('open');
             trigger.setAttribute('aria-expanded', 'true');
             searchInput.value = '';
             filterList('');
 
-            // Focus search input
-            setTimeout(() => searchInput.focus(), 50);
+            // Focus search input only if search box is visible
+            if (!isNoSearch) {
+                setTimeout(() => searchInput.focus(), 50);
+            }
         }
 
         function closeDropdown() {
