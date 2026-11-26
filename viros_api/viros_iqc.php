@@ -142,20 +142,18 @@ if ($action === 'get') {
         exit;
     }
 
-    $inwIdForGrn = intval($iqc['inward_id'] ?? 0);
     $itemSql = "
         SELECT qi.*,
                ISNULL((
-                   SELECT SUM(gi.received_qty)
-                   FROM [dbo].[ve_grn_items] gi
-                   INNER JOIN [dbo].[ve_grns] g ON gi.grn_id = g.id
-                   WHERE g.inward_id = ? AND gi.inward_item_id = qi.inward_item_id
+                   SELECT SUM(b.initial_qty)
+                   FROM [dbo].[ve_stock_batches] b
+                   WHERE b.iqc_id = qi.iqc_id AND b.item_code = qi.item_code AND ISNULL(b.lot_batch_no, '') = ISNULL(qi.lot_batch_no, '')
                ), 0) AS already_grned_qty
         FROM [dbo].[ve_iqc_items] qi
         WHERE qi.iqc_id = ?
         ORDER BY qi.id ASC
     ";
-    $iStmt = sqlsrv_query($conn, $itemSql, [$inwIdForGrn, $id]);
+    $iStmt = sqlsrv_query($conn, $itemSql, [$id]);
     $lines = [];
     if ($iStmt) {
         while ($lr = sqlsrv_fetch_array($iStmt, SQLSRV_FETCH_ASSOC)) {
@@ -258,16 +256,15 @@ if ($action === 'save') {
                 $rejQty    = floatval($it['rejected_qty'] ?? max(0, $recQty - $accQty));
                 $dec       = strtolower(trim($it['decision'] ?? 'pass'));
 
-                // Protect already GRN'd quantity
+                // Protect already batched quantity
                 $gStmt = sqlsrv_query($conn, "
-                    SELECT ISNULL(SUM(gi.received_qty), 0) AS grned
-                    FROM [dbo].[ve_grn_items] gi
-                    INNER JOIN [dbo].[ve_grns] g ON gi.grn_id = g.id
-                    WHERE g.inward_id = ? AND gi.inward_item_id = ?
-                ", [$inwardId, $inwItemId]);
+                    SELECT ISNULL(SUM(b.initial_qty), 0) AS grned
+                    FROM [dbo].[ve_stock_batches] b
+                    WHERE b.iqc_id = ? AND b.item_code = ? AND ISNULL(b.lot_batch_no, '') = ISNULL(?, '')
+                ", [$iqcId, trim($it['item_code'] ?? ''), trim($it['lot_batch_no'] ?? '')]);
                 $grned = ($gStmt && $gr = sqlsrv_fetch_array($gStmt, SQLSRV_FETCH_ASSOC)) ? floatval($gr['grned']) : 0;
                 if ($grned > 0 && $accQty < $grned) {
-                    throw new Exception("Item {$it['item_code']} already has {$grned} qty in GRN; accepted qty cannot be less than {$grned}.");
+                    throw new Exception("Item {$it['item_code']} already has {$grned} qty in Batch Barcodes; accepted qty cannot be less than {$grned}.");
                 }
 
                 $uStmt = sqlsrv_query($conn, $updItemSql, [
@@ -366,45 +363,14 @@ if ($action === 'save') {
             }
         }
 
-        // Recompute Inward status based on IQC decisions & any already-generated GRNs
-        $sumStmt = sqlsrv_query($conn, "
-            SELECT
-                ISNULL(SUM(CASE WHEN decision IN ('pass', 'hold') THEN accepted_qty ELSE 0 END), 0) AS total_acc,
-                ISNULL(SUM(CASE WHEN decision = 'hold' THEN 1 ELSE 0 END), 0) AS hold_cnt,
-                ISNULL(SUM(CASE WHEN decision <> 'fail' THEN 1 ELSE 0 END), 0) AS non_fail_cnt
-            FROM [dbo].[ve_iqc_items] WHERE iqc_id = ?
-        ", [$iqcId]);
-        $sumRow = ($sumStmt && $sr = sqlsrv_fetch_array($sumStmt, SQLSRV_FETCH_ASSOC)) ? $sr : ['total_acc' => 0, 'hold_cnt' => 0, 'non_fail_cnt' => 0];
-
-        $grnSumStmt = sqlsrv_query($conn, "
-            SELECT ISNULL(SUM(gi.received_qty), 0) AS grned_qty
-            FROM [dbo].[ve_grn_items] gi
-            INNER JOIN [dbo].[ve_grns] g ON gi.grn_id = g.id
-            WHERE g.inward_id = ?
-        ", [$inwardId]);
-        $grnedQty = ($grnSumStmt && $gr = sqlsrv_fetch_array($grnSumStmt, SQLSRV_FETCH_ASSOC)) ? floatval($gr['grned_qty']) : 0;
-
-        $totalAcc = floatval($sumRow['total_acc']);
-        $holdCnt  = intval($sumRow['hold_cnt']);
-        $nonFail  = intval($sumRow['non_fail_cnt']);
-
-        if ($nonFail === 0 && $grnedQty <= 0.0001) {
-            $newInwStatus = 'iqc_failed';
-        } elseif ($holdCnt === 0 && ($totalAcc - $grnedQty) <= 0.0001) {
-            $newInwStatus = 'grn_generated';
-        } elseif ($grnedQty > 0.0001) {
-            $newInwStatus = 'partial_grn';
-        } else {
-            $newInwStatus = 'iqc_completed';
-        }
+        // Update Inward status based on overall IQC decision
+        $newInwStatus = ($overall === 'fail') ? 'iqc_failed' : 'iqc_completed';
         sqlsrv_query($conn, "UPDATE [dbo].[ve_inwards] SET inward_status = ?, updated_at = GETDATE() WHERE id = ?", [$newInwStatus, $inwardId]);
 
         sqlsrv_commit($conn);
         $msg = ($newInwStatus === 'iqc_failed')
-            ? "IQC {$iqcNo} marked FAILED. {$inw['inward_no']} is blocked from GRN."
-            : ($newInwStatus === 'grn_generated'
-                ? "IQC {$iqcNo} updated ({$overall}). {$inw['inward_no']} is now fully completed."
-                : "IQC {$iqcNo} saved ({$overall}). {$inw['inward_no']} is ready for GRN!");
+            ? "IQC {$iqcNo} marked FAILED. {$inw['inward_no']} is blocked from Put-away."
+            : "IQC {$iqcNo} saved ({$overall}). {$inw['inward_no']} is now ready for Batch Barcodes & Put-away!";
         echo json_encode(['status' => true, 'message' => $msg, 'id' => $iqcId]);
     } catch (Exception $e) {
         sqlsrv_rollback($conn);
@@ -433,11 +399,11 @@ if ($action === 'delete') {
         exit;
     }
 
-    if ($row['inward_id']) {
-        $gChk = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_grns] WHERE inward_id = ?", [$row['inward_id']]);
-        if ($gChk && sqlsrv_has_rows($gChk)) {
+    if ($id > 0) {
+        $bChk = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_stock_batches] WHERE iqc_id = ?", [$id]);
+        if ($bChk && sqlsrv_has_rows($bChk)) {
             http_response_code(400);
-            echo json_encode(['status' => false, 'message' => 'Cannot delete IQC after GRN has been generated.']);
+            echo json_encode(['status' => false, 'message' => 'Cannot delete IQC after Batch Barcodes have been generated.']);
             exit;
         }
     }

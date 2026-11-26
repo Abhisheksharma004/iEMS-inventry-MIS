@@ -46,18 +46,19 @@ if ($bStmt) {
     }
 }
 
-// 3. Fetch GRNs Ready for Batch Barcode & Put-away
-$grnSql = "
-    SELECT g.id, g.grn_no, g.iqc_no, g.inward_no, g.customer_code, c.customer_name
-    FROM [dbo].[ve_grns] g
-    LEFT JOIN [dbo].[ve_customers] c ON g.customer_code = c.customer_code
-    ORDER BY g.id DESC
+// 3. Fetch IQC Inspections Ready for Batch Barcode & Put-away
+$iqcSql = "
+    SELECT q.id, q.iqc_no, q.inward_no, q.overall_decision, q.customer_code, c.customer_name
+    FROM [dbo].[ve_iqc_inspections] q
+    LEFT JOIN [dbo].[ve_customers] c ON q.customer_code = c.customer_code
+    WHERE q.overall_decision IN ('pass', 'partial', 'hold')
+    ORDER BY q.id DESC
 ";
-$grnStmt = sqlsrv_query($conn, $grnSql);
-$grnPutawayList = [];
-if ($grnStmt) {
-    while ($gr = sqlsrv_fetch_array($grnStmt, SQLSRV_FETCH_ASSOC)) {
-        $grnPutawayList[] = $gr;
+$iqcStmt = sqlsrv_query($conn, $iqcSql);
+$iqcPutawayList = [];
+if ($iqcStmt) {
+    while ($qr = sqlsrv_fetch_array($iqcStmt, SQLSRV_FETCH_ASSOC)) {
+        $iqcPutawayList[] = $qr;
     }
 }
 
@@ -273,7 +274,6 @@ include_once 'viros_includes/viros_header.php';
                                     </td>
                                     <td>
                                         <div style="font-size: 10.5px; font-family: monospace;"><?= htmlspecialchars($b['iqc_no'] ?: '-') ?></div>
-                                        <div style="font-size: 10px; color: #64748b; font-family: monospace;"><?= htmlspecialchars($b['grn_no'] ?: '-') ?></div>
                                     </td>
                                     <td>
                                         <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px;"><?= htmlspecialchars($b['bin_location']) ?></span>
@@ -340,13 +340,13 @@ include_once 'viros_includes/viros_header.php';
 
             <form id="batchForm" class="cust-drawer-body cust-form-simple-body" style="padding-bottom: 30px;">
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Select GRN (IQC-Passed)</div>
+                    <div class="cust-form-block-header">Select IQC Inspection (Passed / Accepted)</div>
                     <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="batchGrnId">GRN Number <span class="req">*</span></label>
-                        <select class="cust-form-select" id="batchGrnId" name="grnId" required>
-                            <option value="">-- Select GRN --</option>
-                            <?php foreach ($grnPutawayList as $g): ?>
-                                <option value="<?= (int)$g['id'] ?>"><?= htmlspecialchars($g['grn_no']) ?> (<?= htmlspecialchars($g['inward_no']) ?>) — <?= htmlspecialchars($g['customer_name'] ?? $g['customer_code']) ?></option>
+                        <label class="cust-form-label" for="batchIqcId">IQC Number <span class="req">*</span></label>
+                        <select class="cust-form-select" id="batchIqcId" name="iqcId" required>
+                            <option value="">-- Select IQC Inspection --</option>
+                            <?php foreach ($iqcPutawayList as $q): ?>
+                                <option value="<?= (int)$q['id'] ?>"><?= htmlspecialchars($q['iqc_no']) ?> (<?= htmlspecialchars($q['inward_no'] ?: '-') ?>) — <?= htmlspecialchars($q['customer_name'] ?? $q['customer_code']) ?> [<?= strtoupper(htmlspecialchars($q['overall_decision'])) ?>]</option>
                             <?php endforeach; ?>
                         </select>
                     </div>

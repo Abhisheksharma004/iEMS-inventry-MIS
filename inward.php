@@ -225,10 +225,8 @@ include_once 'viros_includes/viros_header.php';
                     <select class="cust-filter-select" id="statusFilter" aria-label="Filter by Status">
                         <option value="">All Statuses</option>
                         <option value="pending_iqc">Pending IQC</option>
-                        <option value="iqc_completed">IQC Done (Ready for GRN)</option>
-                        <option value="partial_grn">Partial GRN</option>
+                        <option value="iqc_completed">IQC Completed</option>
                         <option value="iqc_failed">IQC Failed</option>
-                        <option value="grn_generated">GRN Generated</option>
                     </select>
                 </div>
 
@@ -273,7 +271,7 @@ include_once 'viros_includes/viros_header.php';
                                     $isLocked = (int)($inw['inventory_locked'] ?? 1) === 1;
                                     $rowJson = htmlspecialchars(json_encode($inw), ENT_QUOTES, 'UTF-8');
                                     $stClass = ($st === 'grn_generated' || $st === 'iqc_completed') ? 'badge-active' : ($st === 'iqc_failed' ? 'badge-inactive' : 'badge-on-hold');
-                                    $stLabel = $st === 'grn_generated' ? 'GRN Generated' : ($st === 'partial_grn' ? 'Partial GRN' : ($st === 'iqc_completed' ? 'IQC Done (Ready for GRN)' : ($st === 'iqc_failed' ? 'IQC Failed' : 'Pending IQC')));
+                                    $stLabel = ($st === 'grn_generated' || $st === 'iqc_completed' || $st === 'partial_grn') ? 'IQC Completed' : ($st === 'iqc_failed' ? 'IQC Failed' : 'Pending IQC');
                                 ?>
                                 <tr data-customer="<?= strtolower(htmlspecialchars($inw['customer_code'])) ?>" data-status="<?= htmlspecialchars($st) ?>" data-inward='<?= $rowJson ?>'>
                                     <td>

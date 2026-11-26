@@ -232,8 +232,7 @@ include_once 'viros_includes/viros_header.php';
                     <table class="cust-table" id="iqcTable">
                         <thead>
                             <tr>
-                                <th>IQC No &amp; Date</th>
-                                <th>Inward Ref</th>
+                                <th>Inward No &amp; Date</th>
                                 <th>Customer</th>
                                 <th>Inspector</th>
                                 <th>Accepted / Rejected</th>
@@ -244,8 +243,8 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="iqcTableBody">
                             <?php if (empty($iqcList)): ?>
                                 <tr class="empty-state-row">
-                                    <td colspan="7" style="text-align: center; padding: 36px 20px; color: #64748b;">
-                                        No IQC records found. Click <strong>"Perform IQC"</strong> to inspect a pending GRN.
+                                    <td colspan="6" style="text-align: center; padding: 36px 20px; color: #64748b;">
+                                        No IQC records found. Click <strong>"Perform IQC"</strong> to inspect a pending Inward.
                                     </td>
                                 </tr>
                             <?php else: ?>
@@ -256,11 +255,8 @@ include_once 'viros_includes/viros_header.php';
                                 ?>
                                 <tr data-customer="<?= strtolower(htmlspecialchars($q['customer_code'])) ?>" data-decision="<?= htmlspecialchars($dec) ?>" data-iqc='<?= $rowJson ?>'>
                                     <td>
-                                        <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px; font-weight: 700;"><?= htmlspecialchars($q['iqc_no']) ?></span>
+                                        <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px; font-weight: 700;"><?= htmlspecialchars($q['inward_no'] ?: $q['grn_no'] ?: '-') ?></span>
                                         <div style="font-size: 10px; color: #64748b; margin-top: 2px;"><?= htmlspecialchars($q['iqc_date']) ?></div>
-                                    </td>
-                                    <td>
-                                        <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10px; padding: 1px 5px;"><?= htmlspecialchars($q['inward_no'] ?: $q['grn_no'] ?: '-') ?></span>
                                     </td>
                                     <td>
                                         <div style="font-weight: 600; color: #0f172a;"><?= htmlspecialchars($q['customer_name'] ?? $q['customer_code']) ?></div>
@@ -355,19 +351,16 @@ include_once 'viros_includes/viros_header.php';
                 <div id="iqcDetailsSection" style="display: none;">
                     <div class="cust-form-block">
                         <div class="cust-form-block-header">Inspection Header</div>
+                        <input type="hidden" id="iqcNo" name="iqcNo" value="">
                         <div class="cust-form-row">
-                            <div class="cust-form-group">
-                                <label class="cust-form-label" for="iqcNo">IQC Number</label>
-                                <input type="text" class="cust-form-input" id="iqcNo" name="iqcNo" placeholder="e.g. IQC-001">
-                            </div>
                             <div class="cust-form-group">
                                 <label class="cust-form-label" for="iqcDate">Inspection Date <span class="req">*</span></label>
                                 <input type="date" class="cust-form-input" id="iqcDate" name="iqcDate" value="<?= date('Y-m-d') ?>" required>
                             </div>
-                        </div>
-                        <div class="cust-form-group full-width">
-                            <label class="cust-form-label" for="iqcInspector">QC Inspector Name</label>
-                            <input type="text" class="cust-form-input" id="iqcInspector" name="iqcInspector" value="<?= htmlspecialchars($_SESSION['full_name'] ?? 'QC Inspector') ?>">
+                            <div class="cust-form-group">
+                                <label class="cust-form-label" for="iqcInspector">QC Inspector Name</label>
+                                <input type="text" class="cust-form-input" id="iqcInspector" name="iqcInspector" value="<?= htmlspecialchars($_SESSION['full_name'] ?? 'QC Inspector') ?>">
+                            </div>
                         </div>
                     </div>
 
@@ -427,9 +420,13 @@ include_once 'viros_includes/viros_header.php';
                 <div class="cust-view-block">
                     <div class="cust-view-block-header">Inspection Summary</div>
                     <div class="cust-view-grid">
-                        <div class="cust-view-cell">
+                        <div class="cust-view-cell" style="display: none;">
                             <span class="cust-view-lbl">IQC Number</span>
                             <span class="cust-view-txt" id="prevIqcNo" style="font-family: monospace; font-weight: 700;">-</span>
+                        </div>
+                        <div class="cust-view-cell">
+                            <span class="cust-view-lbl">Inward No</span>
+                            <span class="cust-view-txt" id="prevInwNo" style="font-family: monospace; font-weight: 700;">-</span>
                         </div>
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Overall Decision</span>
@@ -438,10 +435,6 @@ include_once 'viros_includes/viros_header.php';
                         <div class="cust-view-cell full-span">
                             <span class="cust-view-lbl">Customer</span>
                             <span class="cust-view-txt" id="prevCustomer" style="font-weight: 600;">-</span>
-                        </div>
-                        <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Inward Ref</span>
-                            <span class="cust-view-txt" id="prevInwNo" style="font-family: monospace;">-</span>
                         </div>
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Inspection Date</span>
