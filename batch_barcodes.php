@@ -1,7 +1,7 @@
 <?php
 $page_title = "Batch Barcodes";
 $extra_css  = ['viros_css/viros_customers.css'];
-$extra_js   = ['viros_js/viros_batch_barcodes.js'];
+$extra_js   = ['viros_js/viros_qr.js', 'viros_js/viros_batch_barcodes.js'];
 
 require_once 'viros_config/viros_db.php';
 
@@ -24,19 +24,28 @@ $inStock       = (int)($stats['in_stock'] ?? 0);
 $lockedBatches = (int)($stats['locked_batches'] ?? 0);
 $totalPrints   = (int)($stats['total_prints'] ?? 0);
 
-// 2. Fetch Batch List
+// 2. Fetch Batches Grouped by Inward No (1 row per Inward)
 $bSql = "
     SELECT 
-        b.id, b.batch_barcode, b.iqc_id, b.iqc_no, b.grn_id, b.grn_no,
-        b.customer_code, b.inventory_locked, b.item_code, b.item_name,
-        b.lot_batch_no, b.bin_location, b.initial_qty, b.available_qty, b.uom,
-        CONVERT(VARCHAR(19), b.fifo_date, 120) AS fifo_date,
-        CONVERT(VARCHAR(10), b.expiry_date, 120) AS expiry_date,
-        b.batch_status, b.printed_count,
-        c.customer_name
+        ISNULL(q.inward_no, ISNULL(b.iqc_no, b.batch_barcode)) AS group_ref,
+        b.iqc_id,
+        MAX(b.iqc_no) AS iqc_no,
+        MAX(q.inward_no) AS inward_no,
+        MAX(b.customer_code) AS customer_code,
+        MAX(CAST(b.inventory_locked AS INT)) AS inventory_locked,
+        MAX(c.customer_name) AS customer_name,
+        COUNT(*) AS batch_count,
+        SUM(b.initial_qty) AS total_initial_qty,
+        SUM(b.available_qty) AS total_available_qty,
+        CONVERT(VARCHAR(19), MIN(b.fifo_date), 120) AS first_fifo_date,
+        CASE WHEN SUM(b.available_qty) <= 0 THEN 'exhausted'
+             WHEN SUM(CASE WHEN b.batch_status = 'in_stock' THEN 1 ELSE 0 END) > 0 THEN 'in_stock'
+             ELSE 'exhausted' END AS group_status
     FROM [dbo].[ve_stock_batches] b
+    LEFT JOIN [dbo].[ve_iqc_inspections] q ON b.iqc_id = q.id
     LEFT JOIN [dbo].[ve_customers] c ON b.customer_code = c.customer_code
-    ORDER BY b.id DESC
+    GROUP BY ISNULL(q.inward_no, ISNULL(b.iqc_no, b.batch_barcode)), b.iqc_id
+    ORDER BY MAX(b.id) DESC
 ";
 $bStmt = sqlsrv_query($conn, $bSql);
 $batches = [];
@@ -235,11 +244,9 @@ include_once 'viros_includes/viros_header.php';
                     <table class="cust-table" id="batchTable">
                         <thead>
                             <tr>
-                                <th>Batch Barcode &amp; FIFO</th>
-                                <th>Item &amp; Lot</th>
+                                <th>Inward No &amp; FIFO</th>
                                 <th>Customer (Lock)</th>
-                                <th>IQC / GRN</th>
-                                <th>Bin Location</th>
+                                <th>Batches</th>
                                 <th>Avail / Init Qty</th>
                                 <th>Status</th>
                                 <th class="col-actions">Actions</th>
@@ -248,52 +255,45 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="batchTableBody">
                             <?php if (empty($batches)): ?>
                                 <tr class="empty-state-row">
-                                    <td colspan="8" style="text-align: center; padding: 36px 20px; color: #64748b;">
+                                    <td colspan="6" style="text-align: center; padding: 36px 20px; color: #64748b;">
                                         No Batch Barcodes found. Click <strong>"Generate Batch Barcodes"</strong> from an IQC-passed receipt.
                                     </td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($batches as $b):
-                                    $st = strtolower($b['batch_status'] ?? 'in_stock');
+                                    $st = strtolower($b['group_status'] ?? 'in_stock');
                                     $rowJson = htmlspecialchars(json_encode($b), ENT_QUOTES, 'UTF-8');
                                     $badgeClass = $st === 'in_stock' ? 'badge-active' : ($st === 'exhausted' ? 'badge-inactive' : 'badge-on-hold');
                                     $stLabel = ucwords(str_replace('_', ' ', $st));
                                 ?>
                                 <tr data-customer="<?= strtolower(htmlspecialchars($b['customer_code'])) ?>" data-status="<?= htmlspecialchars($st) ?>" data-batch='<?= $rowJson ?>'>
                                     <td>
-                                        <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px; font-weight: 700;"><?= htmlspecialchars($b['batch_barcode']) ?></span>
-                                        <div style="font-size: 10px; color: #64748b; margin-top: 2px;">FIFO: <?= htmlspecialchars($b['fifo_date']) ?></div>
-                                    </td>
-                                    <td>
-                                        <div style="font-weight: 600; color: #0f172a;"><?= htmlspecialchars($b['item_name']) ?></div>
-                                        <div style="font-size: 10px; color: #64748b; font-family: monospace;"><?= htmlspecialchars($b['item_code']) ?> &bull; Lot: <?= htmlspecialchars($b['lot_batch_no'] ?: '-') ?></div>
+                                        <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px; font-weight: 700;"><?= htmlspecialchars($b['group_ref']) ?></span>
+                                        <div style="font-size: 10px; color: #64748b; margin-top: 2px;">FIFO: <?= htmlspecialchars($b['first_fifo_date']) ?></div>
                                     </td>
                                     <td>
                                         <div style="font-weight: 500;"><?= htmlspecialchars($b['customer_name'] ?? $b['customer_code']) ?></div>
                                         <div style="font-size: 10px; color: #64748b;"><?= (int)$b['inventory_locked'] === 1 ? '&#128274; Locked' : 'Shared' ?></div>
                                     </td>
                                     <td>
-                                        <div style="font-size: 10.5px; font-family: monospace;"><?= htmlspecialchars($b['iqc_no'] ?: '-') ?></div>
+                                        <strong><?= (int)$b['batch_count'] ?></strong> item batch(es)
                                     </td>
                                     <td>
-                                        <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px;"><?= htmlspecialchars($b['bin_location']) ?></span>
-                                    </td>
-                                    <td>
-                                        <strong><?= number_format((float)$b['available_qty'], 2) ?></strong> / <?= number_format((float)$b['initial_qty'], 2) ?> <?= htmlspecialchars($b['uom']) ?>
+                                        <strong><?= number_format((float)$b['total_available_qty'], 2) ?></strong> / <?= number_format((float)$b['total_initial_qty'], 2) ?>
                                     </td>
                                     <td>
                                         <span class="cust-badge <?= $badgeClass ?>"><span class="cust-badge-dot"></span> <?= $stLabel ?></span>
                                     </td>
                                     <td style="text-align: right;">
                                         <div class="cust-actions-cell" style="justify-content: flex-end;">
-                                            <button type="button" class="cust-row-btn btn-print" title="Print Zebra Barcode Label">
+                                            <button type="button" class="cust-row-btn btn-print" title="Print All Batch Labels">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                                     <polyline points="6 9 6 2 18 2 18 9"></polyline>
                                                     <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
                                                     <rect x="6" y="14" width="12" height="8"></rect>
                                                 </svg>
                                             </button>
-                                            <button type="button" class="cust-row-btn btn-view" title="View Batch &amp; Ledger">
+                                            <button type="button" class="cust-row-btn btn-view" title="View All Item Batches">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                                                     <circle cx="12" cy="12" r="3"></circle>
@@ -339,46 +339,42 @@ include_once 'viros_includes/viros_header.php';
             </div>
 
             <form id="batchForm" class="cust-drawer-body cust-form-simple-body" style="padding-bottom: 30px;">
+                <input type="hidden" id="batchIqcId" name="iqcId" value="">
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Select IQC Inspection (Passed / Accepted)</div>
+                    <div class="cust-form-block-header">Scan Material Inward Barcode</div>
                     <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="batchIqcId">IQC Number <span class="req">*</span></label>
-                        <select class="cust-form-select" id="batchIqcId" name="iqcId" required>
-                            <option value="">-- Select IQC Inspection --</option>
-                            <?php foreach ($iqcPutawayList as $q): ?>
-                                <option value="<?= (int)$q['id'] ?>"><?= htmlspecialchars($q['iqc_no']) ?> (<?= htmlspecialchars($q['inward_no'] ?: '-') ?>) — <?= htmlspecialchars($q['customer_name'] ?? $q['customer_code']) ?> [<?= strtoupper(htmlspecialchars($q['overall_decision'])) ?>]</option>
-                            <?php endforeach; ?>
-                        </select>
+                        <label class="cust-form-label" for="batchInwardScan">Scan / Enter Inward No <span class="req">*</span></label>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <input type="text" class="cust-form-input" id="batchInwardScan" placeholder="Scan barcode or type Inward No (e.g. INW-002) and press Enter..." autocomplete="off" style="font-family: monospace; font-weight: 600; flex: 1;">
+                            <button type="button" class="cust-btn cust-btn-primary" id="loadBatchScanBtn" style="height: 32px; padding: 0 14px;">Lookup</button>
+                        </div>
                     </div>
+                    <div id="batchScannedInfo" style="display: none; margin-top: 8px; padding: 8px 10px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; font-size: 11px; color: #166534;"></div>
                 </div>
 
-                <div class="cust-form-block">
-                    <div class="cust-form-block-header">Assign RM Store Bin Location &amp; Put-away Qty</div>
-                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
-                        <table class="cust-table" style="font-size: 10.5px;">
-                            <thead>
-                                <tr style="background: #f8fafc;">
-                                    <th>Item Code &amp; Name</th>
-                                    <th style="width: 110px;">Lot / Batch</th>
-                                    <th style="width: 90px;">Accepted Qty</th>
-                                    <th style="width: 140px;">RM Bin Location</th>
-                                </tr>
-                            </thead>
-                            <tbody id="batchItemsTableBody">
-                                <tr>
-                                    <td colspan="4" style="text-align: center; padding: 20px; color: #94a3b8;">
-                                        Select an IQC inspection above to load passed items.
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
+                <div id="batchDetailsSection" style="display: none;">
+                    <div class="cust-form-block">
+                        <div class="cust-form-block-header">Assign RM Store Bin Location &amp; Put-away Qty</div>
+                        <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
+                            <table class="cust-table" style="font-size: 10.5px;">
+                                <thead>
+                                    <tr style="background: #f8fafc;">
+                                        <th>Item Code &amp; Name</th>
+                                        <th style="width: 110px;">Lot / Batch</th>
+                                        <th style="width: 90px;">Accepted Qty</th>
+                                        <th style="width: 140px;">RM Bin Location</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="batchItemsTableBody"></tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </form>
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="cancelDrawerBtn">Cancel</button>
-                <button type="submit" form="batchForm" class="cust-btn cust-btn-primary" id="saveBatchBtn">Generate Barcodes &amp; Put Away</button>
+                <button type="submit" form="batchForm" class="cust-btn cust-btn-primary" id="saveBatchBtn" style="display: none;">Generate Barcodes &amp; Put Away</button>
             </div>
         </div>
     </div>
@@ -387,65 +383,53 @@ include_once 'viros_includes/viros_header.php';
     <!-- Slide-Over Drawer: Quick View Batch & Ledger History                   -->
     <!-- ====================================================================== -->
     <div class="cust-drawer-overlay" id="viewBatchDrawerOverlay">
-        <div class="cust-drawer" style="max-width: 680px; width: 95%;">
+        <div class="cust-drawer" style="max-width: 780px; width: 95%;">
             <div class="cust-drawer-header">
                 <div class="cust-drawer-title-group">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                         <circle cx="12" cy="12" r="3"></circle>
                     </svg>
-                    <span class="cust-drawer-title">Batch Barcode &amp; Ledger Trace</span>
+                    <span class="cust-drawer-title">Inward Batch Barcodes</span>
                 </div>
                 <button type="button" class="cust-drawer-close" id="closeViewDrawerBtn">&times;</button>
             </div>
 
             <div class="cust-drawer-body cust-view-simple-body">
                 <div class="cust-view-block">
-                    <div class="cust-view-block-header">Batch Information</div>
+                    <div class="cust-view-block-header">Inward Summary</div>
                     <div class="cust-view-grid">
                         <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Batch Barcode</span>
+                            <span class="cust-view-lbl">Inward No</span>
                             <span class="cust-view-txt" id="prevBarcode" style="font-family: monospace; font-weight: 700;">-</span>
-                        </div>
-                        <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Bin Location</span>
-                            <span class="cust-view-txt" id="prevBin" style="font-family: monospace; font-weight: 600;">-</span>
-                        </div>
-                        <div class="cust-view-cell full-span">
-                            <span class="cust-view-lbl">Item</span>
-                            <span class="cust-view-txt" id="prevItem" style="font-weight: 600;">-</span>
                         </div>
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Customer (Owner)</span>
                             <span class="cust-view-txt" id="prevCustomer">-</span>
                         </div>
                         <div class="cust-view-cell">
-                            <span class="cust-view-lbl">FIFO Timestamp</span>
-                            <span class="cust-view-txt" id="prevFifo">-</span>
+                            <span class="cust-view-lbl">Total Batches</span>
+                            <span class="cust-view-txt" id="prevBatchCount" style="font-weight: 600;">-</span>
                         </div>
                         <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Available / Initial Qty</span>
+                            <span class="cust-view-lbl">Total Avail / Init Qty</span>
                             <span class="cust-view-txt" id="prevQty">-</span>
-                        </div>
-                        <div class="cust-view-cell">
-                            <span class="cust-view-lbl">IQC / GRN Ref</span>
-                            <span class="cust-view-txt" id="prevRefs">-</span>
                         </div>
                     </div>
                 </div>
 
                 <div class="cust-view-block">
-                    <div class="cust-view-block-header">Stock Ledger Movements</div>
-                    <div class="cust-table-wrap" style="max-height: 220px; overflow-y: auto;">
+                    <div class="cust-view-block-header">Item Batch Barcodes</div>
+                    <div class="cust-table-wrap" style="max-height: 300px; overflow-y: auto;">
                         <table class="cust-table" style="font-size: 10.5px;">
                             <thead>
                                 <tr style="background: #f8fafc;">
-                                    <th>Txn Type</th>
-                                    <th>Ref</th>
-                                    <th>In</th>
-                                    <th>Out</th>
-                                    <th>Balance</th>
-                                    <th>Date</th>
+                                    <th>Batch Barcode</th>
+                                    <th>Item &amp; Lot</th>
+                                    <th>Bin</th>
+                                    <th>Avail / Init</th>
+                                    <th>Status</th>
+                                    <th style="text-align: right;">Print</th>
                                 </tr>
                             </thead>
                             <tbody id="prevLedgerBody"></tbody>
@@ -456,6 +440,7 @@ include_once 'viros_includes/viros_header.php';
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="closeViewDrawerFooterBtn">Close</button>
+                <button type="button" class="cust-btn cust-btn-primary" id="printAllBatchesBtn">&#128424; Print All Labels</button>
             </div>
         </div>
     </div>

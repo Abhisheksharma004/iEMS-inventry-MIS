@@ -129,9 +129,25 @@ document.addEventListener('DOMContentLoaded', function () {
         if (saveIqcBtn) saveIqcBtn.style.display = show ? 'inline-flex' : 'none';
     }
 
+    function showIqcScanBanner(html, isError = false) {
+        if (!iqcScannedInfo) return;
+        iqcScannedInfo.style.display = 'block';
+        if (isError) {
+            iqcScannedInfo.style.background = '#fef2f2';
+            iqcScannedInfo.style.borderColor = '#fecaca';
+            iqcScannedInfo.style.color = '#b91c1c';
+        } else {
+            iqcScannedInfo.style.background = '#f0fdf4';
+            iqcScannedInfo.style.borderColor = '#bbf7d0';
+            iqcScannedInfo.style.color = '#166534';
+        }
+        iqcScannedInfo.innerHTML = html;
+    }
+
     function lookupInwardByScan(rawCode) {
         const code = (rawCode || '').trim();
         if (!code) {
+            showIqcScanBanner('Please scan or enter an Inward No.', true);
             toast('Please scan or enter an Inward No.', 'error');
             return;
         }
@@ -142,21 +158,22 @@ document.addEventListener('DOMContentLoaded', function () {
                     const d = res.data;
                     if (inwardIdInput) inwardIdInput.value = d.id;
                     if (inwardScanInput) inwardScanInput.value = d.inward_no;
-                    if (iqcScannedInfo) {
-                        iqcScannedInfo.style.display = 'block';
-                        iqcScannedInfo.innerHTML = `<strong>${escHtml(d.inward_no)}</strong> &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; Challan: <strong>${escHtml(d.challan_no)}</strong>${d.po_number ? ` &bull; PO: ${escHtml(d.po_number)}` : ''}`;
-                    }
+                    showIqcScanBanner(`<strong>${escHtml(d.inward_no)}</strong> &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; Challan: <strong>${escHtml(d.challan_no)}</strong>${d.po_number ? ` &bull; PO: ${escHtml(d.po_number)}` : ''}`, false);
                     setDetailsVisible(true);
                     renderIqcRows(d.items || []);
                 } else {
+                    const errMsg = res.message || 'Material Inward not found.';
                     if (inwardIdInput) inwardIdInput.value = '';
-                    if (iqcScannedInfo) iqcScannedInfo.style.display = 'none';
                     setDetailsVisible(false);
-                    toast(res.message || 'Material Inward not found.', 'error');
+                    showIqcScanBanner(`<strong>Notice:</strong> ${escHtml(errMsg)}`, true);
+                    toast(errMsg, 'error');
                     if (inwardScanInput) { inwardScanInput.focus(); inwardScanInput.select(); }
                 }
             })
-            .catch(() => toast('Error loading inward items.', 'error'));
+            .catch(() => {
+                showIqcScanBanner('Error loading inward items.', true);
+                toast('Error loading inward items.', 'error');
+            });
     }
 
     if (inwardScanInput) {
