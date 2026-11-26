@@ -39,27 +39,37 @@ if ($action === 'next_code') {
 // --------------------------------------------------------------------------
 if ($action === 'inward_items') {
     $inwardId = intval($_GET['inward_id'] ?? 0);
-    if ($inwardId <= 0) {
+    $inwardNo = trim($_GET['inward_no'] ?? '');
+    if ($inwardId <= 0 && $inwardNo === '') {
         http_response_code(400);
-        echo json_encode(['status' => false, 'message' => 'Inward ID is required.']);
+        echo json_encode(['status' => false, 'message' => 'Inward ID or Inward No is required.']);
         exit;
     }
 
+    $whereCol = $inwardId > 0 ? 'i.id = ?' : 'UPPER(i.inward_no) = UPPER(?)';
+    $whereVal = $inwardId > 0 ? $inwardId : $inwardNo;
+
     $hSql = "
-        SELECT i.id, i.inward_no, i.customer_code, i.challan_no, i.po_number, c.customer_name
+        SELECT i.id, i.inward_no, i.customer_code, i.challan_no, i.po_number, i.inward_status,
+               CONVERT(VARCHAR(10), i.inward_date, 120) AS inward_date_str, c.customer_name
         FROM [dbo].[ve_inwards] i
         LEFT JOIN [dbo].[ve_customers] c ON i.customer_code = c.customer_code
-        WHERE i.id = ?
+        WHERE {$whereCol}
     ";
-    $hStmt = sqlsrv_query($conn, $hSql, [$inwardId]);
+    $hStmt = sqlsrv_query($conn, $hSql, [$whereVal]);
     $header = $hStmt ? sqlsrv_fetch_array($hStmt, SQLSRV_FETCH_ASSOC) : null;
     if (!$header) {
         http_response_code(404);
         echo json_encode(['status' => false, 'message' => 'Material Inward not found.']);
         exit;
     }
+    if (in_array($header['inward_status'], ['iqc_completed', 'partial_grn', 'grn_generated'])) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => "IQC already completed for {$header['inward_no']}."]);
+        exit;
+    }
 
-    $iStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_inward_items] WHERE inward_id = ? ORDER BY line_no ASC, id ASC", [$inwardId]);
+    $iStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_inward_items] WHERE inward_id = ? ORDER BY line_no ASC, id ASC", [(int)$header['id']]);
     $items = [];
     if ($iStmt) {
         while ($r = sqlsrv_fetch_array($iStmt, SQLSRV_FETCH_ASSOC)) {

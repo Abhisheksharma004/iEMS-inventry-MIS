@@ -338,73 +338,71 @@ include_once 'viros_includes/viros_header.php';
 
             <form id="iqcForm" class="cust-drawer-body cust-form-simple-body" style="padding-bottom: 30px;">
                 <input type="hidden" id="iqcId" name="iqcId" value="">
+                <input type="hidden" id="iqcInwardId" name="iqcInwardId" value="">
+
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Inspection Header &amp; Material Inward Selection</div>
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="iqcNo">IQC Number</label>
-                            <input type="text" class="cust-form-input" id="iqcNo" name="iqcNo" placeholder="e.g. IQC-001">
-                        </div>
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="iqcDate">Inspection Date <span class="req">*</span></label>
-                            <input type="date" class="cust-form-input" id="iqcDate" name="iqcDate" value="<?= date('Y-m-d') ?>" required>
+                    <div class="cust-form-block-header">Scan Material Inward Barcode</div>
+                    <div class="cust-form-group full-width">
+                        <label class="cust-form-label" for="iqcInwardScan">Scan Inward No <span class="req">*</span></label>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <input type="text" class="cust-form-input" id="iqcInwardScan" placeholder="Scan barcode and press Enter..." autocomplete="off" style="font-family: monospace; font-weight: 600; flex: 1;">
+                            <button type="button" class="cust-btn cust-btn-primary" id="loadInwardScanBtn" style="height: 32px; padding: 0 14px;">Lookup</button>
                         </div>
                     </div>
+                    <div id="iqcScannedInfo" style="display: none; margin-top: 8px; padding: 8px 10px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; font-size: 11px; color: #166534;"></div>
+                </div>
 
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="iqcInwardId">Select Material Inward (Pending IQC) <span class="req">*</span></label>
-                            <select class="cust-form-select" id="iqcInwardId" name="iqcInwardId" required>
-                                <option value="">-- Select Material Inward --</option>
-                                <?php foreach ($pendingInwardList as $inw): ?>
-                                    <option value="<?= (int)$inw['id'] ?>"><?= htmlspecialchars($inw['inward_no']) ?> — <?= htmlspecialchars($inw['customer_name'] ?? $inw['customer_code']) ?> (Challan: <?= htmlspecialchars($inw['challan_no']) ?>)</option>
-                                <?php endforeach; ?>
-                            </select>
+                <div id="iqcDetailsSection" style="display: none;">
+                    <div class="cust-form-block">
+                        <div class="cust-form-block-header">Inspection Header</div>
+                        <div class="cust-form-row">
+                            <div class="cust-form-group">
+                                <label class="cust-form-label" for="iqcNo">IQC Number</label>
+                                <input type="text" class="cust-form-input" id="iqcNo" name="iqcNo" placeholder="e.g. IQC-001">
+                            </div>
+                            <div class="cust-form-group">
+                                <label class="cust-form-label" for="iqcDate">Inspection Date <span class="req">*</span></label>
+                                <input type="date" class="cust-form-input" id="iqcDate" name="iqcDate" value="<?= date('Y-m-d') ?>" required>
+                            </div>
                         </div>
-                        <div class="cust-form-group">
+                        <div class="cust-form-group full-width">
                             <label class="cust-form-label" for="iqcInspector">QC Inspector Name</label>
                             <input type="text" class="cust-form-input" id="iqcInspector" name="iqcInspector" value="<?= htmlspecialchars($_SESSION['full_name'] ?? 'QC Inspector') ?>">
                         </div>
                     </div>
-                </div>
 
-                <div class="cust-form-block">
-                    <div class="cust-form-block-header">Item-Wise Quality Checks (AQL / Qty / Decision)</div>
-                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
-                        <table class="cust-table" style="font-size: 10.5px;">
-                            <thead>
-                                <tr style="background: #f8fafc;">
-                                    <th>Item &amp; Lot</th>
-                                    <th style="width: 82px;">Rec Qty</th>
-                                    <th style="width: 88px;">Sample</th>
-                                    <th style="width: 95px;">Accepted</th>
-                                    <th style="width: 92px;">Rejected</th>
-                                    <th style="width: 105px;">Decision</th>
-                                    <th style="width: 165px;">Reason</th>
-                                </tr>
-                            </thead>
-                            <tbody id="iqcItemsTableBody">
-                                <tr>
-                                    <td colspan="7" style="text-align: center; padding: 20px; color: #94a3b8;">
-                                        Select a Material Inward above to load items for quality inspection.
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <div class="cust-form-block">
+                        <div class="cust-form-block-header">Item-Wise Quality Checks (AQL / Qty / Decision)</div>
+                        <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
+                            <table class="cust-table" style="font-size: 10.5px;">
+                                <thead>
+                                    <tr style="background: #f8fafc;">
+                                        <th>Item &amp; Lot</th>
+                                        <th style="width: 82px;">Rec Qty</th>
+                                        <th style="width: 88px;">Sample</th>
+                                        <th style="width: 95px;">Accepted</th>
+                                        <th style="width: 92px;">Rejected</th>
+                                        <th style="width: 105px;">Decision</th>
+                                        <th style="width: 165px;">Reason</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="iqcItemsTableBody"></tbody>
+                            </table>
+                        </div>
                     </div>
-                </div>
 
-                <div class="cust-form-block">
-                    <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="iqcRemarks">Overall IQC Notes</label>
-                        <textarea class="cust-form-textarea" id="iqcRemarks" name="iqcRemarks" rows="2" placeholder="Optional CoA / RoHS / MSL observations..."></textarea>
+                    <div class="cust-form-block">
+                        <div class="cust-form-group full-width">
+                            <label class="cust-form-label" for="iqcRemarks">Overall IQC Notes</label>
+                            <textarea class="cust-form-textarea" id="iqcRemarks" name="iqcRemarks" rows="2" placeholder="Optional CoA / RoHS / MSL observations..."></textarea>
+                        </div>
                     </div>
                 </div>
             </form>
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="cancelDrawerBtn">Cancel</button>
-                <button type="submit" form="iqcForm" class="cust-btn cust-btn-primary" id="saveIqcBtn">Submit IQC Decision</button>
+                <button type="submit" form="iqcForm" class="cust-btn cust-btn-primary" id="saveIqcBtn" style="display: none;">Submit IQC Decision</button>
             </div>
         </div>
     </div>

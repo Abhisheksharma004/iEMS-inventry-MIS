@@ -177,7 +177,7 @@ $page_title = $page_title ?? '';
                             <polyline points="17 8 12 3 7 8"></polyline>
                             <line x1="12" y1="3" x2="12" y2="15"></line>
                         </svg>
-                        <span>Material Inward (Excel)</span>
+                        <span>Material Inward (GRN)</span>
                     </a>
                 </li>
                 <li>

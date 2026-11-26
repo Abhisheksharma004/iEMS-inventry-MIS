@@ -327,6 +327,13 @@ include_once 'viros_includes/viros_header.php';
                                                     <circle cx="12" cy="12" r="3"></circle>
                                                 </svg>
                                             </button>
+                                            <button type="button" class="cust-row-btn btn-print-inw" title="Print A4 Inward Receipt">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                                                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                                                    <rect x="6" y="14" width="12" height="8"></rect>
+                                                </svg>
+                                            </button>
                                             <?php if ($isEditable): ?>
                                             <button type="button" class="cust-row-btn btn-edit" title="Edit Inward">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -576,6 +583,7 @@ include_once 'viros_includes/viros_header.php';
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="closeViewDrawerFooterBtn">Close</button>
+                <button type="button" class="cust-btn cust-btn-secondary" id="printInwReceiptBtn">&#128424; Print Receipt (A4)</button>
                 <button type="button" class="cust-btn cust-btn-primary" id="editFromViewBtn" style="display: none;">Edit Inward</button>
             </div>
         </div>

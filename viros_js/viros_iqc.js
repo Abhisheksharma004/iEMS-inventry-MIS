@@ -7,7 +7,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const viewDrawerOverlay = document.getElementById('viewIqcDrawerOverlay');
     const iqcForm = document.getElementById('iqcForm');
     const iqcItemsTableBody = document.getElementById('iqcItemsTableBody');
-    const inwardSelect = document.getElementById('iqcInwardId');
+    const inwardIdInput = document.getElementById('iqcInwardId');
+    const inwardScanInput = document.getElementById('iqcInwardScan');
+    const loadInwardScanBtn = document.getElementById('loadInwardScanBtn');
+    const iqcScannedInfo = document.getElementById('iqcScannedInfo');
+    const iqcDetailsSection = document.getElementById('iqcDetailsSection');
+    const saveIqcBtn = document.getElementById('saveIqcBtn');
 
     const searchInput = document.getElementById('iqcSearchInput');
     const customerFilter = document.getElementById('customerFilter');
@@ -119,24 +124,51 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    if (inwardSelect) {
-        inwardSelect.addEventListener('change', function () {
-            const inwId = this.value;
-            if (!inwId) {
-                iqcItemsTableBody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;color:#94a3b8;">Select a Material Inward above to load items for quality inspection.</td></tr>';
-                return;
-            }
-            fetch(`viros_api/viros_iqc.php?action=inward_items&inward_id=${inwId}`)
-                .then(r => r.json())
-                .then(res => {
-                    if (res.status && res.data) {
-                        renderIqcRows(res.data.items || []);
-                    } else {
-                        toast(res.message || 'Failed to load inward items.', 'error');
+    function setDetailsVisible(show) {
+        if (iqcDetailsSection) iqcDetailsSection.style.display = show ? 'block' : 'none';
+        if (saveIqcBtn) saveIqcBtn.style.display = show ? 'inline-flex' : 'none';
+    }
+
+    function lookupInwardByScan(rawCode) {
+        const code = (rawCode || '').trim();
+        if (!code) {
+            toast('Please scan or enter an Inward No.', 'error');
+            return;
+        }
+        fetch(`viros_api/viros_iqc.php?action=inward_items&inward_no=${encodeURIComponent(code)}`)
+            .then(r => r.json())
+            .then(res => {
+                if (res.status && res.data) {
+                    const d = res.data;
+                    if (inwardIdInput) inwardIdInput.value = d.id;
+                    if (inwardScanInput) inwardScanInput.value = d.inward_no;
+                    if (iqcScannedInfo) {
+                        iqcScannedInfo.style.display = 'block';
+                        iqcScannedInfo.innerHTML = `<strong>${escHtml(d.inward_no)}</strong> &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; Challan: <strong>${escHtml(d.challan_no)}</strong>${d.po_number ? ` &bull; PO: ${escHtml(d.po_number)}` : ''}`;
                     }
-                })
-                .catch(() => toast('Error loading inward items.', 'error'));
+                    setDetailsVisible(true);
+                    renderIqcRows(d.items || []);
+                } else {
+                    if (inwardIdInput) inwardIdInput.value = '';
+                    if (iqcScannedInfo) iqcScannedInfo.style.display = 'none';
+                    setDetailsVisible(false);
+                    toast(res.message || 'Material Inward not found.', 'error');
+                    if (inwardScanInput) { inwardScanInput.focus(); inwardScanInput.select(); }
+                }
+            })
+            .catch(() => toast('Error loading inward items.', 'error'));
+    }
+
+    if (inwardScanInput) {
+        inwardScanInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                lookupInwardByScan(this.value);
+            }
         });
+    }
+    if (loadInwardScanBtn) {
+        loadInwardScanBtn.addEventListener('click', () => lookupInwardByScan(inwardScanInput?.value));
     }
 
     function openIqcDrawer() {
@@ -147,24 +179,26 @@ document.addEventListener('DOMContentLoaded', function () {
         const idEl = document.getElementById('iqcId');
         const noEl = document.getElementById('iqcNo');
         if (idEl) idEl.value = '';
+        if (inwardIdInput) inwardIdInput.value = '';
         if (noEl) {
             delete noEl.dataset.manual;
             noEl.readOnly = false;
-        }
-        if (inwardSelect) {
-            inwardSelect.disabled = false;
-            const tmpOpt = inwardSelect.querySelector('option[data-temp-resolve="1"]');
-            if (tmpOpt) tmpOpt.remove();
         }
         if (iqcForm) {
             iqcForm.reset();
             document.getElementById('iqcDate').value = new Date().toISOString().slice(0, 10);
             if (window.VirosDropdown) window.VirosDropdown.sync(iqcForm);
         }
-        if (iqcItemsTableBody) {
-            iqcItemsTableBody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;color:#94a3b8;">Select a Material Inward above to load items for quality inspection.</td></tr>';
+        if (inwardScanInput) {
+            inwardScanInput.readOnly = false;
+            inwardScanInput.value = '';
         }
+        if (loadInwardScanBtn) loadInwardScanBtn.style.display = 'inline-flex';
+        if (iqcScannedInfo) iqcScannedInfo.style.display = 'none';
+        if (iqcItemsTableBody) iqcItemsTableBody.innerHTML = '';
+        setDetailsVisible(false);
         fetchNextIqcNo();
+        setTimeout(() => inwardScanInput?.focus(), 120);
     }
 
     function openResolveHoldDrawer(iqcId) {
@@ -183,30 +217,27 @@ document.addEventListener('DOMContentLoaded', function () {
                 const idEl = document.getElementById('iqcId');
                 const noEl = document.getElementById('iqcNo');
                 if (idEl) idEl.value = d.id;
+                if (inwardIdInput) inwardIdInput.value = d.inward_id;
                 if (noEl) {
                     noEl.value = d.iqc_no || '';
                     noEl.readOnly = true;
                     noEl.dataset.manual = '1';
                 }
+                if (inwardScanInput) {
+                    inwardScanInput.value = d.inward_no || '';
+                    inwardScanInput.readOnly = true;
+                }
+                if (loadInwardScanBtn) loadInwardScanBtn.style.display = 'none';
+                if (iqcScannedInfo) {
+                    iqcScannedInfo.style.display = 'block';
+                    iqcScannedInfo.innerHTML = `<strong>${escHtml(d.inward_no)}</strong> &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; <strong>Resolve Hold / Re-Inspect</strong>`;
+                }
                 document.getElementById('iqcDate').value = d.iqc_date_str || new Date().toISOString().slice(0, 10);
                 document.getElementById('iqcInspector').value = d.inspector_name || '';
                 document.getElementById('iqcRemarks').value = d.remarks || '';
-
-                if (inwardSelect) {
-                    const tmpOpt = inwardSelect.querySelector('option[data-temp-resolve="1"]');
-                    if (tmpOpt) tmpOpt.remove();
-                    if (!inwardSelect.querySelector(`option[value="${d.inward_id}"]`)) {
-                        const opt = document.createElement('option');
-                        opt.value = d.inward_id;
-                        opt.dataset.tempResolve = '1';
-                        opt.textContent = `${d.inward_no} — ${d.customer_name || d.customer_code} (Resolve Hold)`;
-                        inwardSelect.appendChild(opt);
-                    }
-                    inwardSelect.value = d.inward_id;
-                    inwardSelect.disabled = true;
-                }
                 if (window.VirosDropdown && iqcForm) window.VirosDropdown.sync(iqcForm);
 
+                setDetailsVisible(true);
                 const holdItems = (d.items || []).filter(it => (it.decision || '').toLowerCase() === 'hold');
                 renderIqcRows(holdItems.length > 0 ? holdItems : (d.items || []), true);
             })
@@ -431,8 +462,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (iqcForm) {
         iqcForm.addEventListener('submit', function (e) {
             e.preventDefault();
-            if (!inwardSelect || !inwardSelect.value) {
-                toast('Please select a Material Inward to inspect.', 'error');
+            if (!inwardIdInput || !inwardIdInput.value) {
+                toast('Please scan or enter a valid Material Inward No first.', 'error');
                 return;
             }
 
@@ -470,9 +501,6 @@ document.addEventListener('DOMContentLoaded', function () {
             if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Submitting...'; }
 
             const fd = new FormData(iqcForm);
-            if (inwardSelect && inwardSelect.disabled) {
-                fd.set('iqcInwardId', inwardSelect.value);
-            }
             fd.append('items', JSON.stringify(items));
 
             fetch('viros_api/viros_iqc.php?action=save', { method: 'POST', body: fd })
