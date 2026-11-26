@@ -18,8 +18,46 @@ $action = $_GET['action'] ?? $_POST['action'] ?? '';
 $currentUser = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Store';
 
 // --------------------------------------------------------------------------
-// 1. GET: Fetch IQC Passed Items Ready for Batch Barcode & Put-away
+// 1. GET: Fetch GRN Items Ready for Batch Barcode & Put-away
 // --------------------------------------------------------------------------
+if ($action === 'grn_items') {
+    $grnId = intval($_GET['grn_id'] ?? 0);
+    if ($grnId <= 0) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'GRN ID is required.']);
+        exit;
+    }
+
+    $hSql = "
+        SELECT g.id, g.grn_no, g.iqc_id, g.iqc_no, g.customer_code, c.customer_name, c.inventory_locked
+        FROM [dbo].[ve_grns] g
+        LEFT JOIN [dbo].[ve_customers] c ON g.customer_code = c.customer_code
+        WHERE g.id = ?
+    ";
+    $hStmt = sqlsrv_query($conn, $hSql, [$grnId]);
+    $header = $hStmt ? sqlsrv_fetch_array($hStmt, SQLSRV_FETCH_ASSOC) : null;
+    if (!$header) {
+        http_response_code(404);
+        echo json_encode(['status' => false, 'message' => 'GRN not found.']);
+        exit;
+    }
+
+    $iStmt = sqlsrv_query(
+        $conn,
+        "SELECT id, item_code, item_name, lot_batch_no, received_qty AS accepted_qty, uom FROM [dbo].[ve_grn_items] WHERE grn_id = ? AND received_qty > 0 ORDER BY line_no ASC, id ASC",
+        [$grnId]
+    );
+    $items = [];
+    if ($iStmt) {
+        while ($r = sqlsrv_fetch_array($iStmt, SQLSRV_FETCH_ASSOC)) {
+            $items[] = $r;
+        }
+    }
+    $header['items'] = $items;
+    echo json_encode(['status' => true, 'data' => $header]);
+    exit;
+}
+
 if ($action === 'iqc_items') {
     $iqcId = intval($_GET['iqc_id'] ?? 0);
     if ($iqcId <= 0) {
@@ -138,24 +176,33 @@ if ($action === 'get') {
 // 4. POST: Generate Batch Barcodes & Put-away to RM Store + Ledger Entry
 // --------------------------------------------------------------------------
 if ($action === 'generate') {
+    $grnId     = intval($_POST['grnId'] ?? 0);
     $iqcId     = intval($_POST['iqcId'] ?? 0);
     $itemsRaw  = $_POST['items'] ?? '[]';
     $itemsList = is_array($itemsRaw) ? $itemsRaw : json_decode($itemsRaw, true);
     if (!is_array($itemsList) || empty($itemsList)) {
         http_response_code(400);
-        echo json_encode(['status' => false, 'message' => 'Please select at least one passed item to generate batch barcodes.']);
+        echo json_encode(['status' => false, 'message' => 'Please select at least one item to generate batch barcodes.']);
         exit;
     }
 
-    $iqcStmt = sqlsrv_query(
-        $conn,
-        "SELECT q.*, c.inventory_locked FROM [dbo].[ve_iqc_inspections] q LEFT JOIN [dbo].[ve_customers] c ON q.customer_code = c.customer_code WHERE q.id = ?",
-        [$iqcId]
-    );
-    $iqc = $iqcStmt ? sqlsrv_fetch_array($iqcStmt, SQLSRV_FETCH_ASSOC) : null;
+    if ($grnId > 0) {
+        $srcStmt = sqlsrv_query(
+            $conn,
+            "SELECT g.id AS grn_id, g.grn_no, g.iqc_id, g.iqc_no, g.customer_code, c.inventory_locked FROM [dbo].[ve_grns] g LEFT JOIN [dbo].[ve_customers] c ON g.customer_code = c.customer_code WHERE g.id = ?",
+            [$grnId]
+        );
+    } else {
+        $srcStmt = sqlsrv_query(
+            $conn,
+            "SELECT q.id AS iqc_id, q.iqc_no, q.grn_id, q.grn_no, q.customer_code, c.inventory_locked FROM [dbo].[ve_iqc_inspections] q LEFT JOIN [dbo].[ve_customers] c ON q.customer_code = c.customer_code WHERE q.id = ?",
+            [$iqcId]
+        );
+    }
+    $iqc = $srcStmt ? sqlsrv_fetch_array($srcStmt, SQLSRV_FETCH_ASSOC) : null;
     if (!$iqc) {
         http_response_code(404);
-        echo json_encode(['status' => false, 'message' => 'IQC inspection record not found.']);
+        echo json_encode(['status' => false, 'message' => 'Source GRN / IQC record not found.']);
         exit;
     }
 
@@ -194,7 +241,7 @@ if ($action === 'generate') {
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), ?, 'in_stock', 0, ?)
             ";
             $bStmt = sqlsrv_query($conn, $insBatch, [
-                $barcode, $iqcId, $iqc['iqc_no'], $iqc['grn_id'], $iqc['grn_no'],
+                $barcode, $iqc['iqc_id'] ?? null, $iqc['iqc_no'] ?? null, $iqc['grn_id'] ?? null, $iqc['grn_no'] ?? null,
                 $iqc['customer_code'], $invLocked, $itemCode, $itemName,
                 $lot, $binLoc, $qty, $qty, $uom, $exp, $currentUser
             ]);
@@ -209,9 +256,9 @@ if ($action === 'generate') {
                 ) VALUES (?, 'PUTAWAY', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
             ";
             $lStmt = sqlsrv_query($conn, $insLedger, [
-                $iqc['iqc_no'], $barcode, $iqc['customer_code'],
+                $iqc['grn_no'] ?? $iqc['iqc_no'] ?? $barcode, $barcode, $iqc['customer_code'],
                 $itemCode, $itemName, $binLoc, $qty, $qty,
-                $uom, "Put-away from {$iqc['grn_no']} / {$iqc['iqc_no']}", $currentUser
+                $uom, "Put-away from " . ($iqc['grn_no'] ?? '') . " / " . ($iqc['iqc_no'] ?? ''), $currentUser
             ]);
             if ($lStmt === false) throw new Exception("Failed to write ledger entry for {$barcode}.");
 

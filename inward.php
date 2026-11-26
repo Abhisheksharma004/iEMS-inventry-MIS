@@ -9,20 +9,20 @@ require_once 'viros_config/viros_db.php';
 $statSql = "
     SELECT 
         COUNT(*) AS total_inwards,
-        SUM(CASE WHEN inward_status = 'received' THEN 1 ELSE 0 END) AS pending_grn,
-        SUM(CASE WHEN inward_status = 'grn_generated' THEN 1 ELSE 0 END) AS grn_done,
-        ISNULL((SELECT SUM(reel_count) FROM [dbo].[ve_inward_items]), 0) AS total_reels
+        SUM(CASE WHEN inward_status IN ('pending_iqc', 'received') THEN 1 ELSE 0 END) AS pending_iqc,
+        SUM(CASE WHEN inward_status IN ('iqc_completed', 'partial_grn', 'grn_generated') THEN 1 ELSE 0 END) AS grn_done,
+        ISNULL((SELECT SUM(received_qty) FROM [dbo].[ve_inward_items]), 0) AS total_qty
     FROM [dbo].[ve_inwards]
 ";
 $statStmt = sqlsrv_query($conn, $statSql);
 $stats = ($statStmt && $r = sqlsrv_fetch_array($statStmt, SQLSRV_FETCH_ASSOC)) ? $r : [
-    'total_inwards' => 0, 'pending_grn' => 0, 'grn_done' => 0, 'total_reels' => 0
+    'total_inwards' => 0, 'pending_iqc' => 0, 'grn_done' => 0, 'total_qty' => 0
 ];
 
 $totalInwards = (int)($stats['total_inwards'] ?? 0);
-$pendingGrn   = (int)($stats['pending_grn'] ?? 0);
+$pendingIqc   = (int)($stats['pending_iqc'] ?? 0);
 $grnDone      = (int)($stats['grn_done'] ?? 0);
-$totalReels   = (int)($stats['total_reels'] ?? 0);
+$totalQty     = (float)($stats['total_qty'] ?? 0);
 
 // 2. Fetch Inwards List
 $inwSql = "
@@ -35,9 +35,19 @@ $inwSql = "
         c.customer_name,
         (SELECT COUNT(*) FROM [dbo].[ve_inward_items] ii WHERE ii.inward_id = i.id) AS line_count,
         ISNULL((SELECT SUM(reel_count) FROM [dbo].[ve_inward_items] ii WHERE ii.inward_id = i.id), 0) AS total_reels,
-        ISNULL((SELECT SUM(received_qty) FROM [dbo].[ve_inward_items] ii WHERE ii.inward_id = i.id), 0) AS total_received_qty
+        ISNULL((SELECT SUM(received_qty) FROM [dbo].[ve_inward_items] ii WHERE ii.inward_id = i.id), 0) AS total_received_qty,
+        q.iqc_no,
+        q.overall_decision AS iqc_decision,
+        ISNULL((SELECT SUM(accepted_qty) FROM [dbo].[ve_iqc_items] qi WHERE qi.iqc_id = q.id), 0) AS iqc_accepted_qty,
+        ISNULL((SELECT SUM(rejected_qty) FROM [dbo].[ve_iqc_items] qi WHERE qi.iqc_id = q.id), 0) AS iqc_rejected_qty
     FROM [dbo].[ve_inwards] i
     LEFT JOIN [dbo].[ve_customers] c ON i.customer_code = c.customer_code
+    OUTER APPLY (
+        SELECT TOP 1 id, iqc_no, overall_decision
+        FROM [dbo].[ve_iqc_inspections]
+        WHERE inward_id = i.id
+        ORDER BY id DESC
+    ) q
     ORDER BY i.id DESC
 ";
 $inwStmt = sqlsrv_query($conn, $inwSql);
@@ -146,10 +156,10 @@ include_once 'viros_includes/viros_header.php';
 
                 <div class="cust-stat-card">
                     <div class="cust-stat-info">
-                        <span class="cust-stat-label">Awaiting GRN</span>
+                        <span class="cust-stat-label">Pending IQC</span>
                         <div class="cust-stat-val-row">
-                            <span class="cust-stat-value"><?= number_format($pendingGrn) ?></span>
-                            <span class="cust-stat-badge badge-neutral">Pending Receipt</span>
+                            <span class="cust-stat-value"><?= number_format($pendingIqc) ?></span>
+                            <span class="cust-stat-badge badge-neutral">QC Queue</span>
                         </div>
                     </div>
                     <div class="cust-stat-icon-wrap">
@@ -162,10 +172,10 @@ include_once 'viros_includes/viros_header.php';
 
                 <div class="cust-stat-card">
                     <div class="cust-stat-info">
-                        <span class="cust-stat-label">GRN Generated</span>
+                        <span class="cust-stat-label">IQC Done / GRN</span>
                         <div class="cust-stat-val-row">
                             <span class="cust-stat-value"><?= number_format($grnDone) ?></span>
-                            <span class="cust-stat-badge badge-up">Moved to IQC</span>
+                            <span class="cust-stat-badge badge-up">Processed</span>
                         </div>
                     </div>
                     <div class="cust-stat-icon-wrap">
@@ -177,9 +187,9 @@ include_once 'viros_includes/viros_header.php';
 
                 <div class="cust-stat-card">
                     <div class="cust-stat-info">
-                        <span class="cust-stat-label">Total Reels / Packs</span>
+                        <span class="cust-stat-label">Total Received Qty</span>
                         <div class="cust-stat-val-row">
-                            <span class="cust-stat-value"><?= number_format($totalReels) ?></span>
+                            <span class="cust-stat-value"><?= number_format($totalQty, 0) ?></span>
                             <span class="cust-stat-badge badge-up">Inwarded</span>
                         </div>
                     </div>
@@ -214,7 +224,10 @@ include_once 'viros_includes/viros_header.php';
 
                     <select class="cust-filter-select" id="statusFilter" aria-label="Filter by Status">
                         <option value="">All Statuses</option>
-                        <option value="received">Received (Pending GRN)</option>
+                        <option value="pending_iqc">Pending IQC</option>
+                        <option value="iqc_completed">IQC Done (Ready for GRN)</option>
+                        <option value="partial_grn">Partial GRN</option>
+                        <option value="iqc_failed">IQC Failed</option>
                         <option value="grn_generated">GRN Generated</option>
                     </select>
                 </div>
@@ -240,7 +253,7 @@ include_once 'viros_includes/viros_header.php';
                                 <th>Customer &amp; Lock</th>
                                 <th>Challan / Invoice</th>
                                 <th>Linked PO</th>
-                                <th>Lines &amp; Reels</th>
+                                <th>Line Items</th>
                                 <th>Total Qty</th>
                                 <th>Status</th>
                                 <th class="col-actions">Actions</th>
@@ -255,12 +268,12 @@ include_once 'viros_includes/viros_header.php';
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($inwards as $inw):
-                                    $st = strtolower($inw['inward_status'] ?? 'received');
-                                    $isGrn = ($st === 'grn_generated');
+                                    $st = strtolower($inw['inward_status'] ?? 'pending_iqc');
+                                    $isEditable = ($st === 'pending_iqc' || $st === 'received');
                                     $isLocked = (int)($inw['inventory_locked'] ?? 1) === 1;
                                     $rowJson = htmlspecialchars(json_encode($inw), ENT_QUOTES, 'UTF-8');
-                                    $stClass = $isGrn ? 'badge-active' : 'badge-on-hold';
-                                    $stLabel = $isGrn ? 'GRN Generated' : 'Pending GRN';
+                                    $stClass = ($st === 'grn_generated' || $st === 'iqc_completed') ? 'badge-active' : ($st === 'iqc_failed' ? 'badge-inactive' : 'badge-on-hold');
+                                    $stLabel = $st === 'grn_generated' ? 'GRN Generated' : ($st === 'partial_grn' ? 'Partial GRN' : ($st === 'iqc_completed' ? 'IQC Done (Ready for GRN)' : ($st === 'iqc_failed' ? 'IQC Failed' : 'Pending IQC')));
                                 ?>
                                 <tr data-customer="<?= strtolower(htmlspecialchars($inw['customer_code'])) ?>" data-status="<?= htmlspecialchars($st) ?>" data-inward='<?= $rowJson ?>'>
                                     <td>
@@ -283,13 +296,28 @@ include_once 'viros_includes/viros_header.php';
                                     </td>
                                     <td>
                                         <strong><?= (int)$inw['line_count'] ?></strong> item(s)
-                                        <div style="font-size: 10px; color: #64748b;"><?= number_format((int)$inw['total_reels']) ?> Reels/Packs</div>
                                     </td>
                                     <td>
                                         <strong><?= number_format((float)$inw['total_received_qty'], 2) ?></strong>
+                                        <?php if (!empty($inw['iqc_no'])): ?>
+                                            <div style="font-size: 10px; margin-top: 2px;">
+                                                <span style="color: #16a34a; font-weight: 600;">Acc: <?= number_format((float)$inw['iqc_accepted_qty'], 0) ?></span>
+                                                <span style="color: #cbd5e1;">|</span>
+                                                <span style="color: <?= (float)$inw['iqc_rejected_qty'] > 0 ? '#dc2626' : '#64748b' ?>; font-weight: 600;">Rej: <?= number_format((float)$inw['iqc_rejected_qty'], 0) ?></span>
+                                            </div>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <span class="cust-badge <?= $stClass ?>"><span class="cust-badge-dot"></span> <?= $stLabel ?></span>
+                                        <?php if (!empty($inw['iqc_no'])):
+                                            $iqcDec = strtolower($inw['iqc_decision'] ?? 'pass');
+                                            $iqcBadgeCls = $iqcDec === 'pass' ? 'badge-active' : ($iqcDec === 'fail' ? 'badge-inactive' : 'badge-on-hold');
+                                        ?>
+                                            <div style="margin-top: 3px; font-size: 10px; display: flex; align-items: center; gap: 4px;">
+                                                <span style="font-family: monospace; color: #475569;"><?= htmlspecialchars($inw['iqc_no']) ?></span>
+                                                <span class="cust-badge <?= $iqcBadgeCls ?>" style="padding: 0 5px; font-size: 9.5px;"><?= strtoupper(htmlspecialchars($iqcDec)) ?></span>
+                                            </div>
+                                        <?php endif; ?>
                                     </td>
                                     <td style="text-align: right;">
                                         <div class="cust-actions-cell" style="justify-content: flex-end;">
@@ -299,7 +327,7 @@ include_once 'viros_includes/viros_header.php';
                                                     <circle cx="12" cy="12" r="3"></circle>
                                                 </svg>
                                             </button>
-                                            <?php if (!$isGrn): ?>
+                                            <?php if ($isEditable): ?>
                                             <button type="button" class="cust-row-btn btn-edit" title="Edit Inward">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
@@ -415,7 +443,7 @@ include_once 'viros_includes/viros_header.php';
                 <!-- Block 2: Inward Line Items (Excel/CSV Import + Manual) -->
                 <div class="cust-form-block">
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-                        <div class="cust-form-block-header" style="margin-bottom: 0;">Received Material Manifest (Reels / Components / Consumables)</div>
+                        <div class="cust-form-block-header" style="margin-bottom: 0;">Received Material Manifest (Components / Consumables)</div>
                         <div style="display: flex; align-items: center; gap: 6px;">
                             <a href="viros_api/viros_inward.php?action=sample_csv" class="cust-btn cust-btn-secondary" style="font-size: 10px; padding: 2px 8px; height: 24px; text-decoration: none;">
                                 Sample CSV
@@ -438,11 +466,9 @@ include_once 'viros_includes/viros_header.php';
                                     <th style="min-width: 180px;">Item (Component/Consumable)</th>
                                     <th style="width: 105px;">MPN</th>
                                     <th style="width: 105px;">Lot / Batch No</th>
-                                    <th style="width: 60px;">Reels</th>
                                     <th style="width: 75px;">Challan Qty</th>
                                     <th style="width: 75px;">Rec Qty</th>
                                     <th style="width: 52px;">UOM</th>
-                                    <th style="width: 105px;">Expiry</th>
                                     <th style="width: 28px;"></th>
                                 </tr>
                             </thead>
@@ -517,7 +543,11 @@ include_once 'viros_includes/viros_header.php';
                             <span class="cust-view-lbl">Inward Date</span>
                             <span class="cust-view-txt" id="prevInwDate">-</span>
                         </div>
-                        <div class="cust-view-cell full-span">
+                        <div class="cust-view-cell">
+                            <span class="cust-view-lbl">IQC Inspection</span>
+                            <span class="cust-view-txt" id="prevIqcInfo">-</span>
+                        </div>
+                        <div class="cust-view-cell">
                             <span class="cust-view-lbl">Remarks</span>
                             <span class="cust-view-txt" id="prevRemarks">-</span>
                         </div>
@@ -533,10 +563,9 @@ include_once 'viros_includes/viros_header.php';
                                     <th>#</th>
                                     <th>Item Code &amp; Name</th>
                                     <th>Lot / Batch</th>
-                                    <th>Reels</th>
                                     <th>Challan Qty</th>
                                     <th>Rec Qty</th>
-                                    <th>Expiry</th>
+                                    <th>IQC Result</th>
                                 </tr>
                             </thead>
                             <tbody id="prevLinesTableBody"></tbody>

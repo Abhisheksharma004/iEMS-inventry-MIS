@@ -11,7 +11,7 @@ $statSql = "
         COUNT(*) AS total_grns,
         SUM(CASE WHEN grn_status = 'pending_iqc' THEN 1 ELSE 0 END) AS pending_iqc,
         SUM(CASE WHEN grn_status = 'iqc_completed' THEN 1 ELSE 0 END) AS iqc_done,
-        (SELECT COUNT(*) FROM [dbo].[ve_inwards] WHERE inward_status = 'received') AS awaiting_grn
+        (SELECT COUNT(*) FROM [dbo].[ve_inwards] WHERE inward_status IN ('iqc_completed', 'partial_grn')) AS awaiting_grn
     FROM [dbo].[ve_grns]
 ";
 $statStmt = sqlsrv_query($conn, $statSql);
@@ -47,12 +47,12 @@ if ($grnStmt) {
     }
 }
 
-// 3. Fetch Pending Inwards (ready for GRN)
+// 3. Fetch IQC-Passed / Partial-GRN Inwards (ready for GRN)
 $inwSql = "
-    SELECT i.id, i.inward_no, i.customer_code, i.challan_no, c.customer_name
+    SELECT i.id, i.inward_no, i.customer_code, i.challan_no, i.inward_status, c.customer_name
     FROM [dbo].[ve_inwards] i
     LEFT JOIN [dbo].[ve_customers] c ON i.customer_code = c.customer_code
-    WHERE i.inward_status = 'received'
+    WHERE i.inward_status IN ('iqc_completed', 'partial_grn')
     ORDER BY i.id DESC
 ";
 $inwStmt = sqlsrv_query($conn, $inwSql);
@@ -171,10 +171,10 @@ include_once 'viros_includes/viros_header.php';
 
                 <div class="cust-stat-card">
                     <div class="cust-stat-info">
-                        <span class="cust-stat-label">Inwards Awaiting GRN</span>
+                        <span class="cust-stat-label">IQC-Passed Inwards</span>
                         <div class="cust-stat-val-row">
                             <span class="cust-stat-value"><?= number_format($awaitingGrn) ?></span>
-                            <span class="cust-stat-badge badge-up">Ready to Receive</span>
+                            <span class="cust-stat-badge badge-up">Ready for GRN</span>
                         </div>
                     </div>
                     <div class="cust-stat-icon-wrap">
@@ -290,14 +290,12 @@ include_once 'viros_includes/viros_header.php';
                                                     <circle cx="12" cy="12" r="3"></circle>
                                                 </svg>
                                             </button>
-                                            <?php if ($st === 'pending_iqc'): ?>
                                             <button type="button" class="cust-row-btn btn-delete" title="Delete GRN">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                                     <polyline points="3 6 5 6 21 6"></polyline>
                                                     <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
                                                 </svg>
                                             </button>
-                                            <?php endif; ?>
                                         </div>
                                     </td>
                                 </tr>
@@ -351,7 +349,7 @@ include_once 'viros_includes/viros_header.php';
                     </div>
 
                     <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="grnInwardId">Select Pending Material Inward <span class="req">*</span></label>
+                        <label class="cust-form-label" for="grnInwardId">Select IQC-Passed Material Inward <span class="req">*</span></label>
                         <select class="cust-form-select" id="grnInwardId" name="grnInwardId" required>
                             <option value="">-- Select Material Inward --</option>
                             <?php foreach ($pendingInwards as $inw): ?>

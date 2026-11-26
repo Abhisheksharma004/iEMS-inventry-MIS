@@ -61,11 +61,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const cat   = data?.item_category || 'Component';
         const mpn   = data?.mpn || '';
         const lot   = data?.lot_batch_no || '';
-        const reels = data?.reel_count || '1';
         const chQty = data?.challan_qty !== undefined ? data.challan_qty : '100';
         const rcQty = data?.received_qty !== undefined ? data.received_qty : chQty;
         const uom   = data?.uom || 'Nos';
-        const exp   = data?.expiry_date_str || data?.expiry_date || '';
 
         let optionsHtml = `<option value="">-- Select Item --</option>`;
         let matched = false;
@@ -89,11 +87,9 @@ document.addEventListener('DOMContentLoaded', function () {
             </td>
             <td><input type="text" class="cust-form-input row-mpn" value="${escHtml(mpn)}" placeholder="MPN" style="height: 26px; font-size: 10.5px;"></td>
             <td><input type="text" class="cust-form-input row-lot" value="${escHtml(lot)}" placeholder="LOT-001" style="height: 26px; font-size: 10.5px;"></td>
-            <td><input type="number" min="1" step="1" class="cust-form-input row-reels" value="${escHtml(reels)}" style="height: 26px; font-size: 10.5px;"></td>
             <td><input type="number" step="0.0001" min="0" class="cust-form-input row-ch-qty" value="${escHtml(chQty)}" style="height: 26px; font-size: 10.5px;"></td>
             <td><input type="number" step="0.0001" min="0" class="cust-form-input row-rc-qty" value="${escHtml(rcQty)}" style="height: 26px; font-size: 10.5px;"></td>
             <td><input type="text" class="cust-form-input row-uom" value="${escHtml(uom)}" style="height: 26px; font-size: 10.5px; background: #f8fafc;" readonly></td>
-            <td><input type="date" class="cust-form-input row-exp" value="${escHtml(exp)}" style="height: 26px; font-size: 10.5px;"></td>
             <td style="text-align: center;">
                 <button type="button" class="btn-remove-inw-row" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 14px;" title="Remove Row">&times;</button>
             </td>
@@ -198,11 +194,29 @@ document.addEventListener('DOMContentLoaded', function () {
                 const d = res.data;
                 currentViewInw = d;
 
-                const isGrn = (d.inward_status === 'grn_generated');
+                const st = (d.inward_status || 'pending_iqc').toLowerCase();
+                const isEditable = (st === 'pending_iqc' || st === 'received');
                 document.getElementById('prevInwNo').textContent = d.inward_no;
-                document.getElementById('prevInwStatus').innerHTML = isGrn
+                document.getElementById('prevInwStatus').innerHTML = st === 'grn_generated'
                     ? '<span class="cust-badge badge-active"><span class="cust-badge-dot"></span> GRN Generated</span>'
-                    : '<span class="cust-badge badge-on-hold"><span class="cust-badge-dot"></span> Pending GRN</span>';
+                    : (st === 'partial_grn'
+                        ? '<span class="cust-badge badge-on-hold"><span class="cust-badge-dot"></span> Partial GRN</span>'
+                        : (st === 'iqc_completed'
+                            ? '<span class="cust-badge badge-active"><span class="cust-badge-dot"></span> IQC Done (Ready for GRN)</span>'
+                            : (st === 'iqc_failed'
+                                ? '<span class="cust-badge badge-inactive"><span class="cust-badge-dot"></span> IQC Failed</span>'
+                                : '<span class="cust-badge badge-on-hold"><span class="cust-badge-dot"></span> Pending IQC</span>')));
+
+                const prevIqcEl = document.getElementById('prevIqcInfo');
+                if (prevIqcEl) {
+                    if (d.iqc_no) {
+                        const iqcDec = (d.iqc_decision || 'pass').toLowerCase();
+                        const iqcCls = iqcDec === 'pass' ? 'badge-active' : (iqcDec === 'fail' ? 'badge-inactive' : 'badge-on-hold');
+                        prevIqcEl.innerHTML = `<span style="font-family:monospace;font-weight:700;">${escHtml(d.iqc_no)}</span> <span class="cust-badge ${iqcCls}" style="margin-left:4px;"><span class="cust-badge-dot"></span> ${iqcDec.toUpperCase()}</span>`;
+                    } else {
+                        prevIqcEl.innerHTML = '<span style="color:#94a3b8;">Pending IQC</span>';
+                    }
+                }
 
                 const lockStr = parseInt(d.inventory_locked) === 1 ? ' (Inventory Locked)' : ' (Shared)';
                 document.getElementById('prevCustomer').textContent = `${d.customer_name || d.customer_code} (${d.customer_code})${lockStr}`;
@@ -213,15 +227,31 @@ document.addEventListener('DOMContentLoaded', function () {
                 document.getElementById('prevRemarks').textContent = d.remarks || '-';
 
                 const editBtn = document.getElementById('editFromViewBtn');
-                if (editBtn) editBtn.style.display = isGrn ? 'none' : 'inline-flex';
+                if (editBtn) editBtn.style.display = isEditable ? 'inline-flex' : 'none';
 
                 const items = d.items || [];
                 document.getElementById('prevLinesCount').textContent = items.length;
                 const tbody = document.getElementById('prevLinesTableBody');
                 if (items.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#94a3b8;">No items.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;">No items.</td></tr>';
                 } else {
-                    tbody.innerHTML = items.map(it => `
+                    tbody.innerHTML = items.map(it => {
+                        let iqcHtml = '<span style="color:#94a3b8;">-</span>';
+                        if (it.iqc_decision) {
+                            const dec = it.iqc_decision.toLowerCase();
+                            const cls = dec === 'pass' ? 'badge-active' : (dec === 'fail' ? 'badge-inactive' : 'badge-on-hold');
+                            const acc = parseFloat(it.iqc_accepted_qty || 0);
+                            const rej = parseFloat(it.iqc_rejected_qty || 0);
+                            iqcHtml = `
+                                <span class="cust-badge ${cls}" style="padding:0 5px;font-size:9.5px;"><span class="cust-badge-dot"></span> ${dec.toUpperCase()}</span>
+                                <div style="font-size:9.5px;margin-top:2px;">
+                                    <span style="color:#16a34a;font-weight:600;">Acc: ${acc}</span> |
+                                    <span style="color:${rej > 0 ? '#dc2626' : '#64748b'};font-weight:600;">Rej: ${rej}</span>
+                                </div>
+                                ${it.iqc_rejection_reason ? `<div style="font-size:9.5px;color:#dc2626;">${escHtml(it.iqc_rejection_reason)}</div>` : ''}
+                            `;
+                        }
+                        return `
                         <tr>
                             <td>${it.line_no}</td>
                             <td>
@@ -229,12 +259,12 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)} (${escHtml(it.item_category)})</div>
                             </td>
                             <td>${escHtml(it.lot_batch_no || '-')}</td>
-                            <td>${parseInt(it.reel_count || 1)}</td>
                             <td>${parseFloat(it.challan_qty || 0)} ${escHtml(it.uom)}</td>
                             <td><strong>${parseFloat(it.received_qty || 0)}</strong> ${escHtml(it.uom)}</td>
-                            <td>${escHtml(it.expiry_date_str || '-')}</td>
+                            <td>${iqcHtml}</td>
                         </tr>
-                    `).join('');
+                    `;
+                    }).join('');
                 }
 
                 viewDrawerOverlay.classList.add('open');
@@ -302,16 +332,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 const cat   = r.querySelector('.row-item-cat')?.value || 'Component';
                 const mpn   = r.querySelector('.row-mpn')?.value || '';
                 const lot   = r.querySelector('.row-lot')?.value || '';
-                const reels = r.querySelector('.row-reels')?.value || '1';
                 const chQty = r.querySelector('.row-ch-qty')?.value || '0';
                 const rcQty = r.querySelector('.row-rc-qty')?.value || chQty;
                 const uom   = r.querySelector('.row-uom')?.value || 'Nos';
-                const exp   = r.querySelector('.row-exp')?.value || '';
                 if (code || name) {
                     items.push({
                         item_code: code, item_name: name || code, item_category: cat,
-                        mpn, lot_batch_no: lot, reel_count: reels,
-                        challan_qty: chQty, received_qty: rcQty, uom, expiry_date: exp
+                        mpn, lot_batch_no: lot, reel_count: 1,
+                        challan_qty: chQty, received_qty: rcQty, uom, expiry_date: ''
                     });
                 }
             });
@@ -444,13 +472,13 @@ document.addEventListener('DOMContentLoaded', function () {
     // Export CSV
     document.getElementById('exportBtn')?.addEventListener('click', () => {
         const rows = Array.from(inwTableBody.querySelectorAll('tr:not(.empty-state-row)'));
-        const csv = [['Inward No', 'Inward Date', 'Customer', 'Challan No', 'Challan Date', 'Linked PO', 'Reels', 'Total Qty', 'Status']];
+        const csv = [['Inward No', 'Inward Date', 'Customer', 'Challan No', 'Challan Date', 'Linked PO', 'Total Qty', 'Status']];
         rows.forEach(tr => {
             if (tr.style.display === 'none') return;
             const d = JSON.parse(tr.dataset.inward || '{}');
             csv.push([
                 d.inward_no, d.inward_date, d.customer_name || d.customer_code,
-                d.challan_no, d.challan_date, d.po_number || '', d.total_reels, d.total_received_qty, d.inward_status
+                d.challan_no, d.challan_date, d.po_number || '', d.total_received_qty, d.inward_status
             ]);
         });
         const content = '\uFEFF' + csv.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');

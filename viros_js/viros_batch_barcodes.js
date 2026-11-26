@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const viewDrawerOverlay = document.getElementById('viewBatchDrawerOverlay');
     const batchForm = document.getElementById('batchForm');
     const batchItemsTableBody = document.getElementById('batchItemsTableBody');
-    const iqcSelect = document.getElementById('batchIqcId');
+    const grnSelect = document.getElementById('batchGrnId');
 
     const searchInput = document.getElementById('batchSearchInput');
     const customerFilter = document.getElementById('customerFilter');
@@ -36,18 +36,18 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    if (iqcSelect) {
-        iqcSelect.addEventListener('change', function () {
-            const iqcId = this.value;
-            if (!iqcId) {
-                batchItemsTableBody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:#94a3b8;">Select an IQC inspection above to load passed items.</td></tr>';
+    if (grnSelect) {
+        grnSelect.addEventListener('change', function () {
+            const grnId = this.value;
+            if (!grnId) {
+                batchItemsTableBody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:#94a3b8;">Select a GRN above to load IQC-passed items.</td></tr>';
                 return;
             }
-            fetch(`viros_api/viros_batch_barcodes.php?action=iqc_items&iqc_id=${iqcId}`)
+            fetch(`viros_api/viros_batch_barcodes.php?action=grn_items&grn_id=${grnId}`)
                 .then(r => r.json())
                 .then(res => {
                     if (!res.status || !res.data) {
-                        toast(res.message || 'Failed to load IQC items.', 'error');
+                        toast(res.message || 'Failed to load GRN items.', 'error');
                         return;
                     }
                     const items = res.data.items || [];
@@ -176,8 +176,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (batchForm) {
         batchForm.addEventListener('submit', function (e) {
             e.preventDefault();
-            if (!iqcSelect || !iqcSelect.value) {
-                toast('Please select an IQC inspection.', 'error');
+            if (!grnSelect || !grnSelect.value) {
+                toast('Please select a GRN.', 'error');
                 return;
             }
             const rows = batchItemsTableBody.querySelectorAll('.batch-putaway-row');

@@ -1,6 +1,7 @@
 <?php
 /**
  * iEMS - Incoming Quality Control (IQC) API Endpoint
+ * Inspects Material Inwards BEFORE GRN generation
  * File: viros_api/viros_iqc.php
  */
 
@@ -15,7 +16,7 @@ header('X-Frame-Options: SAMEORIGIN');
 require_once __DIR__ . '/../viros_config/viros_db.php';
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
-$currentUser = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'QC Inspector';
+$currentUser = $_SESSION['user_name'] ?? $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'QC Inspector';
 
 // --------------------------------------------------------------------------
 // 1. GET: Next IQC No
@@ -34,31 +35,31 @@ if ($action === 'next_code') {
 }
 
 // --------------------------------------------------------------------------
-// 2. GET: Fetch GRN Items for IQC Inspection
+// 2. GET: Fetch Material Inward Items for IQC Inspection
 // --------------------------------------------------------------------------
-if ($action === 'grn_items') {
-    $grnId = intval($_GET['grn_id'] ?? 0);
-    if ($grnId <= 0) {
+if ($action === 'inward_items') {
+    $inwardId = intval($_GET['inward_id'] ?? 0);
+    if ($inwardId <= 0) {
         http_response_code(400);
-        echo json_encode(['status' => false, 'message' => 'GRN ID is required.']);
+        echo json_encode(['status' => false, 'message' => 'Inward ID is required.']);
         exit;
     }
 
     $hSql = "
-        SELECT g.id, g.grn_no, g.customer_code, g.inward_no, g.challan_no, c.customer_name
-        FROM [dbo].[ve_grns] g
-        LEFT JOIN [dbo].[ve_customers] c ON g.customer_code = c.customer_code
-        WHERE g.id = ?
+        SELECT i.id, i.inward_no, i.customer_code, i.challan_no, i.po_number, c.customer_name
+        FROM [dbo].[ve_inwards] i
+        LEFT JOIN [dbo].[ve_customers] c ON i.customer_code = c.customer_code
+        WHERE i.id = ?
     ";
-    $hStmt = sqlsrv_query($conn, $hSql, [$grnId]);
+    $hStmt = sqlsrv_query($conn, $hSql, [$inwardId]);
     $header = $hStmt ? sqlsrv_fetch_array($hStmt, SQLSRV_FETCH_ASSOC) : null;
     if (!$header) {
         http_response_code(404);
-        echo json_encode(['status' => false, 'message' => 'GRN not found.']);
+        echo json_encode(['status' => false, 'message' => 'Material Inward not found.']);
         exit;
     }
 
-    $iStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_grn_items] WHERE grn_id = ? ORDER BY line_no ASC, id ASC", [$grnId]);
+    $iStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_inward_items] WHERE inward_id = ? ORDER BY line_no ASC, id ASC", [$inwardId]);
     $items = [];
     if ($iStmt) {
         while ($r = sqlsrv_fetch_array($iStmt, SQLSRV_FETCH_ASSOC)) {
@@ -78,7 +79,8 @@ if ($action === 'list') {
         SELECT 
             q.id, q.iqc_no,
             CONVERT(VARCHAR(10), q.iqc_date, 120) AS iqc_date,
-            q.grn_id, q.grn_no, q.customer_code, q.overall_decision, q.inspector_name, q.remarks,
+            q.inward_id, q.inward_no, q.grn_id, q.grn_no, q.customer_code,
+            q.overall_decision, q.inspector_name, q.remarks,
             c.customer_name,
             (SELECT COUNT(*) FROM [dbo].[ve_iqc_items] qi WHERE qi.iqc_id = q.id) AS line_count,
             ISNULL((SELECT SUM(accepted_qty) FROM [dbo].[ve_iqc_items] qi WHERE qi.iqc_id = q.id), 0) AS total_accepted,
@@ -130,7 +132,20 @@ if ($action === 'get') {
         exit;
     }
 
-    $iStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_iqc_items] WHERE iqc_id = ? ORDER BY id ASC", [$id]);
+    $inwIdForGrn = intval($iqc['inward_id'] ?? 0);
+    $itemSql = "
+        SELECT qi.*,
+               ISNULL((
+                   SELECT SUM(gi.received_qty)
+                   FROM [dbo].[ve_grn_items] gi
+                   INNER JOIN [dbo].[ve_grns] g ON gi.grn_id = g.id
+                   WHERE g.inward_id = ? AND gi.inward_item_id = qi.inward_item_id
+               ), 0) AS already_grned_qty
+        FROM [dbo].[ve_iqc_items] qi
+        WHERE qi.iqc_id = ?
+        ORDER BY qi.id ASC
+    ";
+    $iStmt = sqlsrv_query($conn, $itemSql, [$inwIdForGrn, $id]);
     $lines = [];
     if ($iStmt) {
         while ($lr = sqlsrv_fetch_array($iStmt, SQLSRV_FETCH_ASSOC)) {
@@ -144,21 +159,35 @@ if ($action === 'get') {
 }
 
 // --------------------------------------------------------------------------
-// 5. POST: Save IQC Inspection
+// 5. POST: Save IQC Inspection on Material Inward
 // --------------------------------------------------------------------------
 if ($action === 'save') {
+    $iqcId     = intval($_POST['iqcId'] ?? 0);
     $iqcNo     = trim($_POST['iqcNo'] ?? '');
     $iqcDate   = trim($_POST['iqcDate'] ?? date('Y-m-d'));
-    $grnId     = intval($_POST['iqcGrnId'] ?? 0);
+    $inwardId  = intval($_POST['iqcInwardId'] ?? 0);
     $inspector = trim($_POST['iqcInspector'] ?? $currentUser);
     $remarks   = trim($_POST['iqcRemarks'] ?? '');
     $itemsRaw  = $_POST['items'] ?? '[]';
     $itemsList = is_array($itemsRaw) ? $itemsRaw : json_decode($itemsRaw, true);
     if (!is_array($itemsList)) $itemsList = [];
 
-    if ($grnId <= 0) {
+    $existingIqc = null;
+    if ($iqcId > 0) {
+        $exStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_iqc_inspections] WHERE id = ?", [$iqcId]);
+        $existingIqc = $exStmt ? sqlsrv_fetch_array($exStmt, SQLSRV_FETCH_ASSOC) : null;
+        if (!$existingIqc) {
+            http_response_code(404);
+            echo json_encode(['status' => false, 'message' => 'IQC inspection record not found.']);
+            exit;
+        }
+        $inwardId = intval($existingIqc['inward_id'] ?? $inwardId);
+        $iqcNo = $existingIqc['iqc_no'];
+    }
+
+    if ($inwardId <= 0) {
         http_response_code(400);
-        echo json_encode(['status' => false, 'message' => 'Please select a GRN to inspect.']);
+        echo json_encode(['status' => false, 'message' => 'Please select a Material Inward to inspect.']);
         exit;
     }
     if (empty($itemsList)) {
@@ -167,16 +196,16 @@ if ($action === 'save') {
         exit;
     }
 
-    $grnStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_grns] WHERE id = ?", [$grnId]);
-    $grn = $grnStmt ? sqlsrv_fetch_array($grnStmt, SQLSRV_FETCH_ASSOC) : null;
-    if (!$grn) {
+    $inwStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_inwards] WHERE id = ?", [$inwardId]);
+    $inw = $inwStmt ? sqlsrv_fetch_array($inwStmt, SQLSRV_FETCH_ASSOC) : null;
+    if (!$inw) {
         http_response_code(404);
-        echo json_encode(['status' => false, 'message' => 'Selected GRN not found.']);
+        echo json_encode(['status' => false, 'message' => 'Selected Material Inward not found.']);
         exit;
     }
-    if ($grn['grn_status'] === 'iqc_completed') {
+    if ($iqcId === 0 && in_array($inw['inward_status'], ['iqc_completed', 'partial_grn', 'grn_generated'])) {
         http_response_code(400);
-        echo json_encode(['status' => false, 'message' => "IQC already completed for {$grn['grn_no']}."]);
+        echo json_encode(['status' => false, 'message' => "IQC already completed for {$inw['inward_no']}."]);
         exit;
     }
 
@@ -202,74 +231,171 @@ if ($action === 'save') {
 
     sqlsrv_begin_transaction($conn);
     try {
-        $dupStmt = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_iqc_inspections] WHERE iqc_no = ?", [$iqcNo]);
-        if ($dupStmt && sqlsrv_has_rows($dupStmt)) {
-            throw new Exception("Duplicate IQC No: {$iqcNo} already exists.");
-        }
+        if ($iqcId > 0) {
+            // Update / Resolve Hold on submitted IQC items first
+            $updItemSql = "
+                UPDATE [dbo].[ve_iqc_items]
+                SET sample_checked_qty = ?, accepted_qty = ?, rejected_qty = ?,
+                    decision = ?, rejection_reason = ?, visual_check = ?, solderability_check = ?
+                WHERE id = ? AND iqc_id = ?
+            ";
+            foreach ($itemsList as $it) {
+                $iqcItemId = intval($it['iqc_item_id'] ?? 0);
+                $inwItemId = intval($it['inward_item_id'] ?? 0);
+                $recQty    = floatval($it['received_qty'] ?? 0);
+                $sampleQty = floatval($it['sample_checked_qty'] ?? 0);
+                $accQty    = floatval($it['accepted_qty'] ?? $recQty);
+                $rejQty    = floatval($it['rejected_qty'] ?? max(0, $recQty - $accQty));
+                $dec       = strtolower(trim($it['decision'] ?? 'pass'));
 
-        $insSql = "
-            INSERT INTO [dbo].[ve_iqc_inspections] (
-                iqc_no, iqc_date, grn_id, grn_no, customer_code,
-                overall_decision, inspector_name, remarks
-            ) OUTPUT INSERTED.id
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ";
-        $insStmt = sqlsrv_query($conn, $insSql, [
-            $iqcNo, $iqcDate, $grnId, $grn['grn_no'], $grn['customer_code'],
-            $overall, $inspector ?: $currentUser, $remarks
-        ]);
-        if ($insStmt === false || !($iqcRow = sqlsrv_fetch_array($insStmt, SQLSRV_FETCH_ASSOC))) {
-            throw new Exception('Failed to save IQC Inspection.');
-        }
-        $iqcId = (int)$iqcRow['id'];
+                // Protect already GRN'd quantity
+                $gStmt = sqlsrv_query($conn, "
+                    SELECT ISNULL(SUM(gi.received_qty), 0) AS grned
+                    FROM [dbo].[ve_grn_items] gi
+                    INNER JOIN [dbo].[ve_grns] g ON gi.grn_id = g.id
+                    WHERE g.inward_id = ? AND gi.inward_item_id = ?
+                ", [$inwardId, $inwItemId]);
+                $grned = ($gStmt && $gr = sqlsrv_fetch_array($gStmt, SQLSRV_FETCH_ASSOC)) ? floatval($gr['grned']) : 0;
+                if ($grned > 0 && $accQty < $grned) {
+                    throw new Exception("Item {$it['item_code']} already has {$grned} qty in GRN; accepted qty cannot be less than {$grned}.");
+                }
 
-        $itemSql = "
-            INSERT INTO [dbo].[ve_iqc_items] (
-                iqc_id, grn_item_id, item_code, item_name, lot_batch_no,
-                received_qty, sample_checked_qty, accepted_qty, rejected_qty,
-                uom, decision, rejection_reason, visual_check, solderability_check
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ";
-        foreach ($itemsList as $it) {
-            $grnItemId = intval($it['grn_item_id'] ?? 0);
-            $recQty    = floatval($it['received_qty'] ?? 0);
-            $sampleQty = floatval($it['sample_checked_qty'] ?? 0);
-            $accQty    = floatval($it['accepted_qty'] ?? $recQty);
-            $rejQty    = floatval($it['rejected_qty'] ?? max(0, $recQty - $accQty));
-            $dec       = strtolower(trim($it['decision'] ?? 'pass'));
+                $uStmt = sqlsrv_query($conn, $updItemSql, [
+                    $sampleQty, $accQty, $rejQty, $dec,
+                    trim($it['rejection_reason'] ?? ''),
+                    trim($it['visual_check'] ?? 'OK'),
+                    trim($it['solderability_check'] ?? 'OK'),
+                    $iqcItemId, $iqcId
+                ]);
+                if ($uStmt === false) throw new Exception('Failed to update IQC line item.');
+            }
 
-            $iStmt = sqlsrv_query($conn, $itemSql, [
-                $iqcId,
-                $grnItemId,
-                trim($it['item_code'] ?? ''),
-                trim($it['item_name'] ?? ''),
-                trim($it['lot_batch_no'] ?? ''),
-                $recQty,
-                $sampleQty,
-                $accQty,
-                $rejQty,
-                trim($it['uom'] ?? 'Nos'),
-                $dec,
-                trim($it['rejection_reason'] ?? ''),
-                trim($it['visual_check'] ?? 'OK'),
-                trim($it['solderability_check'] ?? 'OK')
+            // Recompute overall_decision across ALL items in this IQC
+            $allDecStmt = sqlsrv_query($conn, "SELECT LOWER(decision) AS dec FROM [dbo].[ve_iqc_items] WHERE iqc_id = ?", [$iqcId]);
+            $allDecs = [];
+            while ($allDecStmt && $dr = sqlsrv_fetch_array($allDecStmt, SQLSRV_FETCH_ASSOC)) {
+                $allDecs[] = trim($dr['dec']);
+            }
+            $uniqAll = array_values(array_unique($allDecs));
+            if (count($uniqAll) === 1) {
+                $overall = $uniqAll[0];
+            } elseif (in_array('hold', $uniqAll)) {
+                $overall = 'hold';
+            } else {
+                $overall = 'partial';
+            }
+
+            $updSql = "
+                UPDATE [dbo].[ve_iqc_inspections]
+                SET iqc_date = ?, overall_decision = ?, inspector_name = ?, remarks = ?
+                WHERE id = ?
+            ";
+            $updStmt = sqlsrv_query($conn, $updSql, [
+                $iqcDate, $overall, $inspector ?: $currentUser, $remarks, $iqcId
             ]);
-            if ($iStmt === false) throw new Exception('Failed to save IQC line item.');
+            if ($updStmt === false) {
+                throw new Exception('Failed to update IQC Inspection.');
+            }
+        } else {
+            $dupStmt = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_iqc_inspections] WHERE iqc_no = ?", [$iqcNo]);
+            if ($dupStmt && sqlsrv_has_rows($dupStmt)) {
+                throw new Exception("Duplicate IQC No: {$iqcNo} already exists.");
+            }
 
-            if ($grnItemId > 0) {
-                sqlsrv_query($conn, "UPDATE [dbo].[ve_grn_items] SET iqc_status = ? WHERE id = ?", [$dec, $grnItemId]);
+            $insSql = "
+                INSERT INTO [dbo].[ve_iqc_inspections] (
+                    iqc_no, iqc_date, inward_id, inward_no, customer_code,
+                    overall_decision, inspector_name, remarks
+                ) OUTPUT INSERTED.id
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ";
+            $insStmt = sqlsrv_query($conn, $insSql, [
+                $iqcNo, $iqcDate, $inwardId, $inw['inward_no'], $inw['customer_code'],
+                $overall, $inspector ?: $currentUser, $remarks
+            ]);
+            if ($insStmt === false || !($iqcRow = sqlsrv_fetch_array($insStmt, SQLSRV_FETCH_ASSOC))) {
+                throw new Exception('Failed to save IQC Inspection.');
+            }
+            $iqcId = (int)$iqcRow['id'];
+
+            $itemSql = "
+                INSERT INTO [dbo].[ve_iqc_items] (
+                    iqc_id, inward_item_id, item_code, item_name, item_category, mpn,
+                    lot_batch_no, reel_count, received_qty, sample_checked_qty, accepted_qty, rejected_qty,
+                    uom, decision, rejection_reason, visual_check, solderability_check
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ";
+            foreach ($itemsList as $it) {
+                $inwItemId = intval($it['inward_item_id'] ?? 0);
+                $recQty    = floatval($it['received_qty'] ?? 0);
+                $sampleQty = floatval($it['sample_checked_qty'] ?? 0);
+                $accQty    = floatval($it['accepted_qty'] ?? $recQty);
+                $rejQty    = floatval($it['rejected_qty'] ?? max(0, $recQty - $accQty));
+                $dec       = strtolower(trim($it['decision'] ?? 'pass'));
+
+                $iStmt = sqlsrv_query($conn, $itemSql, [
+                    $iqcId,
+                    $inwItemId,
+                    trim($it['item_code'] ?? ''),
+                    trim($it['item_name'] ?? ''),
+                    trim($it['item_category'] ?? 'Component'),
+                    trim($it['mpn'] ?? ''),
+                    trim($it['lot_batch_no'] ?? ''),
+                    max(1, intval($it['reel_count'] ?? 1)),
+                    $recQty,
+                    $sampleQty,
+                    $accQty,
+                    $rejQty,
+                    trim($it['uom'] ?? 'Nos'),
+                    $dec,
+                    trim($it['rejection_reason'] ?? ''),
+                    trim($it['visual_check'] ?? 'OK'),
+                    trim($it['solderability_check'] ?? 'OK')
+                ]);
+                if ($iStmt === false) throw new Exception('Failed to save IQC line item.');
             }
         }
 
-        // Mark GRN as iqc_completed
-        sqlsrv_query($conn, "UPDATE [dbo].[ve_grns] SET grn_status = 'iqc_completed', updated_at = GETDATE() WHERE id = ?", [$grnId]);
+        // Recompute Inward status based on IQC decisions & any already-generated GRNs
+        $sumStmt = sqlsrv_query($conn, "
+            SELECT
+                ISNULL(SUM(CASE WHEN decision IN ('pass', 'hold') THEN accepted_qty ELSE 0 END), 0) AS total_acc,
+                ISNULL(SUM(CASE WHEN decision = 'hold' THEN 1 ELSE 0 END), 0) AS hold_cnt,
+                ISNULL(SUM(CASE WHEN decision <> 'fail' THEN 1 ELSE 0 END), 0) AS non_fail_cnt
+            FROM [dbo].[ve_iqc_items] WHERE iqc_id = ?
+        ", [$iqcId]);
+        $sumRow = ($sumStmt && $sr = sqlsrv_fetch_array($sumStmt, SQLSRV_FETCH_ASSOC)) ? $sr : ['total_acc' => 0, 'hold_cnt' => 0, 'non_fail_cnt' => 0];
+
+        $grnSumStmt = sqlsrv_query($conn, "
+            SELECT ISNULL(SUM(gi.received_qty), 0) AS grned_qty
+            FROM [dbo].[ve_grn_items] gi
+            INNER JOIN [dbo].[ve_grns] g ON gi.grn_id = g.id
+            WHERE g.inward_id = ?
+        ", [$inwardId]);
+        $grnedQty = ($grnSumStmt && $gr = sqlsrv_fetch_array($grnSumStmt, SQLSRV_FETCH_ASSOC)) ? floatval($gr['grned_qty']) : 0;
+
+        $totalAcc = floatval($sumRow['total_acc']);
+        $holdCnt  = intval($sumRow['hold_cnt']);
+        $nonFail  = intval($sumRow['non_fail_cnt']);
+
+        if ($nonFail === 0 && $grnedQty <= 0.0001) {
+            $newInwStatus = 'iqc_failed';
+        } elseif ($holdCnt === 0 && ($totalAcc - $grnedQty) <= 0.0001) {
+            $newInwStatus = 'grn_generated';
+        } elseif ($grnedQty > 0.0001) {
+            $newInwStatus = 'partial_grn';
+        } else {
+            $newInwStatus = 'iqc_completed';
+        }
+        sqlsrv_query($conn, "UPDATE [dbo].[ve_inwards] SET inward_status = ?, updated_at = GETDATE() WHERE id = ?", [$newInwStatus, $inwardId]);
 
         sqlsrv_commit($conn);
-        echo json_encode([
-            'status' => true,
-            'message' => "IQC {$iqcNo} saved ({$overall}). {$grn['grn_no']} is now ready for Batch Barcode & Put-away.",
-            'id' => $iqcId
-        ]);
+        $msg = ($newInwStatus === 'iqc_failed')
+            ? "IQC {$iqcNo} marked FAILED. {$inw['inward_no']} is blocked from GRN."
+            : ($newInwStatus === 'grn_generated'
+                ? "IQC {$iqcNo} updated ({$overall}). {$inw['inward_no']} is now fully completed."
+                : "IQC {$iqcNo} saved ({$overall}). {$inw['inward_no']} is ready for GRN!");
+        echo json_encode(['status' => true, 'message' => $msg, 'id' => $iqcId]);
     } catch (Exception $e) {
         sqlsrv_rollback($conn);
         http_response_code(400);
@@ -279,7 +405,7 @@ if ($action === 'save') {
 }
 
 // --------------------------------------------------------------------------
-// 6. POST: Delete IQC Inspection (Reopens GRN)
+// 6. POST: Delete IQC Inspection (Only if GRN not generated yet)
 // --------------------------------------------------------------------------
 if ($action === 'delete') {
     $id = intval($_POST['id'] ?? 0);
@@ -289,7 +415,7 @@ if ($action === 'delete') {
         exit;
     }
 
-    $chk = sqlsrv_query($conn, "SELECT iqc_no, grn_id FROM [dbo].[ve_iqc_inspections] WHERE id = ?", [$id]);
+    $chk = sqlsrv_query($conn, "SELECT iqc_no, inward_id FROM [dbo].[ve_iqc_inspections] WHERE id = ?", [$id]);
     $row = $chk ? sqlsrv_fetch_array($chk, SQLSRV_FETCH_ASSOC) : null;
     if (!$row) {
         http_response_code(404);
@@ -297,12 +423,22 @@ if ($action === 'delete') {
         exit;
     }
 
+    if ($row['inward_id']) {
+        $gChk = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_grns] WHERE inward_id = ?", [$row['inward_id']]);
+        if ($gChk && sqlsrv_has_rows($gChk)) {
+            http_response_code(400);
+            echo json_encode(['status' => false, 'message' => 'Cannot delete IQC after GRN has been generated.']);
+            exit;
+        }
+    }
+
     sqlsrv_query($conn, "DELETE FROM [dbo].[ve_iqc_items] WHERE iqc_id = ?", [$id]);
     sqlsrv_query($conn, "DELETE FROM [dbo].[ve_iqc_inspections] WHERE id = ?", [$id]);
-    sqlsrv_query($conn, "UPDATE [dbo].[ve_grn_items] SET iqc_status = 'pending' WHERE grn_id = ?", [$row['grn_id']]);
-    sqlsrv_query($conn, "UPDATE [dbo].[ve_grns] SET grn_status = 'pending_iqc', updated_at = GETDATE() WHERE id = ?", [$row['grn_id']]);
+    if ($row['inward_id']) {
+        sqlsrv_query($conn, "UPDATE [dbo].[ve_inwards] SET inward_status = 'pending_iqc', updated_at = GETDATE() WHERE id = ?", [$row['inward_id']]);
+    }
 
-    echo json_encode(['status' => true, 'message' => "IQC {$row['iqc_no']} deleted and GRN reopened for inspection."]);
+    echo json_encode(['status' => true, 'message' => "IQC {$row['iqc_no']} deleted and Inward reopened for IQC."]);
     exit;
 }
 
