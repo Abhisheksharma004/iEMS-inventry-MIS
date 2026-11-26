@@ -132,4 +132,26 @@ document.addEventListener('DOMContentLoaded', function () {
             window.location.href = 'logout.php';
         });
     });
+
+    // 7. Global Prevention of Mouse Wheel Increment/Decrement on Numeric Inputs
+    // Prevents accidental number changes when scrolling forms, drawers, or tables
+    document.addEventListener('wheel', function (e) {
+        if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'number') {
+            e.target.blur();
+        } else if (document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'number') {
+            document.activeElement.blur();
+        }
+    }, { passive: true });
+
+    // Also attach blur on wheel when any numeric input gains focus
+    document.addEventListener('focusin', function (e) {
+        if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'number') {
+            if (!e.target._virosNoWheelBound) {
+                e.target._virosNoWheelBound = true;
+                e.target.addEventListener('wheel', function () {
+                    this.blur();
+                }, { passive: true });
+            }
+        }
+    });
 });

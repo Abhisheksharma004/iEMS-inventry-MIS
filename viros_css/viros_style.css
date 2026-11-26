@@ -201,6 +201,20 @@ body {
     box-shadow: 0 0 0 1px var(--border-focus);
 }
 
+/* Remove numeric counter/spinner arrows */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button,
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+    -webkit-appearance: none !important;
+    margin: 0 !important;
+}
+
+input[type="number"] {
+    -moz-appearance: textfield !important;
+    appearance: textfield !important;
+}
+
 .input-container input::placeholder {
     color: #a1a1aa;
     font-weight: 400;
