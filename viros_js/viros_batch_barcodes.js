@@ -87,6 +87,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 showBatchScanBanner(`<strong>${escHtml(d.inward_no || code)}</strong> &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; IQC Decision: <strong>${escHtml((d.overall_decision || '').toUpperCase())}</strong>`, false);
                 const items = d.items || [];
                 batchItemsTableBody.innerHTML = '';
+                const racks = window.VIROS_RACKS || [];
+                const rackOpts = racks.length > 0
+                    ? racks.map(rk => `<option value="${escHtml(rk.rack_code)}">${escHtml(rk.rack_code)} — ${escHtml(rk.rack_name)}</option>`).join('')
+                    : '<option value="RM-RACK-A1">RM-RACK-A1</option>';
                 items.forEach(it => {
                     const tr = document.createElement('tr');
                     tr.className = 'batch-putaway-row';
@@ -99,10 +103,15 @@ document.addEventListener('DOMContentLoaded', function () {
                         <td style="font-family:monospace;">${escHtml(it.lot_batch_no || '-')}</td>
                         <td><strong>${parseFloat(it.accepted_qty || 0)}</strong> ${escHtml(it.uom)}</td>
                         <td>
-                            <input type="text" class="cust-form-input row-bin" value="RM-RACK-A1" placeholder="e.g. DRY-CAB-01" style="height:26px;font-size:10.5px;">
+                            <select class="cust-form-select row-bin" style="height:26px;font-size:10.5px;">
+                                ${rackOpts}
+                            </select>
                         </td>
                     `;
                     batchItemsTableBody.appendChild(tr);
+                    if (window.VirosDropdown) {
+                        tr.querySelectorAll('select:not([data-viros-upgraded="true"])').forEach(s => window.VirosDropdown.upgrade(s));
+                    }
                 });
                 setBatchDetailsVisible(true);
             })

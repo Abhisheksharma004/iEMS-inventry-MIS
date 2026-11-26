@@ -31,7 +31,7 @@ $page_title = $page_title ?? '';
         </li>
 
         <!-- 2. Masters (Foundation & Above Inventory) -->
-        <li class="menu-item <?= in_array($page_title, ['Customers', 'Part Master', 'Consumables', 'Process Library', 'BIN Master', 'Tools & Jigs']) ? 'open' : '' ?>" id="mastersMenu">
+        <li class="menu-item <?= in_array($page_title, ['Customers', 'Part Master', 'Consumables', 'Process Library', 'BIN Master', 'Rack Master', 'Tools & Jigs']) ? 'open' : '' ?>" id="mastersMenu">
             <div class="menu-link" onclick="toggleSubmenu('mastersMenu')" title="Masters">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -97,6 +97,16 @@ $page_title = $page_title ?? '';
                             <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
                         </svg>
                         <span>BIN Master</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="racks.php" class="submenu-link <?= ($page_title === 'Rack Master') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                            <line x1="3" y1="9" x2="21" y2="9"></line>
+                            <line x1="3" y1="15" x2="21" y2="15"></line>
+                        </svg>
+                        <span>Rack Master</span>
                     </a>
                 </li>
                 <li>

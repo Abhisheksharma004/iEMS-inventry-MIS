@@ -81,8 +81,19 @@ if ($custStmt) {
     }
 }
 
+// 5. Fetch Active Racks from Rack Master
+$rackSql = "SELECT rack_code, rack_name, zone_name FROM [dbo].[ve_racks] WHERE status = 'active' ORDER BY rack_code ASC";
+$rackStmt = sqlsrv_query($conn, $rackSql);
+$racksList = [];
+if ($rackStmt) {
+    while ($rr = sqlsrv_fetch_array($rackStmt, SQLSRV_FETCH_ASSOC)) {
+        $racksList[] = $rr;
+    }
+}
+
 include_once 'viros_includes/viros_header.php';
 ?>
+<script>window.VIROS_RACKS = <?= json_encode($racksList) ?>;</script>
 
     <!-- Page Content Body -->
     <main class="erp-body">

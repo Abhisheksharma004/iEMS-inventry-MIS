@@ -330,9 +330,9 @@ if ($action === 'generate') {
                 ) VALUES (?, 'PUTAWAY', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
             ";
             $lStmt = sqlsrv_query($conn, $insLedger, [
-                $iqc['grn_no'] ?? $iqc['iqc_no'] ?? $barcode, $barcode, $iqc['customer_code'],
+                $iqc['inward_no'] ?? $iqc['iqc_no'] ?? $barcode, $barcode, $iqc['customer_code'],
                 $itemCode, $itemName, $binLoc, $qty, $qty,
-                $uom, "Put-away from " . ($iqc['grn_no'] ?? '') . " / " . ($iqc['iqc_no'] ?? ''), $currentUser
+                $uom, "Put-away from " . ($iqc['inward_no'] ?? $iqc['iqc_no'] ?? ''), $currentUser
             ]);
             if ($lStmt === false) throw new Exception("Failed to write ledger entry for {$barcode}.");
 
