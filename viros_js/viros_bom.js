@@ -70,7 +70,7 @@ document.addEventListener('DOMContentLoaded', function () {
         itemLib.forEach(it => {
             const sel = (it.consumable_code === code) ? 'selected' : '';
             if (sel) matched = true;
-            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" ${sel}>[${escHtml(it.category)}] ${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
+            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" ${sel}>${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
         });
         if (code && !matched) {
             optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" selected>${escHtml(name || code)} (${escHtml(code)})</option>`;

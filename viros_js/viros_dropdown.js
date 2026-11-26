@@ -156,11 +156,16 @@
                 textSpan.className = 'viros-dropdown-option-label';
 
                 const valLower = (opt.value || '').toLowerCase();
+                const catLower = (opt.dataset.cat || '').toLowerCase();
                 let dotHtml = '';
                 if (valLower === 'active') {
                     dotHtml = '<span class="viros-status-dot dot-active"></span>';
                 } else if (valLower === 'inactive') {
                     dotHtml = '<span class="viros-status-dot dot-inactive"></span>';
+                } else if (catLower === 'component') {
+                    textSpan.style.color = '#1e40af';
+                } else if (catLower === 'consumable') {
+                    textSpan.style.color = '#047857';
                 }
 
                 textSpan.innerHTML = dotHtml + (opt.textContent || '');

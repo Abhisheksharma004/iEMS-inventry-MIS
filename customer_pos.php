@@ -417,7 +417,6 @@ include_once 'viros_includes/viros_header.php';
                                     <th style="min-width: 150px;">Linked BOM / ECN</th>
                                     <th style="width: 85px;">Order Qty</th>
                                     <th style="width: 120px;">Schedule Date</th>
-                                    <th>Remarks</th>
                                     <th style="width: 30px;"></th>
                                 </tr>
                             </thead>
