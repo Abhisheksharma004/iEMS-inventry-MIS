@@ -40,6 +40,7 @@ $bomSql = "
         CONVERT(VARCHAR(10), b.created_at, 120) AS created_date,
         p.part_name,
         c.customer_name,
+        COALESCE(NULLIF(b.approved_by, ''), (SELECT TOP 1 action_by FROM [dbo].[ve_bom_ecn_logs] l WHERE l.bom_id = b.id AND l.action_type IN ('QC_APPROVED', 'QC_REJECTED') ORDER BY l.id DESC)) AS reviewed_by,
         (SELECT COUNT(*) FROM [dbo].[ve_bom_items] bi WHERE bi.bom_id = b.id) AS item_count
     FROM [dbo].[ve_boms] b
     LEFT JOIN [dbo].[ve_parts] p ON b.part_id = p.id
@@ -213,7 +214,7 @@ include_once 'viros_includes/viros_header.php';
                                 <th>ECN Ver</th>
                                 <th>Items</th>
                                 <th>QC Status</th>
-                                <th>Approved By</th>
+                                <th>Approved / Rejected By</th>
                                 <th class="col-actions">Review</th>
                             </tr>
                         </thead>
@@ -244,9 +245,18 @@ include_once 'viros_includes/viros_header.php';
                                     <td><span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px;"><?= htmlspecialchars($b['ecn_version']) ?></span></td>
                                     <td><strong><?= (int)($b['item_count'] ?? 0) ?></strong> items</td>
                                     <td><span class="cust-badge <?= $qcBadgeClass ?>"><span class="cust-badge-dot"></span> <?= $qcLabel ?></span></td>
-                                    <td style="font-size: 10.5px; color: #475569;"><?= htmlspecialchars($b['approved_by'] ?: '-') ?></td>
+                                    <td style="font-size: 10.5px; color: #475569;"><?= htmlspecialchars($b['reviewed_by'] ?: '-') ?></td>
                                     <td style="text-align: right;">
                                         <div class="cust-actions-cell" style="justify-content: flex-end;">
+                                            <?php if ($qc === 'approved' || $qc === 'rejected'): ?>
+                                            <button type="button" class="cust-row-btn btn-print-cert" title="<?= $qc === 'rejected' ? 'Print A4 Rejection Certificate' : 'Print A4 QC Certificate' ?>">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                                                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                                                    <rect x="6" y="14" width="12" height="8"></rect>
+                                                </svg>
+                                            </button>
+                                            <?php endif; ?>
                                             <button type="button" class="cust-btn <?= $qc === 'pending' ? 'cust-btn-primary' : 'cust-btn-secondary' ?> btn-review-qc" style="height: 24px; font-size: 10.5px; padding: 2px 10px;">
                                                 <?= $qc === 'pending' ? 'Review &amp; Approve' : 'View' ?>
                                             </button>
@@ -374,6 +384,9 @@ include_once 'viros_includes/viros_header.php';
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="closeViewDrawerFooterBtn">Close</button>
+                <button type="button" class="cust-btn cust-btn-primary" id="btnPrintQcCert" style="display: none;">
+                    &#128424; Print QC Certificate (A4)
+                </button>
             </div>
         </div>
     </div>

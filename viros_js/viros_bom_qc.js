@@ -60,15 +60,24 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 const btnApprove = document.getElementById('btnQcApprove');
                 const btnReject  = document.getElementById('btnQcReject');
+                const btnPrint   = document.getElementById('btnPrintQcCert');
                 const qcInfoText = document.getElementById('qcInfoText');
 
                 if (isLocked) {
                     if (btnApprove) btnApprove.style.display = 'none';
                     if (btnReject) btnReject.style.display = 'none';
+                    if (btnPrint) {
+                        btnPrint.style.display = (qc === 'approved') ? 'inline-flex' : 'none';
+                        btnPrint.innerHTML = '&#128424; Print QC Certificate (A4)';
+                    }
                     if (qcInfoText) qcInfoText.textContent = 'This BOM is already QC Approved & Locked for Production.';
                 } else {
                     if (btnApprove) btnApprove.style.display = 'inline-flex';
                     if (btnReject) btnReject.style.display = 'inline-flex';
+                    if (btnPrint) {
+                        btnPrint.style.display = (qc === 'rejected') ? 'inline-flex' : 'none';
+                        btnPrint.innerHTML = '&#128424; Print Rejection Certificate (A4)';
+                    }
                     if (qcInfoText) qcInfoText.textContent = 'Verify BOM components, MPN/Spec, Designators & Qty/PCB before locking.';
                 }
 
@@ -121,15 +130,161 @@ document.addEventListener('DOMContentLoaded', function () {
     viewDrawerOverlay?.addEventListener('click', e => { if (e.target === viewDrawerOverlay) closeViewDrawer(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeViewDrawer(); });
 
+    function printQcCertificate(bomId) {
+        fetch(`viros_api/viros_bom.php?action=get&id=${bomId}`)
+            .then(r => r.json())
+            .then(res => {
+                if (!res.status || !res.data) {
+                    toast(res.message || 'Unable to load BOM for certificate.', 'error');
+                    return;
+                }
+                const d = res.data;
+                const items = d.items || [];
+                const logs  = d.ecn_logs || [];
+                const isRejected = (d.qc_status || '').toLowerCase() === 'rejected';
+                const rejLog = logs.find(l => (l.action_type || '').toUpperCase() === 'QC_REJECTED') || {};
+                const certTitle  = isRejected ? 'BOM Quality Rejection Certificate' : 'BOM Quality Approval Certificate';
+                const certPrefix = isRejected ? 'QCR' : 'QCC';
+                const statusText = isRejected ? 'REJECTED (RETURNED TO ENGINEERING)' : 'APPROVED & LOCKED';
+                const actionBy   = isRejected ? (rejLog.action_by || 'QC Inspector') : (d.approved_by || 'QC Manager');
+                const actionAt   = isRejected ? (rejLog.created_at_str || '-') : (d.approved_at_str || '-');
+                const rejReason  = rejLog.change_summary || 'Rejected during QC review.';
+
+                const itemRows = items.map(it => `
+                    <tr>
+                        <td style="text-align:center;">${it.line_no}</td>
+                        <td style="font-family:monospace;">${escHtml(it.item_code)}</td>
+                        <td>${escHtml(it.item_name)}</td>
+                        <td>${escHtml(it.item_category)}</td>
+                        <td>${escHtml(it.mpn || '-')}</td>
+                        <td>${escHtml(it.designators || '-')}</td>
+                        <td style="text-align:right;font-weight:bold;">${parseFloat(it.qty_per_pcb)}</td>
+                        <td style="text-align:center;">${escHtml(it.uom)}</td>
+                        <td style="text-align:center;">${escHtml(it.mount_side)}</td>
+                    </tr>
+                `).join('');
+
+                const w = window.open('', '_blank', 'width=900,height=700');
+                w.document.write(`
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <title>${certTitle} - ${escHtml(d.bom_code)} (${escHtml(d.ecn_version)})</title>
+                        <style>
+                            @page { size: A4 portrait; margin: 14mm; }
+                            body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 11px; margin: 0; padding: 12px; }
+                            .cert-header { text-align: center; border-bottom: 2px solid #111827; padding-bottom: 8px; margin-bottom: 14px; }
+                            .cert-header h1 { font-size: 16px; margin: 0 0 3px 0; letter-spacing: 0.5px; text-transform: uppercase; }
+                            .cert-header p { font-size: 11px; margin: 0; color: #4b5563; }
+                            table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+                            th, td { border: 1px solid #374151; padding: 6px 8px; text-align: left; vertical-align: top; }
+                            th { background-color: #f3f4f6; font-weight: bold; font-size: 10.5px; }
+                            .section-title { font-size: 11.5px; font-weight: bold; text-transform: uppercase; margin: 12px 0 6px 0; color: #111827; }
+                            .sign-table td { height: 55px; vertical-align: bottom; text-align: center; font-weight: bold; width: 33.33%; }
+                            @media print { body { padding: 0; } }
+                        </style>
+                    </head>
+                    <body>
+                        <div class="cert-header">
+                            <h1>${certTitle}</h1>
+                            <p>VIROS iEMS &bull; PCB Job Work ERP &amp; Quality Management System</p>
+                        </div>
+
+                        <div class="section-title">1. BOM &amp; Quality Review Details</div>
+                        <table>
+                            <tr>
+                                <th style="width:18%;">Certificate No</th>
+                                <td style="width:32%;font-family:monospace;font-weight:bold;">${certPrefix}-${escHtml(d.bom_code)}-${escHtml(d.ecn_version)}</td>
+                                <th style="width:18%;">QC Status</th>
+                                <td style="width:32%;font-weight:bold;${isRejected ? 'color:#b91c1c;' : ''}">${statusText}</td>
+                            </tr>
+                            <tr>
+                                <th>BOM Code</th>
+                                <td style="font-family:monospace;">${escHtml(d.bom_code)}</td>
+                                <th>ECN Revision</th>
+                                <td style="font-family:monospace;">${escHtml(d.ecn_version)}</td>
+                            </tr>
+                            <tr>
+                                <th>Part Number</th>
+                                <td style="font-family:monospace;font-weight:bold;">${escHtml(d.part_number)}</td>
+                                <th>Part Description</th>
+                                <td>${escHtml(d.part_name || '-')}</td>
+                            </tr>
+                            <tr>
+                                <th>Customer</th>
+                                <td>${escHtml(d.customer_name || d.customer_code)} (${escHtml(d.customer_code)})</td>
+                                <th>ECN Reason</th>
+                                <td>${escHtml(d.ecn_reason || 'Standard Release')}</td>
+                            </tr>
+                            <tr>
+                                <th>${isRejected ? 'Rejected By (QC)' : 'Approved By (QC)'}</th>
+                                <td>${escHtml(actionBy)}</td>
+                                <th>${isRejected ? 'Rejection Date/Time' : 'Approval Date/Time'}</th>
+                                <td>${escHtml(actionAt)}</td>
+                            </tr>
+                            ${isRejected ? `
+                            <tr>
+                                <th>Rejection Reason</th>
+                                <td colspan="3" style="font-weight:bold;color:#991b1b;background:#fef2f2;">${escHtml(rejReason)}</td>
+                            </tr>` : ''}
+                        </table>
+
+                        <div class="section-title">2. ${isRejected ? 'Reviewed' : 'Verified'} Bill of Materials (${items.length} Line Items)</div>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width:28px;text-align:center;">#</th>
+                                    <th style="width:85px;">Item Code</th>
+                                    <th>Item Name / Description</th>
+                                    <th style="width:75px;">Category</th>
+                                    <th style="width:105px;">MPN / Spec</th>
+                                    <th style="width:110px;">Designators</th>
+                                    <th style="width:60px;text-align:right;">Qty/PCB</th>
+                                    <th style="width:45px;text-align:center;">UOM</th>
+                                    <th style="width:65px;text-align:center;">Side</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${itemRows || '<tr><td colspan="9" style="text-align:center;">No line items.</td></tr>'}
+                            </tbody>
+                        </table>
+
+                        <div class="section-title">3. Quality Sign-Off &amp; Authorization</div>
+                        <table class="sign-table">
+                            <tr>
+                                <td>Prepared By (Engineering)</td>
+                                <td>${isRejected ? 'Rejected By' : 'Verified &amp; Approved By'} (${escHtml(actionBy)})</td>
+                                <td>${isRejected ? 'Corrective Action (Engineering)' : 'QC Stamp &amp; Date'} (${new Date().toISOString().slice(0, 10)})</td>
+                            </tr>
+                        </table>
+
+                        <script>window.onload = function(){ window.print(); };<\/script>
+                    </body>
+                    </html>
+                `);
+                w.document.close();
+            })
+            .catch(() => toast('Error generating QC certificate.', 'error'));
+    }
+
     if (tableBody) {
         tableBody.addEventListener('click', function (e) {
-            const btn = e.target.closest('.btn-review-qc');
-            if (!btn) return;
-            const tr = btn.closest('tr');
+            const tr = e.target.closest('tr');
+            if (!tr) return;
             const bom = JSON.parse(tr.dataset.bom || '{}');
-            if (bom.id) openReviewDrawer(bom.id);
+            if (e.target.closest('.btn-review-qc') && bom.id) {
+                openReviewDrawer(bom.id);
+            } else if (e.target.closest('.btn-print-cert') && bom.id) {
+                printQcCertificate(bom.id);
+            }
         });
     }
+
+    document.getElementById('btnPrintQcCert')?.addEventListener('click', () => {
+        if (currentViewBom && currentViewBom.id) {
+            printQcCertificate(currentViewBom.id);
+        }
+    });
 
     document.getElementById('btnQcApprove')?.addEventListener('click', () => {
         if (!currentViewBom) return;

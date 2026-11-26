@@ -362,7 +362,7 @@ if ($action === 'qc_reject') {
         exit;
     }
 
-    sqlsrv_query($conn, "UPDATE [dbo].[ve_boms] SET qc_status = 'rejected', is_locked = 0, updated_at = GETDATE() WHERE id = ?", [$id]);
+    sqlsrv_query($conn, "UPDATE [dbo].[ve_boms] SET qc_status = 'rejected', is_locked = 0, approved_by = ?, approved_at = GETDATE(), updated_at = GETDATE() WHERE id = ?", [$currentUser, $id]);
     sqlsrv_query(
         $conn,
         "INSERT INTO [dbo].[ve_bom_ecn_logs] (bom_id, bom_code, ecn_version, action_type, change_summary, action_by) VALUES (?, ?, ?, 'QC_REJECTED', ?, ?)",
