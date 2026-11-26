@@ -49,8 +49,7 @@ if ($action === 'list') {
     $sql = "
         SELECT 
             c.id, c.consumable_code, c.consumable_name, c.category, c.uom,
-            c.customer_code, c.min_reorder_level, c.storage_condition,
-            c.shelf_life_days, c.status, c.remarks,
+            c.customer_code, c.status, c.remarks,
             CONVERT(VARCHAR(19), c.created_at, 120) AS created_at,
             CONVERT(VARCHAR(19), c.updated_at, 120) AS updated_at,
             CASE WHEN c.customer_code = 'ALL' THEN 'Company Owned / General' ELSE cust.customer_name END AS customer_display
@@ -124,9 +123,6 @@ if ($action === 'save') {
     }
     $uom          = trim($_POST['uom'] ?? $_POST['cnsUom'] ?? 'Kg');
     $customerCode = trim($_POST['customer_code'] ?? $_POST['cnsCustomerCode'] ?? 'ALL');
-    $minReorder   = floatval($_POST['min_reorder_level'] ?? $_POST['cnsMinReorder'] ?? 5.00);
-    $storage      = trim($_POST['storage_condition'] ?? $_POST['cnsStorage'] ?? 'Room Temp');
-    $shelfLife    = intval($_POST['shelf_life_days'] ?? $_POST['cnsShelfLife'] ?? 180);
     $status       = strtolower(trim($_POST['status'] ?? $_POST['cnsStatus'] ?? 'active'));
     $remarks      = trim($_POST['remarks'] ?? $_POST['cnsRemarks'] ?? '');
 
@@ -142,13 +138,12 @@ if ($action === 'save') {
         $upSql = "
             UPDATE [dbo].[ve_consumables] SET
                 consumable_code = ?, consumable_name = ?, category = ?, uom = ?, customer_code = ?,
-                min_reorder_level = ?, storage_condition = ?, shelf_life_days = ?,
                 status = ?, remarks = ?, updated_at = GETDATE()
             WHERE id = ?
         ";
         $upParams = [
-            $code, $name, $category, $uom, $customerCode, $minReorder,
-            $storage, $shelfLife, $status, $remarks, $id
+            $code, $name, $category, $uom, $customerCode,
+            $status, $remarks, $id
         ];
         $stmt = sqlsrv_query($conn, $upSql, $upParams);
         if ($stmt === false) {
@@ -170,12 +165,12 @@ if ($action === 'save') {
         $insSql = "
             INSERT INTO [dbo].[ve_consumables] (
                 consumable_code, consumable_name, category, uom, customer_code,
-                min_reorder_level, storage_condition, shelf_life_days, status, remarks
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                status, remarks
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
         ";
         $insParams = [
             $code, $name, $category, $uom, $customerCode,
-            $minReorder, $storage, $shelfLife, $status, $remarks
+            $status, $remarks
         ];
         $stmt = sqlsrv_query($conn, $insSql, $insParams);
         if ($stmt === false) {
@@ -393,20 +388,17 @@ if ($action === 'import') {
         $category = isset($colMap['category']) ? trim($row[$colMap['category']] ?? 'Consumable') : 'Consumable';
         $uom = isset($colMap['uom']) ? trim($row[$colMap['uom']] ?? 'Kg') : 'Kg';
         $customer = isset($colMap['customer']) ? trim($row[$colMap['customer']] ?? 'ALL') : 'ALL';
-        $minReorder = isset($colMap['reorder']) ? floatval($row[$colMap['reorder']] ?? 5.00) : 5.00;
-        $storage = isset($colMap['storage']) ? trim($row[$colMap['storage']] ?? 'Room Temp') : 'Room Temp';
-        $shelfLife = isset($colMap['shelflife']) ? intval($row[$colMap['shelflife']] ?? 180) : 180;
         $status = isset($colMap['status']) ? strtolower(trim($row[$colMap['status']] ?? 'active')) : 'active';
         $remarks = isset($colMap['remarks']) ? trim($row[$colMap['remarks']] ?? '') : '';
 
         $chk = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_consumables] WHERE consumable_code = ?", [$code]);
         if ($chk && sqlsrv_has_rows($chk)) {
-            $upSql = "UPDATE [dbo].[ve_consumables] SET consumable_name = ?, category = ?, uom = ?, customer_code = ?, min_reorder_level = ?, storage_condition = ?, shelf_life_days = ?, status = ?, remarks = ?, updated_at = GETDATE() WHERE consumable_code = ?";
-            sqlsrv_query($conn, $upSql, [$name, $category, $uom, $customer, $minReorder, $storage, $shelfLife, $status, $remarks, $code]);
+            $upSql = "UPDATE [dbo].[ve_consumables] SET consumable_name = ?, category = ?, uom = ?, customer_code = ?, status = ?, remarks = ?, updated_at = GETDATE() WHERE consumable_code = ?";
+            sqlsrv_query($conn, $upSql, [$name, $category, $uom, $customer, $status, $remarks, $code]);
             $updated++;
         } else {
-            $insSql = "INSERT INTO [dbo].[ve_consumables] (consumable_code, consumable_name, category, uom, customer_code, min_reorder_level, storage_condition, shelf_life_days, status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-            sqlsrv_query($conn, $insSql, [$code, $name, $category, $uom, $customer, $minReorder, $storage, $shelfLife, $status, $remarks]);
+            $insSql = "INSERT INTO [dbo].[ve_consumables] (consumable_code, consumable_name, category, uom, customer_code, status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?)";
+            sqlsrv_query($conn, $insSql, [$code, $name, $category, $uom, $customer, $status, $remarks]);
             $inserted++;
         }
     }

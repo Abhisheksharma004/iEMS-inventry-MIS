@@ -208,9 +208,6 @@ document.addEventListener('DOMContentLoaded', function () {
             <td style="vertical-align: middle;">
                 <input type="text" class="cust-form-input row-cns-uom" value="${uom}" readonly style="height: 26px; font-size: 10.5px; padding: 2px 6px; background: #f8fafc; font-family: monospace; font-weight: 600;">
             </td>
-            <td style="vertical-align: middle;">
-                <input type="text" class="cust-form-input row-cns-rem" value="${remarks}" placeholder="e.g. Wave solder pot top-up" style="height: 26px; font-size: 10.5px; padding: 2px 6px;">
-            </td>
             <td style="text-align: center; vertical-align: middle;">
                 <button type="button" class="btn-remove-cns-row" style="background: none; border: none; cursor: pointer; color: #94a3b8; font-size: 13px;" title="Remove Formula">&times;</button>
             </td>
@@ -333,10 +330,6 @@ document.addEventListener('DOMContentLoaded', function () {
         setVal('partCustomerCode', data.customer_code);
         setVal('partNumber', data.part_number);
         setVal('partName', data.part_name);
-        setVal('partMotherboard', data.motherboard_name);
-        setVal('partBomVersion', data.bom_version || 'V1.0');
-        setVal('partPackingType', data.packing_type || 'Customer BIN');
-        setVal('partPackSize', data.pack_size || 50);
         setCheck('partSmtReq', data.smt_required);
         setCheck('partMiReq', data.mi_required);
         setCheck('partApprovalReq', data.approval_required);
@@ -392,11 +385,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (titleEl) titleEl.textContent = data.part_name || data.part_number || 'Part Master Details';
 
                 setTxt('prevPartNum', data.part_number);
-                setTxt('prevMotherboard', data.motherboard_name);
                 setTxt('prevPartName', data.part_name);
                 setTxt('prevCustomer', (data.customer_name ? `${data.customer_name} (${data.customer_code})` : data.customer_code));
-                setTxt('prevBomVer', data.bom_version);
-                setTxt('prevPacking', `${data.packing_type} (${data.pack_size}/BIN)`);
                 setTxt('prevRemarks', data.remarks || 'Standard PCB production routing.');
 
                 const st = (data.status || 'active').toLowerCase();
@@ -460,14 +450,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (cCountEl) cCountEl.textContent = cns.length;
 
                     if (cns.length === 0) {
-                        cTable.innerHTML = `<tr><td colspan="3" style="text-align: center; color: #94a3b8;">No consumables mapped.</td></tr>`;
+                        cTable.innerHTML = `<tr><td colspan="2" style="text-align: center; color: #94a3b8;">No consumables mapped.</td></tr>`;
                     } else {
                         cns.forEach(c => {
                             cTable.innerHTML += `
                                 <tr>
                                     <td style="font-weight: 600; color: #0f172a;">${c.consumable_name || c.consumable_code}</td>
                                     <td style="font-family: monospace; font-weight: 600;">${parseFloat(c.required_qty_per_pcb)} ${c.uom}</td>
-                                    <td style="color: #64748b;">${c.remarks || '-'}</td>
                                 </tr>
                             `;
                         });
@@ -512,7 +501,6 @@ document.addEventListener('DOMContentLoaded', function () {
             const custSelect = document.getElementById('partCustomerCode');
             const partNumInput = document.getElementById('partNumber');
             const partNameInput = document.getElementById('partName');
-            const mbInput = document.getElementById('partMotherboard');
 
             if (!custSelect || !custSelect.value) {
                 toast('Please select a Customer.', 'error');
@@ -527,11 +515,6 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!partNameInput || !partNameInput.value.trim()) {
                 toast('Part Description / Name is required.', 'error');
                 partNameInput?.focus();
-                return;
-            }
-            if (!mbInput || !mbInput.value.trim()) {
-                toast('Motherboard Name is required.', 'error');
-                mbInput?.focus();
                 return;
             }
 
@@ -828,7 +811,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const exportData = [];
 
         // Headers
-        exportData.push(['Part Number', 'Motherboard Name', 'Part Description', 'Customer Code', 'BOM Version', 'Process Count', 'SMT Required', 'MI Required', 'Packing Type', 'Pack Size', 'Status']);
+        exportData.push(['Part Number', 'Part Description', 'Customer Code', 'Process Count', 'SMT Required', 'MI Required', 'Status']);
 
         rows.forEach(tr => {
             if (!tr.dataset.part) return;
@@ -836,15 +819,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 const d = JSON.parse(tr.dataset.part);
                 exportData.push([
                     d.part_number || '',
-                    d.motherboard_name || '',
                     d.part_name || '',
                     d.customer_code || '',
-                    d.bom_version || '',
                     d.process_count || '',
                     d.smt_required ? 'Yes' : 'No',
                     d.mi_required ? 'Yes' : 'No',
-                    d.packing_type || '',
-                    d.pack_size || '',
                     d.status || ''
                 ]);
             } catch (err) {}

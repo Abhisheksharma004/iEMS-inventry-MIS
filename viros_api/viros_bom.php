@@ -83,7 +83,7 @@ if ($action === 'get') {
             b.*, 
             CONVERT(VARCHAR(19), b.approved_at, 120) AS approved_at_str,
             CONVERT(VARCHAR(19), b.created_at, 120) AS created_at_str,
-            p.part_name, p.motherboard_name,
+            p.part_name,
             c.customer_name
         FROM [dbo].[ve_boms] b
         LEFT JOIN [dbo].[ve_parts] p ON b.part_id = p.id
@@ -308,9 +308,6 @@ if ($action === 'qc_approve') {
             [$currentUser, $id]
         );
         if ($up === false) throw new Exception('Failed to approve BOM.');
-
-        // Sync approved ECN version back to Part Master
-        sqlsrv_query($conn, "UPDATE [dbo].[ve_parts] SET bom_version = ?, updated_at = GETDATE() WHERE id = ?", [$bom['ecn_version'], $bom['part_id']]);
 
         // Log ECN
         sqlsrv_query(

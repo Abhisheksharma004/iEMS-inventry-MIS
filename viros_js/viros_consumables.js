@@ -86,7 +86,7 @@ document.addEventListener('DOMContentLoaded', function () {
             populateForm(data);
             if (window.VirosDropdown && consumableForm) window.VirosDropdown.sync(consumableForm);
         } else {
-            if (drawerTitle) drawerTitle.textContent = 'New Consumable';
+            if (drawerTitle) drawerTitle.textContent = 'New Consumable / Components';
             if (statusGroup) statusGroup.style.display = 'none';
             if (codeInput) {
                 codeInput.readOnly = false;
@@ -120,7 +120,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (codeInput) codeInput.value = d.next_code;
                 }
             })
-            .catch(() => {});
+            .catch(() => { });
     }
 
     // Track manual edits to code input so category change doesn't overwrite user's custom code
@@ -165,9 +165,6 @@ document.addEventListener('DOMContentLoaded', function () {
         setVal('cnsCategory', data.category);
         setVal('cnsUom', data.uom);
         setVal('cnsCustomerCode', data.customer_code || 'ALL');
-        setVal('cnsStorage', data.storage_condition || 'Room Temp');
-        setVal('cnsShelfLife', data.shelf_life_days || 180);
-        setVal('cnsMinReorder', data.min_reorder_level || 5.00);
         setVal('cnsStatus', (data.status || 'active').toLowerCase());
         setVal('cnsRemarks', data.remarks || '');
     }
@@ -200,9 +197,6 @@ document.addEventListener('DOMContentLoaded', function () {
         setTxt('prevCategory', data.category);
         setTxt('prevUom', data.uom);
         setTxt('prevCustomer', data.customer_code === 'ALL' ? 'Company Owned / General' : (data.customer_display || data.customer_code));
-        setTxt('prevStorage', data.storage_condition || 'Room Temp');
-        setTxt('prevShelfLife', (data.shelf_life_days ? data.shelf_life_days + ' Days' : '-'));
-        setTxt('prevReorder', (data.min_reorder_level ? parseFloat(data.min_reorder_level) + ' ' + (data.uom || '') : '-'));
         setTxt('prevSummary', data.remarks || 'Standard PCB assembly consumable verified for manufacturing usage.');
 
         const statusEl = document.getElementById('prevStatus');
@@ -271,26 +265,26 @@ document.addEventListener('DOMContentLoaded', function () {
                 method: 'POST',
                 body: formData
             })
-            .then(res => res.json())
-            .then(data => {
-                if (data.status) {
-                    toast(data.message || 'Consumable saved successfully!', 'success');
-                    closeDrawer();
-                    setTimeout(() => location.reload(), 600);
-                } else {
-                    toast(data.message || 'Error saving consumable.', 'error');
-                }
-            })
-            .catch(err => {
-                console.error(err);
-                toast('Network or server error while saving.', 'error');
-            })
-            .finally(() => {
-                if (saveBtn) {
-                    saveBtn.disabled = false;
-                    saveBtn.innerHTML = 'Save Consumable';
-                }
-            });
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status) {
+                        toast(data.message || 'Consumable saved successfully!', 'success');
+                        closeDrawer();
+                        setTimeout(() => location.reload(), 600);
+                    } else {
+                        toast(data.message || 'Error saving consumable.', 'error');
+                    }
+                })
+                .catch(err => {
+                    console.error(err);
+                    toast('Network or server error while saving.', 'error');
+                })
+                .finally(() => {
+                    if (saveBtn) {
+                        saveBtn.disabled = false;
+                        saveBtn.innerHTML = 'Save Consumable';
+                    }
+                });
         });
     }
 
@@ -338,18 +332,18 @@ document.addEventListener('DOMContentLoaded', function () {
                         method: 'POST',
                         body: fd
                     })
-                    .then(r => r.json())
-                    .then(res => {
-                        if (res.status) {
-                            toast(res.message || 'Consumable deleted.', 'success');
-                            tr.remove();
-                            updateKpiCards();
-                            updatePagination();
-                        } else {
-                            toast(res.message || 'Delete failed.', 'error');
-                        }
-                    })
-                    .catch(() => toast('Server error while deleting.', 'error'));
+                        .then(r => r.json())
+                        .then(res => {
+                            if (res.status) {
+                                toast(res.message || 'Consumable deleted.', 'success');
+                                tr.remove();
+                                updateKpiCards();
+                                updatePagination();
+                            } else {
+                                toast(res.message || 'Delete failed.', 'error');
+                            }
+                        })
+                        .catch(() => toast('Server error while deleting.', 'error'));
                 }
             }
         });
@@ -436,16 +430,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 method: 'POST',
                 body: fd
             })
-            .then(r => r.json())
-            .then(d => {
-                if (d.status) {
-                    toast(d.message || 'Status updated.', 'success');
-                    setTimeout(() => location.reload(), 500);
-                } else {
-                    toast(d.message || 'Bulk status update failed.', 'error');
-                }
-            })
-            .catch(() => toast('Server error.', 'error'));
+                .then(r => r.json())
+                .then(d => {
+                    if (d.status) {
+                        toast(d.message || 'Status updated.', 'success');
+                        setTimeout(() => location.reload(), 500);
+                    } else {
+                        toast(d.message || 'Bulk status update failed.', 'error');
+                    }
+                })
+                .catch(() => toast('Server error.', 'error'));
         });
     }
 
@@ -464,16 +458,16 @@ document.addEventListener('DOMContentLoaded', function () {
                     method: 'POST',
                     body: fd
                 })
-                .then(r => r.json())
-                .then(d => {
-                    if (d.status) {
-                        toast(d.message || 'Consumables deleted.', 'success');
-                        setTimeout(() => location.reload(), 500);
-                    } else {
-                        toast(d.message || 'Bulk delete failed.', 'error');
-                    }
-                })
-                .catch(() => toast('Server error.', 'error'));
+                    .then(r => r.json())
+                    .then(d => {
+                        if (d.status) {
+                            toast(d.message || 'Consumables deleted.', 'success');
+                            setTimeout(() => location.reload(), 500);
+                        } else {
+                            toast(d.message || 'Bulk delete failed.', 'error');
+                        }
+                    })
+                    .catch(() => toast('Server error.', 'error'));
             }
         });
     }
@@ -501,7 +495,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const exportData = [];
 
         // Headers
-        exportData.push(['Consumable Code', 'Chemical Name', 'Category', 'UOM', 'Customer Ownership', 'Storage Condition', 'Shelf Life (Days)', 'Min Reorder Level', 'Status', 'Remarks']);
+        exportData.push(['Consumable Code', 'Item Name', 'Category', 'UOM', 'Customer Ownership', 'Status', 'Remarks']);
 
         rows.forEach(tr => {
             if (!tr.dataset.consumable) return;
@@ -515,13 +509,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     d.category || '',
                     d.uom || '',
                     d.customer_code === 'ALL' ? 'Company Owned' : (d.customer_display || d.customer_code),
-                    d.storage_condition || '',
-                    d.shelf_life_days || '',
-                    d.min_reorder_level || '',
                     d.status || '',
                     (d.remarks || '').replace(/(\r\n|\n|\r)/gm, ' ')
                 ]);
-            } catch (err) {}
+            } catch (err) { }
         });
 
         const csvContent = '\uFEFF' + exportData.map(e => e.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\r\n');
@@ -627,41 +618,41 @@ document.addEventListener('DOMContentLoaded', function () {
                 method: 'POST',
                 body: fd
             })
-            .then(r => r.json())
-            .then(res => {
-                if (res.status) {
-                    if (importStatusBox) {
-                        importStatusBox.style.background = '#ecfdf5';
-                        importStatusBox.style.color = '#065f46';
-                        importStatusBox.style.border = '1px solid #a7f3d0';
-                        importStatusBox.innerHTML = `<strong>Import Successful!</strong><br>${res.imported} new items inserted, ${res.updated} existing updated.`;
+                .then(r => r.json())
+                .then(res => {
+                    if (res.status) {
+                        if (importStatusBox) {
+                            importStatusBox.style.background = '#ecfdf5';
+                            importStatusBox.style.color = '#065f46';
+                            importStatusBox.style.border = '1px solid #a7f3d0';
+                            importStatusBox.innerHTML = `<strong>Import Successful!</strong><br>${res.imported} new items inserted, ${res.updated} existing updated.`;
+                        }
+                        toast(res.message || 'Import completed!', 'success');
+                        setTimeout(() => location.reload(), 1200);
+                    } else {
+                        if (importStatusBox) {
+                            importStatusBox.style.background = '#fef2f2';
+                            importStatusBox.style.color = '#991b1b';
+                            importStatusBox.style.border = '1px solid #fecaca';
+                            importStatusBox.innerHTML = `<strong>Import Failed:</strong> ${res.message || 'Unknown error'}`;
+                        }
+                        toast(res.message || 'Import error.', 'error');
                     }
-                    toast(res.message || 'Import completed!', 'success');
-                    setTimeout(() => location.reload(), 1200);
-                } else {
+                })
+                .catch(err => {
+                    console.error(err);
                     if (importStatusBox) {
                         importStatusBox.style.background = '#fef2f2';
                         importStatusBox.style.color = '#991b1b';
                         importStatusBox.style.border = '1px solid #fecaca';
-                        importStatusBox.innerHTML = `<strong>Import Failed:</strong> ${res.message || 'Unknown error'}`;
+                        importStatusBox.innerHTML = 'Network or server error while importing file.';
                     }
-                    toast(res.message || 'Import error.', 'error');
-                }
-            })
-            .catch(err => {
-                console.error(err);
-                if (importStatusBox) {
-                    importStatusBox.style.background = '#fef2f2';
-                    importStatusBox.style.color = '#991b1b';
-                    importStatusBox.style.border = '1px solid #fecaca';
-                    importStatusBox.innerHTML = 'Network or server error while importing file.';
-                }
-                toast('Network error during import.', 'error');
-            })
-            .finally(() => {
-                submitImportDrawerBtn.disabled = false;
-                submitImportDrawerBtn.innerHTML = 'Upload &amp; Import';
-            });
+                    toast('Network error during import.', 'error');
+                })
+                .finally(() => {
+                    submitImportDrawerBtn.disabled = false;
+                    submitImportDrawerBtn.innerHTML = 'Upload &amp; Import';
+                });
         });
     }
 

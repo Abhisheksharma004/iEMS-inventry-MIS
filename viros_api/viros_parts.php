@@ -31,9 +31,9 @@ if ($action === 'list') {
 
     $sql = "
         SELECT 
-            p.id, p.customer_code, p.part_number, p.part_name, p.motherboard_name,
-            p.bom_version, p.process_count, p.approval_required, p.smt_required,
-            p.mi_required, p.packing_type, p.pack_size, p.status, p.remarks,
+            p.id, p.customer_code, p.part_number, p.part_name,
+            p.process_count, p.approval_required, p.smt_required,
+            p.mi_required, p.status, p.remarks,
             CONVERT(VARCHAR(19), p.created_at, 120) AS created_at,
             CONVERT(VARCHAR(19), p.updated_at, 120) AS updated_at,
             c.customer_name,
@@ -149,10 +149,6 @@ if ($action === 'save') {
     $customerCode = trim($_POST['customer_code'] ?? '');
     $partNumber   = trim($_POST['part_number'] ?? '');
     $partName     = trim($_POST['part_name'] ?? '');
-    $motherboard  = trim($_POST['motherboard_name'] ?? '');
-    $bomVersion   = trim($_POST['bom_version'] ?? 'V1.0');
-    $packingType  = trim($_POST['packing_type'] ?? 'Customer BIN');
-    $packSize     = intval($_POST['pack_size'] ?? 50);
     $status       = strtolower(trim($_POST['status'] ?? 'active'));
     $remarks      = trim($_POST['remarks'] ?? '');
 
@@ -173,11 +169,6 @@ if ($action === 'save') {
     if (empty($partName)) {
         http_response_code(400);
         echo json_encode(['status' => false, 'message' => 'Part Name / Description is required.']);
-        exit;
-    }
-    if (empty($motherboard)) {
-        http_response_code(400);
-        echo json_encode(['status' => false, 'message' => 'Motherboard Name is required.']);
         exit;
     }
 
@@ -204,18 +195,14 @@ if ($action === 'save') {
             $upSql = "
                 UPDATE [dbo].[ve_parts] SET
                     customer_code = ?, part_number = ?, part_name = ?,
-                    motherboard_name = ?, bom_version = ?, process_count = ?,
-                    approval_required = ?, smt_required = ?, mi_required = ?,
-                    packing_type = ?, pack_size = ?, status = ?, remarks = ?,
-                    updated_at = GETDATE()
+                    process_count = ?, approval_required = ?, smt_required = ?, mi_required = ?,
+                    status = ?, remarks = ?, updated_at = GETDATE()
                 WHERE id = ?
             ";
             $upParams = [
                 $customerCode, $partNumber, $partName,
-                $motherboard, $bomVersion, $processCount,
-                $approvalReq, $smtReq, $miReq,
-                $packingType, $packSize, $status, $remarks,
-                $id
+                $processCount, $approvalReq, $smtReq, $miReq,
+                $status, $remarks, $id
             ];
             $stmt = sqlsrv_query($conn, $upSql, $upParams);
             if ($stmt === false) {
@@ -231,14 +218,14 @@ if ($action === 'save') {
             // Insert
             $inSql = "
                 INSERT INTO [dbo].[ve_parts]
-                    (customer_code, part_number, part_name, motherboard_name, bom_version, process_count,
-                     approval_required, smt_required, mi_required, packing_type, pack_size, status, remarks, created_at, updated_at)
+                    (customer_code, part_number, part_name, process_count,
+                     approval_required, smt_required, mi_required, status, remarks, created_at, updated_at)
                 VALUES
-                    (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())
+                    (?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())
             ";
             $inParams = [
-                $customerCode, $partNumber, $partName, $motherboard, $bomVersion, $processCount,
-                $approvalReq, $smtReq, $miReq, $packingType, $packSize, $status, $remarks
+                $customerCode, $partNumber, $partName, $processCount,
+                $approvalReq, $smtReq, $miReq, $status, $remarks
             ];
             $stmt = sqlsrv_query($conn, $inSql, $inParams);
             if ($stmt === false) {
@@ -273,15 +260,14 @@ if ($action === 'save') {
 
         // Insert consumables
         if (!empty($consumablesList)) {
-            $inCnsSql = "INSERT INTO [dbo].[ve_part_consumables] (part_id, consumable_code, required_qty_per_pcb, uom, remarks) VALUES (?, ?, ?, ?, ?)";
+            $inCnsSql = "INSERT INTO [dbo].[ve_part_consumables] (part_id, consumable_code, required_qty_per_pcb, uom) VALUES (?, ?, ?, ?)";
             foreach ($consumablesList as $c) {
                 $cCode = trim($c['consumable_code'] ?? '');
                 $cQty  = floatval($c['required_qty_per_pcb'] ?? 0);
                 $cUom  = trim($c['uom'] ?? 'Kg');
-                $cRem  = trim($c['remarks'] ?? '');
 
                 if (!empty($cCode) && $cQty > 0) {
-                    sqlsrv_query($conn, $inCnsSql, [$partId, $cCode, $cQty, $cUom, $cRem]);
+                    sqlsrv_query($conn, $inCnsSql, [$partId, $cCode, $cQty, $cUom]);
                 }
             }
         }
@@ -452,39 +438,35 @@ if ($action === 'import') {
 
         $cCode = isset($map['cust']) ? trim($row[$map['cust']]) : 'CUST-001';
         $pName = isset($map['part_name']) ? trim($row[$map['part_name']]) : $pNum;
-        $mb    = isset($map['motherboard']) ? trim($row[$map['motherboard']]) : $pNum . '_MB';
-        $bVer  = isset($map['bom_ver']) ? trim($row[$map['bom_ver']]) : 'V1.0';
         $pCnt  = isset($map['proc_count']) ? intval($row[$map['proc_count']]) : 6;
         $smt   = (isset($map['smt']) && in_array(strtolower(trim($row[$map['smt']])), ['0', 'no', 'false', 'n'])) ? 0 : 1;
         $mi    = (isset($map['mi']) && in_array(strtolower(trim($row[$map['mi']])), ['0', 'no', 'false', 'n'])) ? 0 : 1;
-        $pType = isset($map['packing_type']) ? trim($row[$map['packing_type']]) : 'Customer BIN';
-        $pSize = isset($map['pack_size']) ? intval($row[$map['pack_size']]) : 50;
         $stat  = isset($map['status']) ? strtolower(trim($row[$map['status']])) : 'active';
         $rem   = isset($map['remarks']) ? trim($row[$map['remarks']]) : '';
 
         // Check if exists
-        $chSql = "SELECT id FROM [dbo].[ve_parts] WHERE customer_code = ? AND part_number = ? AND bom_version = ?";
-        $chStmt = sqlsrv_query($conn, $chSql, [$cCode, $pNum, $bVer]);
+        $chSql = "SELECT id FROM [dbo].[ve_parts] WHERE customer_code = ? AND part_number = ?";
+        $chStmt = sqlsrv_query($conn, $chSql, [$cCode, $pNum]);
 
         if ($chStmt && sqlsrv_has_rows($chStmt)) {
             $upSql = "
                 UPDATE [dbo].[ve_parts] SET
-                    part_name = ?, motherboard_name = ?, process_count = ?,
-                    smt_required = ?, mi_required = ?, packing_type = ?,
-                    pack_size = ?, status = ?, remarks = ?, updated_at = GETDATE()
-                WHERE customer_code = ? AND part_number = ? AND bom_version = ?
+                    part_name = ?, process_count = ?,
+                    smt_required = ?, mi_required = ?,
+                    status = ?, remarks = ?, updated_at = GETDATE()
+                WHERE customer_code = ? AND part_number = ?
             ";
-            sqlsrv_query($conn, $upSql, [$pName, $mb, $pCnt, $smt, $mi, $pType, $pSize, $stat, $rem, $cCode, $pNum, $bVer]);
+            sqlsrv_query($conn, $upSql, [$pName, $pCnt, $smt, $mi, $stat, $rem, $cCode, $pNum]);
             $updated++;
         } else {
             $inSql = "
                 INSERT INTO [dbo].[ve_parts]
-                    (customer_code, part_number, part_name, motherboard_name, bom_version, process_count,
-                     approval_required, smt_required, mi_required, packing_type, pack_size, status, remarks, created_at, updated_at)
+                    (customer_code, part_number, part_name, process_count,
+                     approval_required, smt_required, mi_required, status, remarks, created_at, updated_at)
                 VALUES
-                    (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())
+                    (?, ?, ?, ?, 1, ?, ?, ?, ?, GETDATE(), GETDATE())
             ";
-            sqlsrv_query($conn, $inSql, [$cCode, $pNum, $pName, $mb, $bVer, $pCnt, $smt, $mi, $pType, $pSize, $stat, $rem]);
+            sqlsrv_query($conn, $inSql, [$cCode, $pNum, $pName, $pCnt, $smt, $mi, $stat, $rem]);
             $imported++;
         }
     }

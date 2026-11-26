@@ -32,9 +32,9 @@ $activePct   = $totalParts > 0 ? round(($activeParts / $totalParts) * 100) : 0;
 // 2. Fetch all real parts from MSSQL
 $itemsSql = "
     SELECT 
-        p.id, p.customer_code, p.part_number, p.part_name, p.motherboard_name,
-        p.bom_version, p.process_count, p.approval_required, p.smt_required,
-        p.mi_required, p.packing_type, p.pack_size, p.status, p.remarks,
+        p.id, p.customer_code, p.part_number, p.part_name,
+        p.process_count, p.approval_required, p.smt_required,
+        p.mi_required, p.status, p.remarks,
         CONVERT(VARCHAR(10), p.created_at, 120) AS created_date,
         c.customer_name,
         (SELECT COUNT(*) FROM [dbo].[ve_part_processes] pp WHERE pp.part_id = p.id) AS actual_process_count,
@@ -283,14 +283,12 @@ include_once 'viros_includes/viros_header.php';
                                     <input type="checkbox" class="cust-checkbox" id="selectAllParts" aria-label="Select all rows">
                                 </th>
                                 <th style="width: 38px; text-align: center;">#</th>
-                                <th>Part Number &amp; Motherboard</th>
+                                <th>Part Number</th>
                                 <th>Description / Model</th>
                                 <th>Customer</th>
-                                <th>BOM Ver</th>
                                 <th>SMT / MI</th>
                                 <th>Process Routing</th>
                                 <th>Consumables</th>
-                                <th>Packing &amp; Pack Size</th>
                                 <th>Status</th>
                                 <th style="text-align: right; width: 80px;">Actions</th>
                             </tr>
@@ -298,7 +296,7 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="partsTableBody">
                             <?php if (empty($parts)): ?>
                                 <tr id="emptyPartRow">
-                                    <td colspan="12" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
+                                    <td colspan="10" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
                                         No part records found. Click <strong>"Add Part Master"</strong> to configure customer PCB assemblies.
                                     </td>
                                 </tr>
@@ -317,7 +315,6 @@ include_once 'viros_includes/viros_header.php';
                                         <td style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;"><?= $index + 1 ?></td>
                                         <td>
                                             <a href="#view" class="part-item-number" style="font-family: monospace; font-weight: 700; color: #0f172a; text-decoration: none; font-size: 11.5px;"><?= htmlspecialchars($item['part_number']) ?></a>
-                                            <div style="font-size: 10px; color: #64748b; font-family: monospace;">MB: <?= htmlspecialchars($item['motherboard_name']) ?></div>
                                         </td>
                                         <td>
                                             <span style="font-weight: 600; color: #0f172a; font-size: 11px;"><?= htmlspecialchars($item['part_name']) ?></span>
@@ -327,11 +324,6 @@ include_once 'viros_includes/viros_header.php';
                                         </td>
                                         <td>
                                             <span style="font-size: 11px; color: #0f172a; font-weight: 500;"><?= htmlspecialchars($item['customer_name'] ?? $item['customer_code']) ?></span>
-                                        </td>
-                                        <td>
-                                            <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px;">
-                                                <?= htmlspecialchars($item['bom_version']) ?>
-                                            </span>
                                         </td>
                                         <td>
                                             <div style="display: flex; gap: 4px;">
@@ -352,10 +344,6 @@ include_once 'viros_includes/viros_header.php';
                                             <span class="cust-badge" style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 10.5px; padding: 2px 7px;">
                                                 <?= $cnsCount ?> Formula<?= $cnsCount !== 1 ? 's' : '' ?>
                                             </span>
-                                        </td>
-                                        <td>
-                                            <div style="font-size: 11px; color: #334155;"><?= htmlspecialchars($item['packing_type']) ?></div>
-                                            <div style="font-size: 10px; color: #64748b; font-family: monospace;"><?= htmlspecialchars($item['pack_size']) ?> / BIN</div>
                                         </td>
                                         <td>
                                             <span class="cust-badge <?= $badgeClass ?>">
@@ -437,33 +425,6 @@ include_once 'viros_includes/viros_header.php';
                         <input type="text" class="cust-form-input" id="partName" name="part_name" placeholder="e.g. 5kW Solar Inverter Main Control Board" required>
                     </div>
 
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="partMotherboard">Motherboard Name <span class="req">*</span></label>
-                            <input type="text" class="cust-form-input" id="partMotherboard" name="motherboard_name" placeholder="e.g. INVERTER_MB_REV2" required>
-                        </div>
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="partBomVersion">BOM Version <span class="req">*</span></label>
-                            <input type="text" class="cust-form-input" id="partBomVersion" name="bom_version" value="V1.0" placeholder="e.g. V1.0" required>
-                        </div>
-                    </div>
-
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="partPackingType">Packing Type</label>
-                            <select class="cust-form-select" id="partPackingType" name="packing_type">
-                                <option value="Customer BIN">Customer BIN (Dedicated Tray)</option>
-                                <option value="Own BIN">Own BIN (Company Tray)</option>
-                                <option value="ESD Carton Box">ESD Shielding Carton Box</option>
-                                <option value="Vacuum Sealed Bag">Vacuum Sealed Moisture Barrier</option>
-                            </select>
-                        </div>
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="partPackSize">Pack Size (Qty / BIN) <span class="req">*</span></label>
-                            <input type="number" class="cust-form-input" id="partPackSize" name="pack_size" value="50" min="1" max="1000" required>
-                        </div>
-                    </div>
-
                     <!-- Manufacturing Flags -->
                     <div style="display: flex; gap: 20px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0;">
                         <label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer; color: #0f172a;">
@@ -524,17 +485,13 @@ include_once 'viros_includes/viros_header.php';
                             + Add Consumable Formula
                         </button>
                     </div>
-                    <div style="font-size: 10px; color: #64748b; margin-bottom: 8px;">
-                        Specify per-PCB consumption (e.g. Solder Paste 0.0025 Kg/PCB, Flux 0.001 Ltr/PCB). The RM Request module will automatically calculate bulk needs!
-                    </div>
 
                     <table class="cust-table" style="font-size: 11px; margin-bottom: 6px;" id="consumablesConfigTable">
                         <thead>
                             <tr style="background: #f8fafc;">
-                                <th>Consumable / Chemical</th>
-                                <th style="width: 100px;">Req Qty / PCB</th>
-                                <th style="width: 60px;">UOM</th>
-                                <th>Application Remarks</th>
+                                <th>Consumable / Components</th>
+                                <th style="width: 110px;">Req Qty / PCB</th>
+                                <th style="width: 70px;">UOM</th>
                                 <th style="width: 36px;"></th>
                             </tr>
                         </thead>
@@ -591,21 +548,9 @@ include_once 'viros_includes/viros_header.php';
                             <span class="cust-view-lbl">Part Description / Model</span>
                             <span class="cust-view-txt" id="prevPartName" style="font-weight: 600;">-</span>
                         </div>
-                        <div class="cust-view-cell">
+                        <div class="cust-view-cell full-span">
                             <span class="cust-view-lbl">Customer</span>
                             <span class="cust-view-txt" id="prevCustomer">-</span>
-                        </div>
-                        <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Motherboard Identifier</span>
-                            <span class="cust-view-txt" id="prevMotherboard" style="font-family: monospace;">-</span>
-                        </div>
-                        <div class="cust-view-cell">
-                            <span class="cust-view-lbl">BOM Version</span>
-                            <span class="cust-view-txt" id="prevBomVer" style="font-family: monospace; font-weight: 600;">-</span>
-                        </div>
-                        <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Packing Details</span>
-                            <span class="cust-view-txt" id="prevPacking">-</span>
                         </div>
                         <div class="cust-view-cell full-span">
                             <span class="cust-view-lbl">Manufacturing Routing Flags</span>
@@ -646,7 +591,6 @@ include_once 'viros_includes/viros_header.php';
                                 <tr style="background: #f8fafc;">
                                     <th>Consumable Item</th>
                                     <th>Consumption / PCB</th>
-                                    <th>Remarks</th>
                                 </tr>
                             </thead>
                             <tbody id="prevCnsTableBody">

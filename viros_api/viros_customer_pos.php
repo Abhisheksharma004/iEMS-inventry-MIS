@@ -102,7 +102,7 @@ if ($action === 'get') {
         SELECT 
             pi.*,
             CONVERT(VARCHAR(10), pi.schedule_date, 120) AS schedule_date_str,
-            p.part_name, p.motherboard_name
+            p.part_name
         FROM [dbo].[ve_customer_po_items] pi
         LEFT JOIN [dbo].[ve_parts] p ON pi.part_id = p.id
         WHERE pi.po_id = ?

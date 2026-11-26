@@ -11,30 +11,26 @@ $statSql = "
     SELECT 
         COUNT(*) AS total_count,
         SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_count,
-        SUM(CASE WHEN category IN ('Solder Paste', 'Solder Bar', 'Flux & Activators') THEN 1 ELSE 0 END) AS solder_flux_count,
-        SUM(CASE WHEN min_reorder_level >= 20 THEN 1 ELSE 0 END) AS high_volume_count
+        SUM(CASE WHEN category = 'Consumable' THEN 1 ELSE 0 END) AS solder_flux_count
     FROM [dbo].[ve_consumables]
 ";
 $statStmt = sqlsrv_query($conn, $statSql);
 $stats = ($statStmt && $r = sqlsrv_fetch_array($statStmt, SQLSRV_FETCH_ASSOC)) ? $r : [
     'total_count'       => 0,
     'active_count'      => 0,
-    'solder_flux_count' => 0,
-    'high_volume_count' => 0
+    'solder_flux_count' => 0
 ];
 
 $totalItems     = (int)($stats['total_count'] ?? 0);
 $activeItems    = (int)($stats['active_count'] ?? 0);
 $solderFlux     = (int)($stats['solder_flux_count'] ?? 0);
-$highVolume     = (int)($stats['high_volume_count'] ?? 0);
 $activePct      = $totalItems > 0 ? round(($activeItems / $totalItems) * 100) : 0;
 
 // 2. Fetch all real consumables from MSSQL
 $itemsSql = "
     SELECT 
         c.id, c.consumable_code, c.consumable_name, c.category, c.uom,
-        c.customer_code, c.min_reorder_level, c.storage_condition,
-        c.shelf_life_days, c.status, c.remarks,
+        c.customer_code, c.status, c.remarks,
         CONVERT(VARCHAR(10), c.created_at, 120) AS created_date,
         CASE WHEN c.customer_code = 'ALL' THEN 'Company Owned / General' ELSE cust.customer_name END AS customer_display
     FROM [dbo].[ve_consumables] c
@@ -265,8 +261,6 @@ include_once 'viros_includes/viros_header.php';
                                 <th>Category</th>
                                 <th>UOM</th>
                                 <th>Customer Link</th>
-                                <th>Storage Condition</th>
-                                <th>Shelf Life</th>
                                 <th>Status</th>
                                 <th style="text-align: right; width: 80px;">Actions</th>
                             </tr>
@@ -274,7 +268,7 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="consumablesTableBody">
                             <?php if (empty($consumables)): ?>
                                 <tr id="emptyConsumableRow">
-                                    <td colspan="11" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
+                                    <td colspan="9" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
                                         No consumable records found. Click <strong>"Add Consumable / Components"</strong> to register consumables, components, solder paste, or flux.
                                     </td>
                                 </tr>
@@ -292,9 +286,6 @@ include_once 'viros_includes/viros_header.php';
                                         <td><span class="cust-code-text" style="font-family: monospace; font-size: 11px;"><?= htmlspecialchars($item['consumable_code']) ?></span></td>
                                         <td>
                                             <a href="#view" class="cns-item-name" style="font-weight: 600; color: #0f172a; text-decoration: none;"><?= htmlspecialchars($item['consumable_name']) ?></a>
-                                            <?php if (!empty($item['remarks'])): ?>
-                                                <div style="font-size: 10px; color: #64748b; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><?= htmlspecialchars($item['remarks']) ?></div>
-                                            <?php endif; ?>
                                         </td>
                                         <td>
                                             <span class="cust-badge" style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; font-size: 10px; padding: 1px 6px;">
@@ -310,12 +301,6 @@ include_once 'viros_includes/viros_header.php';
                                             <?php else: ?>
                                                 <span style="font-size: 10.5px; color: #0f172a; font-weight: 500;"><?= htmlspecialchars($item['customer_display']) ?></span>
                                             <?php endif; ?>
-                                        </td>
-                                        <td>
-                                            <span style="font-size: 11px; color: #475569;"><?= htmlspecialchars($item['storage_condition']) ?></span>
-                                        </td>
-                                        <td>
-                                            <span style="font-size: 11px; color: #475569; font-family: monospace;"><?= htmlspecialchars($item['shelf_life_days']) ?> Days</span>
                                         </td>
                                         <td>
                                             <span class="cust-badge <?= $badgeClass ?>">
@@ -365,7 +350,7 @@ include_once 'viros_includes/viros_header.php';
                         <path d="M8.5 2h7"></path>
                         <path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path>
                     </svg>
-                    <span class="cust-drawer-title" id="drawerTitle">New Consumable</span>
+                    <span class="cust-drawer-title" id="drawerTitle">New Consumable / Components</span>
                 </div>
                 <button type="button" class="cust-drawer-close" id="closeDrawerBtn" aria-label="Close Drawer">&times;</button>
             </div>
@@ -419,37 +404,15 @@ include_once 'viros_includes/viros_header.php';
                     </div>
                 </div>
 
-                <!-- 2. Storage & Operational Parameters -->
+                <!-- 2. Status & Instructions -->
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Storage &amp; Operational Controls</div>
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="cnsStorage">Storage Condition</label>
-                            <select class="cust-form-select" id="cnsStorage" name="cnsStorage">
-                                <option value="Room Temp">Room Temp (Dry 20-25°C)</option>
-                                <option value="Refrigerated (2-8°C)">Refrigerated (2-8°C - Solder Paste/Glue)</option>
-                                <option value="Flammable Locker">Flammable Locker (Solvents/Flux)</option>
-                                <option value="Desiccator Cabinet">Desiccator / Dry Cabinet (&lt;10% RH)</option>
-                            </select>
-                        </div>
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="cnsShelfLife">Shelf Life (Days)</label>
-                            <input type="number" class="cust-form-input" id="cnsShelfLife" name="cnsShelfLife" value="180" min="1" max="1825">
-                        </div>
-                    </div>
-
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="cnsMinReorder">Min Reorder Level</label>
-                            <input type="number" step="0.01" class="cust-form-input" id="cnsMinReorder" name="cnsMinReorder" value="5.00">
-                        </div>
-                        <div class="cust-form-group" id="cnsStatusGroup" style="display: none;">
-                            <label class="cust-form-label" for="cnsStatus">Status</label>
-                            <select class="cust-form-select" id="cnsStatus" name="cnsStatus">
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
-                            </select>
-                        </div>
+                    <div class="cust-form-block-header">Status &amp; Specifications</div>
+                    <div class="cust-form-group" id="cnsStatusGroup" style="display: none; margin-bottom: 10px;">
+                        <label class="cust-form-label" for="cnsStatus">Status</label>
+                        <select class="cust-form-select" id="cnsStatus" name="cnsStatus">
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
                     </div>
 
                     <div class="cust-form-group full-width">
@@ -518,13 +481,9 @@ include_once 'viros_includes/viros_header.php';
                 <div class="cust-view-block">
                     <div class="cust-view-block-header">Ownership &amp; Inventory Policy</div>
                     <div class="cust-view-grid">
-                        <div class="cust-view-cell full-span">
+                        <div class="cust-view-cell">
                             <span class="cust-view-lbl">Customer Ownership</span>
                             <span class="cust-view-txt" id="prevCustomer">-</span>
-                        </div>
-                        <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Min Reorder Level</span>
-                            <span class="cust-view-txt" id="prevReorder">-</span>
                         </div>
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Stock Requisition</span>
@@ -533,22 +492,7 @@ include_once 'viros_includes/viros_header.php';
                     </div>
                 </div>
 
-                <!-- 3. Storage & Operational Parameters -->
-                <div class="cust-view-block">
-                    <div class="cust-view-block-header">Storage &amp; Operational Controls</div>
-                    <div class="cust-view-grid">
-                        <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Storage Condition</span>
-                            <span class="cust-view-txt" id="prevStorage">-</span>
-                        </div>
-                        <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Shelf Life Rating</span>
-                            <span class="cust-view-txt" id="prevShelfLife">-</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 4. Technical Instructions & Specifications -->
+                <!-- 3. Technical Instructions & Specifications -->
                 <div class="cust-view-block">
                     <div class="cust-view-block-header">Technical Instructions &amp; Specifications</div>
                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 8px 10px; font-size: 11px; color: #475569;" id="prevSummary">
