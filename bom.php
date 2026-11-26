@@ -471,18 +471,12 @@ include_once 'viros_includes/viros_header.php';
             </div>
 
             <div class="cust-drawer-body cust-view-simple-body">
-                <!-- QC & ECN Action Strip -->
+                <!-- ECN Action Strip -->
                 <div id="qcActionStrip" style="display: flex; gap: 8px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
                     <div style="font-size: 11px; color: #475569;" id="qcInfoText">
-                        Review line items and approve to lock this BOM for production.
+                        Pending Quality Team verification on BOM QC Approval screen.
                     </div>
                     <div style="display: flex; gap: 6px;">
-                        <button type="button" class="cust-btn cust-btn-primary" id="btnQcApprove" style="display: none; height: 26px; font-size: 11px;">
-                            &#10003; QC Approve &amp; Lock
-                        </button>
-                        <button type="button" class="cust-btn cust-btn-secondary" id="btnQcReject" style="display: none; height: 26px; font-size: 11px; color: #b91c1c;">
-                            &#10005; QC Reject
-                        </button>
                         <button type="button" class="cust-btn cust-btn-primary" id="btnNewEcn" style="display: none; height: 26px; font-size: 11px;">
                             + New ECN Revision
                         </button>

@@ -154,7 +154,7 @@ $page_title = $page_title ?? '';
         </li>
 
         <!-- 4. Inventory & RM Store (Customer-locked & FIFO) -->
-        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'GRN', 'IQC Inspection', 'Batch Barcodes', 'Stock Ledger', 'Material Return']) ? 'open' : '' ?>" id="inventoryMenu">
+        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'GRN', 'Batch Barcodes', 'Stock Ledger', 'Material Return']) ? 'open' : '' ?>" id="inventoryMenu">
             <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="Inventory &amp; RM Store">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -189,15 +189,6 @@ $page_title = $page_title ?? '';
                             <line x1="9" y1="15" x2="15" y2="15"></line>
                         </svg>
                         <span>Goods Receipt (GRN)</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="iqc.php" class="submenu-link <?= ($page_title === 'IQC Inspection') ? 'active' : '' ?>">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <polyline points="9 11 12 14 22 4"></polyline>
-                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-                        </svg>
-                        <span>IQC Inspection</span>
                     </a>
                 </li>
                 <li>
@@ -300,8 +291,54 @@ $page_title = $page_title ?? '';
             </ul>
         </li>
 
-        <!-- 6. Quality, Packing & FG Store -->
-        <li class="menu-item <?= in_array($page_title, ['Packing Station', 'BIN Tracking', 'PDI Inspection', 'FG Store']) ? 'open' : '' ?>" id="packingMenu">
+        <!-- 6. Quality Control (BOM QC, IQC & PDI) -->
+        <li class="menu-item <?= in_array($page_title, ['BOM QC Approval', 'IQC Inspection', 'PDI Inspection']) ? 'open' : '' ?>" id="qualityMenu">
+            <div class="menu-link" onclick="toggleSubmenu('qualityMenu')" title="Quality Control">
+                <div class="menu-link-left">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        <polyline points="9 12 11 14 15 10"></polyline>
+                    </svg>
+                    <span>Quality</span>
+                </div>
+                <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+            </div>
+            <ul class="submenu">
+                <li class="submenu-header"><span>Quality</span></li>
+                <li>
+                    <a href="bom_qc.php" class="submenu-link <?= ($page_title === 'BOM QC Approval') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="9 11 12 14 22 4"></polyline>
+                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                        </svg>
+                        <span>BOM QC Approval</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="iqc.php" class="submenu-link <?= ($page_title === 'IQC Inspection') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="9 11 12 14 22 4"></polyline>
+                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                        </svg>
+                        <span>IQC Inspection</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="#pdi" class="submenu-link <?= ($page_title === 'PDI Inspection') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <polyline points="9 12 11 14 15 10"></polyline>
+                        </svg>
+                        <span>PDI Inspection (QC)</span>
+                    </a>
+                </li>
+            </ul>
+        </li>
+
+        <!-- 7. Packing & FG Store -->
+        <li class="menu-item <?= in_array($page_title, ['Packing Station', 'BIN Tracking', 'FG Store']) ? 'open' : '' ?>" id="packingMenu">
             <div class="menu-link" onclick="toggleSubmenu('packingMenu')" title="Packing &amp; FG Store">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -338,15 +375,6 @@ $page_title = $page_title ?? '';
                             <rect x="3" y="14" width="7" height="7"></rect>
                         </svg>
                         <span>BIN Tracking (Own/Cust)</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#pdi" class="submenu-link <?= ($page_title === 'PDI Inspection') ? 'active' : '' ?>">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                            <polyline points="9 12 11 14 15 10"></polyline>
-                        </svg>
-                        <span>PDI Inspection (QC)</span>
                     </a>
                 </li>
                 <li>
