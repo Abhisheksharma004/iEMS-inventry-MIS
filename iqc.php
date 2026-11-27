@@ -372,11 +372,9 @@ include_once 'viros_includes/viros_header.php';
                                     <tr style="background: #f8fafc;">
                                         <th>Item &amp; Lot</th>
                                         <th style="width: 82px;">Rec Qty</th>
-                                        <th style="width: 88px;">Sample</th>
-                                        <th style="width: 95px;">Accepted</th>
-                                        <th style="width: 92px;">Rejected</th>
-                                        <th style="width: 105px;">Decision</th>
-                                        <th style="width: 165px;">Reason</th>
+                                        <th style="width: 100px;">Accepted</th>
+                                        <th style="width: 96px;">Rejected</th>
+                                        <th style="width: 185px;">Reason</th>
                                     </tr>
                                 </thead>
                                 <tbody id="iqcItemsTableBody"></tbody>

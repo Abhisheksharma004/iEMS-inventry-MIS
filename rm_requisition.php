@@ -32,7 +32,7 @@ $reqSql = "
            (
                SELECT TOP 1 b2.bom_code + ' (' + b2.ecn_version + ')'
                FROM [dbo].[ve_boms] b2
-               WHERE b2.part_id = b.part_id AND b2.customer_code = b.customer_code
+               WHERE b.status = 'inactive' AND b2.part_id = b.part_id AND b2.customer_code = b.customer_code
                  AND b2.status = 'active' AND b2.qc_status = 'approved' AND b2.id > b.id
                ORDER BY b2.id DESC
            ) AS newer_bom_label
@@ -62,8 +62,8 @@ $poSql = "
     OUTER APPLY (
         SELECT TOP 1 b2.id, b2.bom_code, b2.ecn_version
         FROM [dbo].[ve_boms] b2
-        WHERE b2.part_id = b.part_id AND b2.customer_code = b.customer_code
-          AND b2.status = 'active' AND b2.qc_status = 'approved' AND b2.id <> b.id
+        WHERE b.status = 'inactive' AND b2.part_id = b.part_id AND b2.customer_code = b.customer_code
+          AND b2.status = 'active' AND b2.qc_status = 'approved' AND b2.id > b.id
         ORDER BY b2.id DESC
     ) nb
     WHERE p.po_status IN ('open', 'in_progress') AND b.qc_status = 'approved'
@@ -362,9 +362,19 @@ include_once 'viros_includes/viros_header.php';
 
                     <div class="cust-form-row">
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="targetPcbQty">Target PCB Qty <span class="req">*</span></label>
+                            <label class="cust-form-label" for="reqMode">Requisition Mode</label>
+                            <select class="cust-form-select" id="reqMode" name="reqMode">
+                                <option value="full">Full BOM Kitting (Standard)</option>
+                                <option value="ecn_delta">ECN Delta (Extra / Added Material Only)</option>
+                            </select>
+                        </div>
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="targetPcbQty">Target PCB Qty (or Balance ECN Qty) <span class="req">*</span></label>
                             <input type="number" step="1" min="1" class="cust-form-input" id="targetPcbQty" name="targetPcbQty" value="10" required>
                         </div>
+                    </div>
+
+                    <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="targetFloor">Target Production Floor</label>
                             <select class="cust-form-select" id="targetFloor" name="targetFloor">
@@ -372,7 +382,10 @@ include_once 'viros_includes/viros_header.php';
                                 <option value="MI Floor 2">MI Assembly (Floor 2)</option>
                             </select>
                         </div>
+                        <div class="cust-form-group"></div>
                     </div>
+
+                    <div id="ecnDeltaHintBanner" style="display:none;margin-top:8px;padding:8px 10px;border-radius:4px;font-size:11px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;"></div>
                 </div>
 
                 <div class="cust-form-block">

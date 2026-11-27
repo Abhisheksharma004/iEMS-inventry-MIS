@@ -31,7 +31,7 @@ $reqSql = "
            (
                SELECT TOP 1 b2.bom_code + ' (' + b2.ecn_version + ')'
                FROM [dbo].[ve_boms] b2
-               WHERE b2.part_id = b.part_id AND b2.customer_code = b.customer_code
+               WHERE b.status = 'inactive' AND b2.part_id = b.part_id AND b2.customer_code = b.customer_code
                  AND b2.status = 'active' AND b2.qc_status = 'approved' AND b2.id > b.id
                ORDER BY b2.id DESC
            ) AS newer_bom_label

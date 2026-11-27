@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const poItemSelect = document.getElementById('reqPoItemId');
     const bomSelect = document.getElementById('reqBomId');
+    const reqModeSelect = document.getElementById('reqMode');
     const pcbQtyInput = document.getElementById('targetPcbQty');
     const previewBody = document.getElementById('reqPreviewBody');
 
@@ -53,24 +54,48 @@ document.addEventListener('DOMContentLoaded', function () {
     function loadBomPreview() {
         const bomId = bomSelect?.value;
         const qty = Math.max(1, parseFloat(pcbQtyInput?.value || '1'));
+        const mode = reqModeSelect?.value || 'full';
+        const hintBanner = document.getElementById('ecnDeltaHintBanner');
+        if (hintBanner) { hintBanner.style.display = 'none'; hintBanner.innerHTML = ''; }
+
         if (!bomId) {
             previewBody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">Select an Approved BOM above to calculate component requirements.</td></tr>';
             return;
         }
-        fetch(`viros_api/viros_rm_requisition.php?action=bom_preview&bom_id=${bomId}&pcb_qty=${qty}`)
+        fetch(`viros_api/viros_rm_requisition.php?action=bom_preview&bom_id=${bomId}&pcb_qty=${qty}&mode=${encodeURIComponent(mode)}`)
             .then(r => r.json())
             .then(res => {
+                if (!res.status) {
+                    previewBody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#dc2626;padding:18px;">${escHtml(res.message || 'Unable to preview BOM.')}</td></tr>`;
+                    return;
+                }
                 const items = res.data?.items || [];
+                const prevBom = res.data?.prev_bom;
+                const mrnHints = res.data?.mrn_hints || [];
+
+                if (mode === 'ecn_delta' && hintBanner && prevBom) {
+                    let hHtml = `<strong>ECN Delta Mode:</strong> Comparing against <strong>${escHtml(prevBom.bom_code)} (${escHtml(prevBom.ecn_version)})</strong> for <strong>${qty} PCBs</strong> (unchanged items skipped).`;
+                    if (mrnHints.length > 0) {
+                        const mrnList = mrnHints.map(m => `${escHtml(m.item_name)} (<code>${escHtml(m.item_code)}</code>): <strong>${m.return_qty} ${escHtml(m.uom)}</strong>`).join(', ');
+                        hHtml += `<div style="margin-top:4px;color:#b45309;"><strong>MRN Return Suggested (Decreased/Removed):</strong> ${mrnList}</div>`;
+                    }
+                    hintBanner.innerHTML = hHtml;
+                    hintBanner.style.display = 'block';
+                }
+
                 if (items.length === 0) {
-                    previewBody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">No BOM items found.</td></tr>';
+                    previewBody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">${mode === 'ecn_delta' ? 'No extra or newly added components required for this ECN.' : 'No BOM items found.'}</td></tr>`;
                     return;
                 }
                 previewBody.innerHTML = items.map(it => {
                     const ok = it.avail_qty >= it.required_qty;
+                    const tagHtml = it.delta_tag
+                        ? ` <span class="cust-badge" style="background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:9px;padding:0 4px;">+${escHtml(it.delta_tag)}</span>`
+                        : '';
                     return `
                         <tr>
                             <td>
-                                <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}</div>
+                                <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}${tagHtml}</div>
                                 <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)}</div>
                             </td>
                             <td>${it.qty_per_pcb}</td>
@@ -112,6 +137,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
     bomSelect?.addEventListener('change', loadBomPreview);
+    reqModeSelect?.addEventListener('change', loadBomPreview);
     pcbQtyInput?.addEventListener('input', loadBomPreview);
 
     function openReqDrawer() {

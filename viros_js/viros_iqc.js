@@ -62,9 +62,6 @@ document.addEventListener('DOMContentLoaded', function () {
         iqcItemsTableBody.innerHTML = '';
         items.forEach(it => {
             const recQty = parseFloat(it.received_qty || 0);
-            const sample = isResolve
-                ? parseFloat(it.sample_checked_qty || 0)
-                : Math.min(recQty, Math.max(1, Math.ceil(recQty * 0.05)));
             const accQty = isResolve ? parseFloat(it.accepted_qty ?? recQty) : recQty;
             const rejQty = isResolve ? parseFloat(it.rejected_qty ?? 0) : 0;
             const decVal = isResolve ? (it.decision || 'pass').toLowerCase() : 'pass';
@@ -81,24 +78,16 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}</div>
                     <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)} &bull; ${escHtml(it.lot_batch_no || '-')}</div>
                     ${grnedQty > 0 ? `<div style="font-size:9.5px;color:#0284c7;font-weight:600;margin-top:2px;">Already in GRN: ${grnedQty}</div>` : ''}
+                    <input type="hidden" class="row-decision" value="${decVal || 'pass'}">
                 </td>
                 <td><strong>${recQty}</strong> ${escHtml(it.uom)}</td>
-                <td><input type="number" step="0.0001" min="0" class="cust-form-input row-sample" value="${sample}" style="height:28px;font-size:11px;padding:0 6px;min-width:74px;"></td>
                 <td><input type="number" step="0.0001" min="${grnedQty}" max="${recQty}" class="cust-form-input row-acc" value="${accQty}" ${isLockedPass ? 'readonly' : ''} style="height:28px;font-size:11px;padding:0 6px;min-width:82px;"></td>
                 <td><input type="number" step="0.0001" min="0" max="${Math.max(0, recQty - grnedQty)}" class="cust-form-input row-rej" value="${rejQty}" ${isLockedPass ? 'readonly' : ''} style="height:28px;font-size:11px;padding:0 6px;min-width:80px;"></td>
-                <td>
-                    <select class="cust-form-select row-decision" ${isLockedPass ? 'disabled' : ''} style="height:26px;font-size:10.5px;">
-                        <option value="pass" ${decVal === 'pass' ? 'selected' : ''}>Pass</option>
-                        <option value="hold" ${decVal === 'hold' ? 'selected' : ''}>Hold</option>
-                        <option value="fail" ${decVal === 'fail' ? 'selected' : ''} ${grnedQty > 0 ? 'disabled' : ''}>Fail</option>
-                    </select>
-                </td>
-                <td><input type="text" class="cust-form-input row-reason" value="${escHtml(reasVal)}" placeholder="If hold/fail..." style="height:26px;font-size:10.5px;"></td>
+                <td><input type="text" class="cust-form-input row-reason" value="${escHtml(reasVal)}" placeholder="Optional remarks..." style="height:26px;font-size:10.5px;"></td>
             `;
 
             const accEl = tr.querySelector('.row-acc');
             const rejEl = tr.querySelector('.row-rej');
-            const decEl = tr.querySelector('.row-decision');
             accEl.addEventListener('input', function () {
                 const a = Math.min(recQty, Math.max(grnedQty, parseFloat(this.value || 0)));
                 rejEl.value = parseFloat((recQty - a).toFixed(4));
@@ -106,15 +95,6 @@ document.addEventListener('DOMContentLoaded', function () {
             rejEl.addEventListener('input', function () {
                 const r = Math.min(Math.max(0, recQty - grnedQty), Math.max(0, parseFloat(this.value || 0)));
                 accEl.value = parseFloat((recQty - r).toFixed(4));
-            });
-            decEl.addEventListener('change', function () {
-                if (this.value === 'fail' && grnedQty === 0) {
-                    accEl.value = 0;
-                    rejEl.value = recQty;
-                } else if (this.value === 'pass' && parseFloat(accEl.value || 0) === 0) {
-                    accEl.value = recQty;
-                    rejEl.value = 0;
-                }
             });
 
             iqcItemsTableBody.appendChild(tr);
