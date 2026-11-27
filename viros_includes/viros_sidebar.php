@@ -239,7 +239,7 @@ $page_title = $page_title ?? '';
             <ul class="submenu">
                 <li class="submenu-header"><span>Production &amp; MES</span></li>
                 <li>
-                    <a href="#rm-request" class="submenu-link <?= ($page_title === 'RM Requisition') ? 'active' : '' ?>">
+                    <a href="rm_requisition.php" class="submenu-link <?= ($page_title === 'RM Requisition') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
                             <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
