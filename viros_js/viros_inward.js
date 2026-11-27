@@ -47,7 +47,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     const el = document.getElementById('inwardNo');
                     if (el && !el.dataset.manual) el.value = d.next_code;
                 }
-            }).catch(() => {});
+            }).catch(() => { });
     }
 
     function renderInwItemRow(data = null) {
@@ -56,23 +56,21 @@ document.addEventListener('DOMContentLoaded', function () {
         row.className = 'inw-item-row';
         const lineNo = inwItemsTableBody.querySelectorAll('.inw-item-row').length + 1;
 
-        const code  = data?.item_code || '';
-        const name  = data?.item_name || '';
-        const cat   = data?.item_category || 'Component';
-        const mpn   = data?.mpn || '';
-        const lot   = data?.lot_batch_no || '';
-        const reels = data?.reel_count || '1';
+        const code = data?.item_code || '';
+        const name = data?.item_name || '';
+        const cat = data?.item_category || 'Component';
+        const mpn = data?.mpn || '';
+        const lot = data?.lot_batch_no || '';
         const chQty = data?.challan_qty !== undefined ? data.challan_qty : '100';
         const rcQty = data?.received_qty !== undefined ? data.received_qty : chQty;
-        const uom   = data?.uom || 'Nos';
-        const exp   = data?.expiry_date_str || data?.expiry_date || '';
+        const uom = data?.uom || 'Nos';
 
         let optionsHtml = `<option value="">-- Select Item --</option>`;
         let matched = false;
         itemLib.forEach(it => {
             const sel = (it.consumable_code === code) ? 'selected' : '';
             if (sel) matched = true;
-            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" ${sel}>[${escHtml(it.category)}] ${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
+            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" ${sel}>${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
         });
         if (code && !matched) {
             optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" selected>${escHtml(name || code)} (${escHtml(code)})</option>`;
@@ -89,11 +87,9 @@ document.addEventListener('DOMContentLoaded', function () {
             </td>
             <td><input type="text" class="cust-form-input row-mpn" value="${escHtml(mpn)}" placeholder="MPN" style="height: 26px; font-size: 10.5px;"></td>
             <td><input type="text" class="cust-form-input row-lot" value="${escHtml(lot)}" placeholder="LOT-001" style="height: 26px; font-size: 10.5px;"></td>
-            <td><input type="number" min="1" step="1" class="cust-form-input row-reels" value="${escHtml(reels)}" style="height: 26px; font-size: 10.5px;"></td>
             <td><input type="number" step="0.0001" min="0" class="cust-form-input row-ch-qty" value="${escHtml(chQty)}" style="height: 26px; font-size: 10.5px;"></td>
             <td><input type="number" step="0.0001" min="0" class="cust-form-input row-rc-qty" value="${escHtml(rcQty)}" style="height: 26px; font-size: 10.5px;"></td>
             <td><input type="text" class="cust-form-input row-uom" value="${escHtml(uom)}" style="height: 26px; font-size: 10.5px; background: #f8fafc;" readonly></td>
-            <td><input type="date" class="cust-form-input row-exp" value="${escHtml(exp)}" style="height: 26px; font-size: 10.5px;"></td>
             <td style="text-align: center;">
                 <button type="button" class="btn-remove-inw-row" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 14px;" title="Remove Row">&times;</button>
             </td>
@@ -198,11 +194,25 @@ document.addEventListener('DOMContentLoaded', function () {
                 const d = res.data;
                 currentViewInw = d;
 
-                const isGrn = (d.inward_status === 'grn_generated');
+                const st = (d.inward_status || 'pending_iqc').toLowerCase();
+                const isEditable = (st === 'pending_iqc' || st === 'received');
                 document.getElementById('prevInwNo').textContent = d.inward_no;
-                document.getElementById('prevInwStatus').innerHTML = isGrn
-                    ? '<span class="cust-badge badge-active"><span class="cust-badge-dot"></span> GRN Generated</span>'
-                    : '<span class="cust-badge badge-on-hold"><span class="cust-badge-dot"></span> Pending GRN</span>';
+                document.getElementById('prevInwStatus').innerHTML = (st === 'grn_generated' || st === 'iqc_completed' || st === 'partial_grn')
+                    ? '<span class="cust-badge badge-active"><span class="cust-badge-dot"></span> IQC Completed</span>'
+                    : (st === 'iqc_failed'
+                        ? '<span class="cust-badge badge-inactive"><span class="cust-badge-dot"></span> IQC Failed</span>'
+                        : '<span class="cust-badge badge-on-hold"><span class="cust-badge-dot"></span> Pending IQC</span>');
+
+                const prevIqcEl = document.getElementById('prevIqcInfo');
+                if (prevIqcEl) {
+                    if (d.iqc_no) {
+                        const iqcDec = (d.iqc_decision || 'pass').toLowerCase();
+                        const iqcCls = iqcDec === 'pass' ? 'badge-active' : (iqcDec === 'fail' ? 'badge-inactive' : 'badge-on-hold');
+                        prevIqcEl.innerHTML = `<span style="font-family:monospace;font-weight:700;">${escHtml(d.iqc_no)}</span> <span class="cust-badge ${iqcCls}" style="margin-left:4px;"><span class="cust-badge-dot"></span> ${iqcDec.toUpperCase()}</span>`;
+                    } else {
+                        prevIqcEl.innerHTML = '<span style="color:#94a3b8;">Pending IQC</span>';
+                    }
+                }
 
                 const lockStr = parseInt(d.inventory_locked) === 1 ? ' (Inventory Locked)' : ' (Shared)';
                 document.getElementById('prevCustomer').textContent = `${d.customer_name || d.customer_code} (${d.customer_code})${lockStr}`;
@@ -213,15 +223,31 @@ document.addEventListener('DOMContentLoaded', function () {
                 document.getElementById('prevRemarks').textContent = d.remarks || '-';
 
                 const editBtn = document.getElementById('editFromViewBtn');
-                if (editBtn) editBtn.style.display = isGrn ? 'none' : 'inline-flex';
+                if (editBtn) editBtn.style.display = isEditable ? 'inline-flex' : 'none';
 
                 const items = d.items || [];
                 document.getElementById('prevLinesCount').textContent = items.length;
                 const tbody = document.getElementById('prevLinesTableBody');
                 if (items.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#94a3b8;">No items.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;">No items.</td></tr>';
                 } else {
-                    tbody.innerHTML = items.map(it => `
+                    tbody.innerHTML = items.map(it => {
+                        let iqcHtml = '<span style="color:#94a3b8;">-</span>';
+                        if (it.iqc_decision) {
+                            const dec = it.iqc_decision.toLowerCase();
+                            const cls = dec === 'pass' ? 'badge-active' : (dec === 'fail' ? 'badge-inactive' : 'badge-on-hold');
+                            const acc = parseFloat(it.iqc_accepted_qty || 0);
+                            const rej = parseFloat(it.iqc_rejected_qty || 0);
+                            iqcHtml = `
+                                <span class="cust-badge ${cls}" style="padding:0 5px;font-size:9.5px;"><span class="cust-badge-dot"></span> ${dec.toUpperCase()}</span>
+                                <div style="font-size:9.5px;margin-top:2px;">
+                                    <span style="color:#16a34a;font-weight:600;">Acc: ${acc}</span> |
+                                    <span style="color:${rej > 0 ? '#dc2626' : '#64748b'};font-weight:600;">Rej: ${rej}</span>
+                                </div>
+                                ${it.iqc_rejection_reason ? `<div style="font-size:9.5px;color:#dc2626;">${escHtml(it.iqc_rejection_reason)}</div>` : ''}
+                            `;
+                        }
+                        return `
                         <tr>
                             <td>${it.line_no}</td>
                             <td>
@@ -229,12 +255,12 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)} (${escHtml(it.item_category)})</div>
                             </td>
                             <td>${escHtml(it.lot_batch_no || '-')}</td>
-                            <td>${parseInt(it.reel_count || 1)}</td>
                             <td>${parseFloat(it.challan_qty || 0)} ${escHtml(it.uom)}</td>
                             <td><strong>${parseFloat(it.received_qty || 0)}</strong> ${escHtml(it.uom)}</td>
-                            <td>${escHtml(it.expiry_date_str || '-')}</td>
+                            <td>${iqcHtml}</td>
                         </tr>
-                    `).join('');
+                    `;
+                    }).join('');
                 }
 
                 viewDrawerOverlay.classList.add('open');
@@ -246,6 +272,179 @@ document.addEventListener('DOMContentLoaded', function () {
     function closeViewDrawer() {
         if (viewDrawerOverlay) viewDrawerOverlay.classList.remove('open');
         document.body.style.overflow = '';
+    }
+
+    // Pure-JS Code-128B Vector SVG Barcode Generator (works 100% offline)
+    function renderCode128Svg(text, height = 42) {
+        const patterns = [
+            '11011001100', '11001101100', '11001100110', '10010011000', '10010001100', '10001001100', '10011001000', '10011000100',
+            '10001100100', '11001001000', '11001000100', '11000100100', '10110011100', '10011011100', '10011001110', '10111001100',
+            '10011101100', '10011100110', '11001110010', '11001011100', '11001001110', '11011100100', '11001110100', '11101101110',
+            '11101001100', '11100101100', '11100100110', '11101100100', '11100110100', '11100110010', '11011011000', '11011000110',
+            '11000110110', '10100011000', '10001011000', '10001000110', '10110001000', '10001101000', '10001100010', '11010001000',
+            '11000101000', '11000100010', '10110111000', '10110001110', '10001101110', '10111011000', '10111000110', '10001110110',
+            '11101110110', '11010001110', '11000101110', '11011101000', '11011100010', '11011101110', '11101011000', '11101000110',
+            '11100010110', '11101101000', '11101100010', '11100011010', '11101111010', '11001000010', '11110001010', '10100110000',
+            '10100001100', '10010110000', '10010000110', '10000101100', '10000100110', '10110010000', '10110000100', '10011010000',
+            '10011000010', '10000110100', '10000110010', '11000010010', '11001010000', '11110111010', '11000010100', '10001111010',
+            '10100111100', '10010111100', '10010011110', '10111100100', '10011110100', '10011110010', '11110100100', '11110010100',
+            '11110010010', '11011011110', '11011110110', '11110110110', '10101111000', '10100011110', '10001011110', '10111101000',
+            '10111100010', '11110101000', '11110100010', '10111011110', '10111101110', '11101011110', '11110101110', '11010000100',
+            '11010010000', '11010011100', '1100011101011'
+        ];
+        const str = String(text || 'INW');
+        let codes = [104]; // Start B
+        let sum = 104;
+        for (let i = 0; i < str.length; i++) {
+            const c = Math.max(0, Math.min(95, str.charCodeAt(i) - 32));
+            codes.push(c);
+            sum += c * (i + 1);
+        }
+        codes.push(sum % 103);
+        codes.push(106); // Stop
+
+        const bits = codes.map(c => patterns[c]).join('');
+        const quiet = 10;
+        const totalW = bits.length + quiet * 2;
+        let bars = '';
+        for (let i = 0; i < bits.length; i++) {
+            if (bits[i] === '1') {
+                bars += `<rect x="${quiet + i}" y="0" width="1" height="${height}" fill="#111827"/>`;
+            }
+        }
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${height}" width="180" height="${height}" shape-rendering="crispEdges">${bars}</svg>`;
+    }
+
+    function printInwardReceipt(id) {
+        fetch(`viros_api/viros_inward.php?action=get&id=${id}`)
+            .then(r => r.json())
+            .then(res => {
+                if (!res.status || !res.data) {
+                    toast(res.message || 'Failed to load inward receipt.', 'error');
+                    return;
+                }
+                const d = res.data;
+                const items = d.items || [];
+                const st = (d.inward_status || 'pending_iqc').toLowerCase();
+                const stLabel = (st === 'grn_generated' || st === 'iqc_completed' || st === 'partial_grn') ? 'IQC COMPLETED'
+                    : (st === 'iqc_failed' ? 'IQC FAILED' : 'PENDING IQC');
+                const lockStr = parseInt(d.inventory_locked) === 1 ? 'Inventory Locked' : 'Shared Inventory';
+                const barcodeSvg = renderCode128Svg(d.inward_no, 30);
+
+                const itemRows = items.map(it => {
+                    const iqcStr = it.iqc_decision
+                        ? `${it.iqc_decision.toUpperCase()} (Acc: ${parseFloat(it.iqc_accepted_qty || 0)}, Rej: ${parseFloat(it.iqc_rejected_qty || 0)})`
+                        : 'Pending IQC';
+                    return `
+                        <tr>
+                            <td style="text-align:center;">${it.line_no}</td>
+                            <td style="font-family:monospace;">${escHtml(it.item_code)}</td>
+                            <td>${escHtml(it.item_name)}</td>
+                            <td style="font-family:monospace;">${escHtml(it.mpn || '-')}</td>
+                            <td style="font-family:monospace;">${escHtml(it.lot_batch_no || '-')}</td>
+                            <td style="text-align:right;">${parseFloat(it.challan_qty || 0)}</td>
+                            <td style="text-align:right;font-weight:bold;">${parseFloat(it.received_qty || 0)}</td>
+                            <td style="text-align:center;">${escHtml(it.uom || 'Nos')}</td>
+                            <td>${escHtml(iqcStr)}</td>
+                        </tr>
+                    `;
+                }).join('');
+
+                const w = window.open('', '_blank', 'width=940,height=720');
+                w.document.write(`
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <title>Material Inward Receipt (GRN/IQC Done) - ${escHtml(d.inward_no)}</title>
+                        <style>
+                            @page { size: A4 portrait; margin: 13mm; }
+                            body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 10.5px; margin: 0; padding: 10px; }
+                            .cert-header { text-align: center; border-bottom: 2px solid #111827; padding-bottom: 8px; margin-bottom: 14px; }
+                            .cert-header h1 { font-size: 16px; margin: 0 0 3px 0; text-transform: uppercase; letter-spacing: 0.4px; }
+                            .cert-header p { font-size: 10.5px; margin: 0; color: #4b5563; }
+                            .inw-bc-wrap { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+                            table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+                            th, td { border: 1px solid #374151; padding: 5px 7px; text-align: left; vertical-align: top; }
+                            th { background-color: #f3f4f6; font-weight: bold; font-size: 10px; }
+                            .section-title { font-size: 11px; font-weight: bold; text-transform: uppercase; margin: 12px 0 6px 0; color: #111827; }
+                            .sign-table td { height: 55px; vertical-align: bottom; text-align: center; font-weight: bold; width: 33.33%; }
+                            @media print { body { padding: 0; } }
+                        </style>
+                    </head>
+                    <body>
+                        <div class="cert-header">
+                            <h1>MATERIAL INWARD RECEIPT (GRN)</h1>
+                            <p>VIROS iEMS &bull; PCB Job Work ERP &amp; Store Receiving</p>
+                        </div>
+
+                        <div class="section-title">1. Shipment &amp; Receiving Details</div>
+                        <table>
+                            <tr>
+                                <th style="width:18%;">Inward No</th>
+                                <td style="width:32%;">${barcodeSvg}</td>
+                                <th style="width:18%;">Inward Date</th>
+                                <td style="width:32%;">${escHtml(d.inward_date_str || '-')}</td>
+                            </tr>
+                            <tr>
+                                <th>Customer (Owner)</th>
+                                <td>${escHtml(d.customer_name || d.customer_code)} (${escHtml(d.customer_code)}) &bull; ${lockStr}</td>
+                                <th>Status</th>
+                                <td style="font-weight:bold;">${stLabel}${d.iqc_no ? ` (${escHtml(d.iqc_no)})` : ''}</td>
+                            </tr>
+                            <tr>
+                                <th>Challan / Invoice</th>
+                                <td>${escHtml(d.challan_no)} (${escHtml(d.challan_date_str || '-')})</td>
+                                <th>Linked Customer PO</th>
+                                <td style="font-family:monospace;">${escHtml(d.po_number || '-')}</td>
+                            </tr>
+                            <tr>
+                                <th>Vehicle / Transporter</th>
+                                <td>${escHtml([d.vehicle_no, d.transporter].filter(Boolean).join(' / ') || '-')}</td>
+                                <th>Received By</th>
+                                <td>${escHtml(d.created_by || 'Store')}</td>
+                            </tr>
+                            <tr>
+                                <th>Remarks</th>
+                                <td colspan="3">${escHtml(d.remarks || '-')}</td>
+                            </tr>
+                        </table>
+
+                        <div class="section-title">2. Received Material Manifest (${items.length} Line Items)</div>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width:24px;text-align:center;">#</th>
+                                    <th style="width:70px;">Item Code</th>
+                                    <th>Item Name</th>
+                                    <th style="width:95px;">MPN</th>
+                                    <th style="width:85px;">Lot / Batch</th>
+                                    <th style="width:60px;text-align:right;">Challan</th>
+                                    <th style="width:60px;text-align:right;">Rec Qty</th>
+                                    <th style="width:40px;text-align:center;">UOM</th>
+                                    <th style="width:130px;">IQC Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${itemRows || '<tr><td colspan="9" style="text-align:center;">No line items.</td></tr>'}
+                            </tbody>
+                        </table>
+
+                        <div class="section-title">3. Receiving &amp; Handover Sign-Off</div>
+                        <table class="sign-table">
+                            <tr>
+                                <td>Received By (${escHtml(d.created_by || 'Store')})</td>
+                                <td>QC Receiving Ack</td>
+                                <td>Driver / Supplier Ack (${escHtml(d.inward_date_str || '')})</td>
+                            </tr>
+                        </table>
+
+                        <script>window.onload = function(){ window.print(); };<\/script>
+                    </body>
+                    </html>
+                `);
+                w.document.close();
+            })
+            .catch(() => toast('Error generating Inward Receipt.', 'error'));
     }
 
     // Event Listeners
@@ -297,21 +496,19 @@ document.addEventListener('DOMContentLoaded', function () {
             const rows = inwItemsTableBody ? inwItemsTableBody.querySelectorAll('.inw-item-row') : [];
             const items = [];
             rows.forEach(r => {
-                const code  = r.querySelector('.row-item-select')?.value || '';
-                const name  = r.querySelector('.row-item-name')?.value || '';
-                const cat   = r.querySelector('.row-item-cat')?.value || 'Component';
-                const mpn   = r.querySelector('.row-mpn')?.value || '';
-                const lot   = r.querySelector('.row-lot')?.value || '';
-                const reels = r.querySelector('.row-reels')?.value || '1';
+                const code = r.querySelector('.row-item-select')?.value || '';
+                const name = r.querySelector('.row-item-name')?.value || '';
+                const cat = r.querySelector('.row-item-cat')?.value || 'Component';
+                const mpn = r.querySelector('.row-mpn')?.value || '';
+                const lot = r.querySelector('.row-lot')?.value || '';
                 const chQty = r.querySelector('.row-ch-qty')?.value || '0';
                 const rcQty = r.querySelector('.row-rc-qty')?.value || chQty;
-                const uom   = r.querySelector('.row-uom')?.value || 'Nos';
-                const exp   = r.querySelector('.row-exp')?.value || '';
+                const uom = r.querySelector('.row-uom')?.value || 'Nos';
                 if (code || name) {
                     items.push({
                         item_code: code, item_name: name || code, item_category: cat,
-                        mpn, lot_batch_no: lot, reel_count: reels,
-                        challan_qty: chQty, received_qty: rcQty, uom, expiry_date: exp
+                        mpn, lot_batch_no: lot, reel_count: 1,
+                        challan_qty: chQty, received_qty: rcQty, uom, expiry_date: ''
                     });
                 }
             });
@@ -354,6 +551,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (e.target.closest('.btn-view')) {
                 openViewDrawer(inw.id);
+            } else if (e.target.closest('.btn-print-inw')) {
+                printInwardReceipt(inw.id);
             } else if (e.target.closest('.btn-edit')) {
                 openInwDrawer('edit', inw.id);
             } else if (e.target.closest('.btn-delete')) {
@@ -374,6 +573,12 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     }
+
+    document.getElementById('printInwReceiptBtn')?.addEventListener('click', () => {
+        if (currentViewInw) {
+            printInwardReceipt(currentViewInw.id);
+        }
+    });
 
     document.getElementById('editFromViewBtn')?.addEventListener('click', () => {
         if (currentViewInw) {
@@ -444,13 +649,13 @@ document.addEventListener('DOMContentLoaded', function () {
     // Export CSV
     document.getElementById('exportBtn')?.addEventListener('click', () => {
         const rows = Array.from(inwTableBody.querySelectorAll('tr:not(.empty-state-row)'));
-        const csv = [['Inward No', 'Inward Date', 'Customer', 'Challan No', 'Challan Date', 'Linked PO', 'Reels', 'Total Qty', 'Status']];
+        const csv = [['Inward No', 'Inward Date', 'Customer', 'Challan No', 'Challan Date', 'Linked PO', 'Total Qty', 'Status']];
         rows.forEach(tr => {
             if (tr.style.display === 'none') return;
             const d = JSON.parse(tr.dataset.inward || '{}');
             csv.push([
                 d.inward_no, d.inward_date, d.customer_name || d.customer_code,
-                d.challan_no, d.challan_date, d.po_number || '', d.total_reels, d.total_received_qty, d.inward_status
+                d.challan_no, d.challan_date, d.po_number || '', d.total_received_qty, d.inward_status
             ]);
         });
         const content = '\uFEFF' + csv.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');

@@ -47,9 +47,19 @@ if ($action === 'list') {
             c.customer_name,
             (SELECT COUNT(*) FROM [dbo].[ve_inward_items] ii WHERE ii.inward_id = i.id) AS line_count,
             ISNULL((SELECT SUM(reel_count) FROM [dbo].[ve_inward_items] ii WHERE ii.inward_id = i.id), 0) AS total_reels,
-            ISNULL((SELECT SUM(received_qty) FROM [dbo].[ve_inward_items] ii WHERE ii.inward_id = i.id), 0) AS total_received_qty
+            ISNULL((SELECT SUM(received_qty) FROM [dbo].[ve_inward_items] ii WHERE ii.inward_id = i.id), 0) AS total_received_qty,
+            q.iqc_no,
+            q.overall_decision AS iqc_decision,
+            ISNULL((SELECT SUM(accepted_qty) FROM [dbo].[ve_iqc_items] qi WHERE qi.iqc_id = q.id), 0) AS iqc_accepted_qty,
+            ISNULL((SELECT SUM(rejected_qty) FROM [dbo].[ve_iqc_items] qi WHERE qi.iqc_id = q.id), 0) AS iqc_rejected_qty
         FROM [dbo].[ve_inwards] i
         LEFT JOIN [dbo].[ve_customers] c ON i.customer_code = c.customer_code
+        OUTER APPLY (
+            SELECT TOP 1 id, iqc_no, overall_decision
+            FROM [dbo].[ve_iqc_inspections]
+            WHERE inward_id = i.id
+            ORDER BY id DESC
+        ) q
         ORDER BY i.id DESC
     ";
     $stmt = sqlsrv_query($conn, $sql);
@@ -84,9 +94,20 @@ if ($action === 'get') {
             CONVERT(VARCHAR(10), i.challan_date, 120) AS challan_date_str,
             CONVERT(VARCHAR(10), i.inward_date, 120) AS inward_date_str,
             CONVERT(VARCHAR(19), i.created_at, 120) AS created_at_str,
-            c.customer_name
+            c.customer_name,
+            q.id AS iqc_id,
+            q.iqc_no,
+            q.overall_decision AS iqc_decision,
+            CONVERT(VARCHAR(10), q.iqc_date, 120) AS iqc_date_str,
+            q.inspector_name AS iqc_inspector
         FROM [dbo].[ve_inwards] i
         LEFT JOIN [dbo].[ve_customers] c ON i.customer_code = c.customer_code
+        OUTER APPLY (
+            SELECT TOP 1 id, iqc_no, overall_decision, iqc_date, inspector_name
+            FROM [dbo].[ve_iqc_inspections]
+            WHERE inward_id = i.id
+            ORDER BY id DESC
+        ) q
         WHERE i.id = ?
     ";
     $stmt = sqlsrv_query($conn, $sql, [$id]);
@@ -97,13 +118,19 @@ if ($action === 'get') {
         exit;
     }
 
+    $iqcId = intval($inward['iqc_id'] ?? 0);
     $itemSql = "
-        SELECT *, CONVERT(VARCHAR(10), expiry_date, 120) AS expiry_date_str
-        FROM [dbo].[ve_inward_items]
-        WHERE inward_id = ?
-        ORDER BY line_no ASC, id ASC
+        SELECT ii.*, CONVERT(VARCHAR(10), ii.expiry_date, 120) AS expiry_date_str,
+               qi.decision AS iqc_decision,
+               qi.accepted_qty AS iqc_accepted_qty,
+               qi.rejected_qty AS iqc_rejected_qty,
+               qi.rejection_reason AS iqc_rejection_reason
+        FROM [dbo].[ve_inward_items] ii
+        LEFT JOIN [dbo].[ve_iqc_items] qi ON qi.iqc_id = ? AND qi.inward_item_id = ii.id
+        WHERE ii.inward_id = ?
+        ORDER BY ii.line_no ASC, ii.id ASC
     ";
-    $itemStmt = sqlsrv_query($conn, $itemSql, [$id]);
+    $itemStmt = sqlsrv_query($conn, $itemSql, [$iqcId, $id]);
     $lines = [];
     if ($itemStmt) {
         while ($lr = sqlsrv_fetch_array($itemStmt, SQLSRV_FETCH_ASSOC)) {
@@ -178,8 +205,8 @@ if ($action === 'save') {
             $chk = sqlsrv_query($conn, "SELECT inward_status FROM [dbo].[ve_inwards] WHERE id = ?", [$id]);
             $ex = $chk ? sqlsrv_fetch_array($chk, SQLSRV_FETCH_ASSOC) : null;
             if (!$ex) throw new Exception('Inward record not found.');
-            if ($ex['inward_status'] === 'grn_generated') {
-                throw new Exception('GRN already generated for this Inward. Cannot modify.');
+            if (in_array($ex['inward_status'], ['iqc_completed', 'grn_generated'])) {
+                throw new Exception('IQC / GRN already processed for this Inward. Cannot modify.');
             }
 
             $dupStmt = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_inwards] WHERE inward_no = ? AND id <> ?", [$inwardNo, $id]);
@@ -217,7 +244,7 @@ if ($action === 'save') {
                     challan_no, challan_date, inward_date,
                     vehicle_no, transporter, inventory_locked, inward_status, remarks, created_by
                 ) OUTPUT INSERTED.id
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'received', ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_iqc', ?, ?)
             ";
             $insStmt = sqlsrv_query($conn, $insSql, [
                 $inwardNo, $customerCode, $poId, $poNumber,
@@ -293,9 +320,9 @@ if ($action === 'delete') {
         echo json_encode(['status' => false, 'message' => 'Inward record not found.']);
         exit;
     }
-    if ($row['inward_status'] === 'grn_generated') {
+    if (in_array($row['inward_status'], ['iqc_completed', 'grn_generated'])) {
         http_response_code(400);
-        echo json_encode(['status' => false, 'message' => 'Cannot delete Inward after GRN has been generated.']);
+        echo json_encode(['status' => false, 'message' => 'Cannot delete Inward after IQC or GRN has been processed.']);
         exit;
     }
 
@@ -312,9 +339,9 @@ if ($action === 'sample_csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="viros_material_inward_template.csv"');
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['Item Code', 'Item Name', 'Category', 'MPN', 'Lot Batch No', 'Reel Count', 'Challan Qty', 'Received Qty', 'UOM', 'Expiry Date', 'Remarks']);
-    fputcsv($out, ['CMP-001', 'SMD Resistor 10K Ohm 0603', 'Component', 'RC0603FR-0710KL', 'LOT-2026-881', '5', '1000', '1000', 'Nos', '', '5 Reels x 200 Nos']);
-    fputcsv($out, ['CNS-001', 'SAC305 Solder Paste', 'Consumable', 'Type 4', 'PASTE-992', '2', '1.0', '1.0', 'Kg', '2027-05-30', 'Cold pack intact']);
+    fputcsv($out, ['Item Code', 'Item Name', 'Category', 'MPN', 'Lot Batch No', 'Challan Qty', 'Received Qty', 'UOM', 'Remarks']);
+    fputcsv($out, ['CMP-001', 'SMD Resistor 10K Ohm 0603', 'Component', 'RC0603FR-0710KL', 'LOT-2026-881', '1000', '1000', 'Nos', '5 x 200 Nos']);
+    fputcsv($out, ['CNS-001', 'SAC305 Solder Paste', 'Consumable', 'Type 4', 'PASTE-992', '1.0', '1.0', 'Kg', 'Cold pack intact']);
     fclose($out);
     exit;
 }
@@ -346,11 +373,9 @@ if ($action === 'parse_csv') {
         elseif (in_array($clean, ['category', 'type'])) $colMap['cat'] = $idx;
         elseif (in_array($clean, ['mpn', 'spec'])) $colMap['mpn'] = $idx;
         elseif (in_array($clean, ['lot batch no', 'lot no', 'batch no', 'lot'])) $colMap['lot'] = $idx;
-        elseif (in_array($clean, ['reel count', 'reels', 'packs', 'boxes'])) $colMap['reels'] = $idx;
         elseif (in_array($clean, ['challan qty', 'qty', 'sent qty'])) $colMap['ch_qty'] = $idx;
         elseif (in_array($clean, ['received qty', 'rec qty'])) $colMap['rc_qty'] = $idx;
         elseif (in_array($clean, ['uom', 'unit'])) $colMap['uom'] = $idx;
-        elseif (in_array($clean, ['expiry date', 'expiry'])) $colMap['exp'] = $idx;
         elseif (in_array($clean, ['remarks', 'notes'])) $colMap['rem'] = $idx;
     }
 
@@ -370,11 +395,9 @@ if ($action === 'parse_csv') {
             'item_category' => isset($colMap['cat']) ? (trim($row[$colMap['cat']] ?? '') ?: 'Component') : 'Component',
             'mpn'           => isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '',
             'lot_batch_no'  => isset($colMap['lot']) ? trim($row[$colMap['lot']] ?? '') : '',
-            'reel_count'    => isset($colMap['reels']) ? max(1, intval($row[$colMap['reels']] ?? 1)) : 1,
             'challan_qty'   => $chQty,
             'received_qty'  => $rcQty,
             'uom'           => isset($colMap['uom']) ? (trim($row[$colMap['uom']] ?? '') ?: 'Nos') : 'Nos',
-            'expiry_date'   => isset($colMap['exp']) ? trim($row[$colMap['exp']] ?? '') : '',
             'remarks'       => isset($colMap['rem']) ? trim($row[$colMap['rem']] ?? '') : ''
         ];
     }

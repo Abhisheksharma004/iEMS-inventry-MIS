@@ -15,7 +15,13 @@ header('X-Frame-Options: SAMEORIGIN');
 require_once __DIR__ . '/../viros_config/viros_db.php';
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
-$currentUser = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'QC / Admin';
+$currentUser = $_SESSION['user_name'] ?? $_SESSION['full_name'] ?? $_SESSION['username'] ?? $_SESSION['user'] ?? 'QC / Admin';
+
+function isQcAuthorized() {
+    $role = strtolower(trim($_SESSION['user_role'] ?? ''));
+    if ($role === '') return true; // fallback if role not configured
+    return (strpos($role, 'qc') !== false || strpos($role, 'quality') !== false || strpos($role, 'admin') !== false);
+}
 
 // --------------------------------------------------------------------------
 // 1. GET: Next BOM Code
@@ -285,6 +291,11 @@ if ($action === 'save') {
 // 5. POST: QC Approve & Lock BOM
 // --------------------------------------------------------------------------
 if ($action === 'qc_approve') {
+    if (!isQcAuthorized()) {
+        http_response_code(403);
+        echo json_encode(['status' => false, 'message' => 'Access Denied: Only Quality / QC or Admin users can approve BOMs.']);
+        exit;
+    }
     $id = intval($_POST['id'] ?? 0);
     if ($id <= 0) {
         http_response_code(400);
@@ -330,6 +341,11 @@ if ($action === 'qc_approve') {
 // 6. POST: QC Reject BOM
 // --------------------------------------------------------------------------
 if ($action === 'qc_reject') {
+    if (!isQcAuthorized()) {
+        http_response_code(403);
+        echo json_encode(['status' => false, 'message' => 'Access Denied: Only Quality / QC or Admin users can reject BOMs.']);
+        exit;
+    }
     $id     = intval($_POST['id'] ?? 0);
     $reason = trim($_POST['reason'] ?? 'Rejected during QC review.');
     if ($id <= 0) {
@@ -346,7 +362,7 @@ if ($action === 'qc_reject') {
         exit;
     }
 
-    sqlsrv_query($conn, "UPDATE [dbo].[ve_boms] SET qc_status = 'rejected', is_locked = 0, updated_at = GETDATE() WHERE id = ?", [$id]);
+    sqlsrv_query($conn, "UPDATE [dbo].[ve_boms] SET qc_status = 'rejected', is_locked = 0, approved_by = ?, approved_at = GETDATE(), updated_at = GETDATE() WHERE id = ?", [$currentUser, $id]);
     sqlsrv_query(
         $conn,
         "INSERT INTO [dbo].[ve_bom_ecn_logs] (bom_id, bom_code, ecn_version, action_type, change_summary, action_by) VALUES (?, ?, ?, 'QC_REJECTED', ?, ?)",

@@ -70,7 +70,7 @@ document.addEventListener('DOMContentLoaded', function () {
         itemLib.forEach(it => {
             const sel = (it.consumable_code === code) ? 'selected' : '';
             if (sel) matched = true;
-            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" ${sel}>[${escHtml(it.category)}] ${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
+            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" ${sel}>${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
         });
         if (code && !matched) {
             optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" selected>${escHtml(name || code)} (${escHtml(code)})</option>`;
@@ -217,25 +217,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 document.getElementById('prevApprovedBy').textContent = d.approved_by || '-';
                 document.getElementById('prevApprovedAt').textContent = d.approved_at_str || '-';
 
-                // Action buttons visibility
-                const btnApprove = document.getElementById('btnQcApprove');
-                const btnReject  = document.getElementById('btnQcReject');
+                // Action buttons visibility (QC Approval moved to dedicated bom_qc.php)
                 const btnNewEcn  = document.getElementById('btnNewEcn');
                 const btnEdit    = document.getElementById('editFromViewBtn');
                 const qcInfoText = document.getElementById('qcInfoText');
 
                 if (isLocked) {
-                    btnApprove.style.display = 'none';
-                    btnReject.style.display  = 'none';
-                    btnEdit.style.display    = 'none';
-                    btnNewEcn.style.display  = 'inline-flex';
-                    qcInfoText.textContent   = 'This BOM is QC Approved & Locked. Create a New ECN Revision to modify it.';
+                    if (btnEdit) btnEdit.style.display = 'none';
+                    if (btnNewEcn) btnNewEcn.style.display = 'inline-flex';
+                    if (qcInfoText) qcInfoText.textContent = 'This BOM is QC Approved & Locked. Create a New ECN Revision to modify it.';
                 } else {
-                    btnApprove.style.display = 'inline-flex';
-                    btnReject.style.display  = 'inline-flex';
-                    btnEdit.style.display    = 'inline-flex';
-                    btnNewEcn.style.display  = 'none';
-                    qcInfoText.textContent   = 'Review line items and approve to lock this BOM for production.';
+                    if (btnEdit) btnEdit.style.display = 'inline-flex';
+                    if (btnNewEcn) btnNewEcn.style.display = 'none';
+                    if (qcInfoText) qcInfoText.innerHTML = 'Pending Quality Team approval. Quality team can review &amp; lock this BOM in <a href="bom_qc.php" style="color:#1e40af;font-weight:600;">BOM QC Approval</a>.';
                 }
 
                 // Line items

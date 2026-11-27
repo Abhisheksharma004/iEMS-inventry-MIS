@@ -11,25 +11,25 @@ $statSql = "
         COUNT(*) AS total_iqc,
         SUM(CASE WHEN overall_decision = 'pass' THEN 1 ELSE 0 END) AS passed_iqc,
         SUM(CASE WHEN overall_decision IN ('hold', 'partial', 'fail') THEN 1 ELSE 0 END) AS flagged_iqc,
-        (SELECT COUNT(*) FROM [dbo].[ve_grns] WHERE grn_status = 'pending_iqc') AS pending_grns
+        (SELECT COUNT(*) FROM [dbo].[ve_inwards] WHERE inward_status IN ('pending_iqc', 'received')) AS pending_inwards
     FROM [dbo].[ve_iqc_inspections]
 ";
 $statStmt = sqlsrv_query($conn, $statSql);
 $stats = ($statStmt && $r = sqlsrv_fetch_array($statStmt, SQLSRV_FETCH_ASSOC)) ? $r : [
-    'total_iqc' => 0, 'passed_iqc' => 0, 'flagged_iqc' => 0, 'pending_grns' => 0
+    'total_iqc' => 0, 'passed_iqc' => 0, 'flagged_iqc' => 0, 'pending_inwards' => 0
 ];
 
-$totalIqc    = (int)($stats['total_iqc'] ?? 0);
-$passedIqc   = (int)($stats['passed_iqc'] ?? 0);
-$flaggedIqc  = (int)($stats['flagged_iqc'] ?? 0);
-$pendingGrns = (int)($stats['pending_grns'] ?? 0);
+$totalIqc       = (int)($stats['total_iqc'] ?? 0);
+$passedIqc      = (int)($stats['passed_iqc'] ?? 0);
+$flaggedIqc     = (int)($stats['flagged_iqc'] ?? 0);
+$pendingInwards = (int)($stats['pending_inwards'] ?? 0);
 
 // 2. Fetch IQC List
 $iqcSql = "
     SELECT 
         q.id, q.iqc_no,
         CONVERT(VARCHAR(10), q.iqc_date, 120) AS iqc_date,
-        q.grn_id, q.grn_no, q.customer_code, q.overall_decision, q.inspector_name, q.remarks,
+        q.inward_id, q.inward_no, q.grn_id, q.grn_no, q.customer_code, q.overall_decision, q.inspector_name, q.remarks,
         c.customer_name,
         (SELECT COUNT(*) FROM [dbo].[ve_iqc_items] qi WHERE qi.iqc_id = q.id) AS line_count,
         ISNULL((SELECT SUM(accepted_qty) FROM [dbo].[ve_iqc_items] qi WHERE qi.iqc_id = q.id), 0) AS total_accepted,
@@ -46,19 +46,19 @@ if ($iqcStmt) {
     }
 }
 
-// 3. Fetch GRNs Pending IQC
-$grnSql = "
-    SELECT g.id, g.grn_no, g.customer_code, g.inward_no, c.customer_name
-    FROM [dbo].[ve_grns] g
-    LEFT JOIN [dbo].[ve_customers] c ON g.customer_code = c.customer_code
-    WHERE g.grn_status = 'pending_iqc'
-    ORDER BY g.id DESC
+// 3. Fetch Material Inwards Pending IQC
+$inwSql = "
+    SELECT i.id, i.inward_no, i.customer_code, i.challan_no, c.customer_name
+    FROM [dbo].[ve_inwards] i
+    LEFT JOIN [dbo].[ve_customers] c ON i.customer_code = c.customer_code
+    WHERE i.inward_status IN ('pending_iqc', 'received')
+    ORDER BY i.id DESC
 ";
-$grnStmt = sqlsrv_query($conn, $grnSql);
-$pendingGrnList = [];
-if ($grnStmt) {
-    while ($gr = sqlsrv_fetch_array($grnStmt, SQLSRV_FETCH_ASSOC)) {
-        $pendingGrnList[] = $gr;
+$inwStmt = sqlsrv_query($conn, $inwSql);
+$pendingInwardList = [];
+if ($inwStmt) {
+    while ($ir = sqlsrv_fetch_array($inwStmt, SQLSRV_FETCH_ASSOC)) {
+        $pendingInwardList[] = $ir;
     }
 }
 
@@ -171,9 +171,9 @@ include_once 'viros_includes/viros_header.php';
 
                 <div class="cust-stat-card">
                     <div class="cust-stat-info">
-                        <span class="cust-stat-label">GRNs Pending IQC</span>
+                        <span class="cust-stat-label">Inwards Pending IQC</span>
                         <div class="cust-stat-val-row">
-                            <span class="cust-stat-value"><?= number_format($pendingGrns) ?></span>
+                            <span class="cust-stat-value"><?= number_format($pendingInwards) ?></span>
                             <span class="cust-stat-badge badge-up">In Queue</span>
                         </div>
                     </div>
@@ -232,8 +232,7 @@ include_once 'viros_includes/viros_header.php';
                     <table class="cust-table" id="iqcTable">
                         <thead>
                             <tr>
-                                <th>IQC No &amp; Date</th>
-                                <th>GRN Ref</th>
+                                <th>Inward No &amp; Date</th>
                                 <th>Customer</th>
                                 <th>Inspector</th>
                                 <th>Accepted / Rejected</th>
@@ -244,8 +243,8 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="iqcTableBody">
                             <?php if (empty($iqcList)): ?>
                                 <tr class="empty-state-row">
-                                    <td colspan="7" style="text-align: center; padding: 36px 20px; color: #64748b;">
-                                        No IQC records found. Click <strong>"Perform IQC"</strong> to inspect a pending GRN.
+                                    <td colspan="6" style="text-align: center; padding: 36px 20px; color: #64748b;">
+                                        No IQC records found. Click <strong>"Perform IQC"</strong> to inspect a pending Inward.
                                     </td>
                                 </tr>
                             <?php else: ?>
@@ -256,11 +255,8 @@ include_once 'viros_includes/viros_header.php';
                                 ?>
                                 <tr data-customer="<?= strtolower(htmlspecialchars($q['customer_code'])) ?>" data-decision="<?= htmlspecialchars($dec) ?>" data-iqc='<?= $rowJson ?>'>
                                     <td>
-                                        <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px; font-weight: 700;"><?= htmlspecialchars($q['iqc_no']) ?></span>
+                                        <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px; font-weight: 700;"><?= htmlspecialchars($q['inward_no'] ?: $q['grn_no'] ?: '-') ?></span>
                                         <div style="font-size: 10px; color: #64748b; margin-top: 2px;"><?= htmlspecialchars($q['iqc_date']) ?></div>
-                                    </td>
-                                    <td>
-                                        <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10px; padding: 1px 5px;"><?= htmlspecialchars($q['grn_no']) ?></span>
                                     </td>
                                     <td>
                                         <div style="font-weight: 600; color: #0f172a;"><?= htmlspecialchars($q['customer_name'] ?? $q['customer_code']) ?></div>
@@ -284,12 +280,21 @@ include_once 'viros_includes/viros_header.php';
                                                     <circle cx="12" cy="12" r="3"></circle>
                                                 </svg>
                                             </button>
-                                            <button type="button" class="cust-row-btn btn-delete" title="Delete IQC">
+                                            <button type="button" class="cust-row-btn btn-print-iqc" title="Print A4 IQC Certificate">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                    <polyline points="3 6 5 6 21 6"></polyline>
-                                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                                    <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                                                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                                                    <rect x="6" y="14" width="12" height="8"></rect>
                                                 </svg>
                                             </button>
+                                            <?php if ($dec === 'hold' || $dec === 'partial'): ?>
+                                            <button type="button" class="cust-row-btn btn-resolve-hold" title="Resolve Hold / Re-Inspect" style="color: #d97706;">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <polyline points="23 4 23 10 17 10"></polyline>
+                                                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                                                </svg>
+                                            </button>
+                                            <?php endif; ?>
                                         </div>
                                     </td>
                                 </tr>
@@ -315,7 +320,7 @@ include_once 'viros_includes/viros_header.php';
     <!-- Slide-Over Drawer: Perform IQC Inspection                              -->
     <!-- ====================================================================== -->
     <div class="cust-drawer-overlay" id="iqcDrawerOverlay">
-        <div class="cust-drawer" style="max-width: 920px; width: 96%;">
+        <div class="cust-drawer" style="max-width: 980px; width: 96%;">
             <div class="cust-drawer-header">
                 <div class="cust-drawer-title-group">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -328,75 +333,69 @@ include_once 'viros_includes/viros_header.php';
             </div>
 
             <form id="iqcForm" class="cust-drawer-body cust-form-simple-body" style="padding-bottom: 30px;">
-                <div class="cust-form-block">
-                    <div class="cust-form-block-header">Inspection Header &amp; GRN Selection</div>
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="iqcNo">IQC Number</label>
-                            <input type="text" class="cust-form-input" id="iqcNo" name="iqcNo" placeholder="e.g. IQC-001">
-                        </div>
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="iqcDate">Inspection Date <span class="req">*</span></label>
-                            <input type="date" class="cust-form-input" id="iqcDate" name="iqcDate" value="<?= date('Y-m-d') ?>" required>
-                        </div>
-                    </div>
-
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="iqcGrnId">Select GRN Pending IQC <span class="req">*</span></label>
-                            <select class="cust-form-select" id="iqcGrnId" name="iqcGrnId" required>
-                                <option value="">-- Select GRN --</option>
-                                <?php foreach ($pendingGrnList as $g): ?>
-                                    <option value="<?= (int)$g['id'] ?>"><?= htmlspecialchars($g['grn_no']) ?> — <?= htmlspecialchars($g['customer_name'] ?? $g['customer_code']) ?> (Inward: <?= htmlspecialchars($g['inward_no']) ?>)</option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="iqcInspector">QC Inspector Name</label>
-                            <input type="text" class="cust-form-input" id="iqcInspector" name="iqcInspector" value="<?= htmlspecialchars($_SESSION['full_name'] ?? 'QC Inspector') ?>">
-                        </div>
-                    </div>
-                </div>
+                <input type="hidden" id="iqcId" name="iqcId" value="">
+                <input type="hidden" id="iqcInwardId" name="iqcInwardId" value="">
 
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Item-Wise Quality Checks (AQL / Visual / Solderability)</div>
-                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
-                        <table class="cust-table" style="font-size: 10.5px;">
-                            <thead>
-                                <tr style="background: #f8fafc;">
-                                    <th>Item &amp; Lot</th>
-                                    <th style="width: 65px;">Rec Qty</th>
-                                    <th style="width: 65px;">Sample</th>
-                                    <th style="width: 72px;">Accepted</th>
-                                    <th style="width: 70px;">Rejected</th>
-                                    <th style="width: 70px;">Visual</th>
-                                    <th style="width: 70px;">Solder</th>
-                                    <th style="width: 95px;">Decision</th>
-                                    <th style="width: 115px;">Reason</th>
-                                </tr>
-                            </thead>
-                            <tbody id="iqcItemsTableBody">
-                                <tr>
-                                    <td colspan="9" style="text-align: center; padding: 20px; color: #94a3b8;">
-                                        Select a GRN above to load items for quality inspection.
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div class="cust-form-block">
+                    <div class="cust-form-block-header">Scan Material Inward Barcode</div>
                     <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="iqcRemarks">Overall IQC Notes</label>
-                        <textarea class="cust-form-textarea" id="iqcRemarks" name="iqcRemarks" rows="2" placeholder="Optional CoA / RoHS / MSL observations..."></textarea>
+                        <label class="cust-form-label" for="iqcInwardScan">Scan Inward No <span class="req">*</span></label>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <input type="text" class="cust-form-input" id="iqcInwardScan" placeholder="Scan barcode and press Enter..." autocomplete="off" style="font-family: monospace; font-weight: 600; flex: 1;">
+                            <button type="button" class="cust-btn cust-btn-primary" id="loadInwardScanBtn" style="height: 32px; padding: 0 14px;">Lookup</button>
+                        </div>
+                    </div>
+                    <div id="iqcScannedInfo" style="display: none; margin-top: 8px; padding: 8px 10px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; font-size: 11px; color: #166534;"></div>
+                </div>
+
+                <div id="iqcDetailsSection" style="display: none;">
+                    <div class="cust-form-block">
+                        <div class="cust-form-block-header">Inspection Header</div>
+                        <input type="hidden" id="iqcNo" name="iqcNo" value="">
+                        <div class="cust-form-row">
+                            <div class="cust-form-group">
+                                <label class="cust-form-label" for="iqcDate">Inspection Date <span class="req">*</span></label>
+                                <input type="date" class="cust-form-input" id="iqcDate" name="iqcDate" value="<?= date('Y-m-d') ?>" required>
+                            </div>
+                            <div class="cust-form-group">
+                                <label class="cust-form-label" for="iqcInspector">QC Inspector Name</label>
+                                <input type="text" class="cust-form-input" id="iqcInspector" name="iqcInspector" value="<?= htmlspecialchars($_SESSION['full_name'] ?? 'QC Inspector') ?>">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="cust-form-block">
+                        <div class="cust-form-block-header">Item-Wise Quality Checks (AQL / Qty / Decision)</div>
+                        <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
+                            <table class="cust-table" style="font-size: 10.5px;">
+                                <thead>
+                                    <tr style="background: #f8fafc;">
+                                        <th>Item &amp; Lot</th>
+                                        <th style="width: 82px;">Rec Qty</th>
+                                        <th style="width: 88px;">Sample</th>
+                                        <th style="width: 95px;">Accepted</th>
+                                        <th style="width: 92px;">Rejected</th>
+                                        <th style="width: 105px;">Decision</th>
+                                        <th style="width: 165px;">Reason</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="iqcItemsTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="cust-form-block">
+                        <div class="cust-form-group full-width">
+                            <label class="cust-form-label" for="iqcRemarks">Overall IQC Notes</label>
+                            <textarea class="cust-form-textarea" id="iqcRemarks" name="iqcRemarks" rows="2" placeholder="Optional CoA / RoHS / MSL observations..."></textarea>
+                        </div>
                     </div>
                 </div>
             </form>
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="cancelDrawerBtn">Cancel</button>
-                <button type="submit" form="iqcForm" class="cust-btn cust-btn-primary" id="saveIqcBtn">Submit IQC Decision</button>
+                <button type="submit" form="iqcForm" class="cust-btn cust-btn-primary" id="saveIqcBtn" style="display: none;">Submit IQC Decision</button>
             </div>
         </div>
     </div>
@@ -421,9 +420,13 @@ include_once 'viros_includes/viros_header.php';
                 <div class="cust-view-block">
                     <div class="cust-view-block-header">Inspection Summary</div>
                     <div class="cust-view-grid">
-                        <div class="cust-view-cell">
+                        <div class="cust-view-cell" style="display: none;">
                             <span class="cust-view-lbl">IQC Number</span>
                             <span class="cust-view-txt" id="prevIqcNo" style="font-family: monospace; font-weight: 700;">-</span>
+                        </div>
+                        <div class="cust-view-cell">
+                            <span class="cust-view-lbl">Inward No</span>
+                            <span class="cust-view-txt" id="prevInwNo" style="font-family: monospace; font-weight: 700;">-</span>
                         </div>
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Overall Decision</span>
@@ -432,10 +435,6 @@ include_once 'viros_includes/viros_header.php';
                         <div class="cust-view-cell full-span">
                             <span class="cust-view-lbl">Customer</span>
                             <span class="cust-view-txt" id="prevCustomer" style="font-weight: 600;">-</span>
-                        </div>
-                        <div class="cust-view-cell">
-                            <span class="cust-view-lbl">GRN Ref</span>
-                            <span class="cust-view-txt" id="prevGrnNo" style="font-family: monospace;">-</span>
                         </div>
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Inspection Date</span>
@@ -462,7 +461,6 @@ include_once 'viros_includes/viros_header.php';
                                     <th>Rec</th>
                                     <th>Acc</th>
                                     <th>Rej</th>
-                                    <th>Visual / Solder</th>
                                     <th>Decision</th>
                                     <th>Reason</th>
                                 </tr>
@@ -475,6 +473,8 @@ include_once 'viros_includes/viros_header.php';
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="closeViewDrawerFooterBtn">Close</button>
+                <button type="button" class="cust-btn cust-btn-secondary" id="printIqcCertBtn">&#128424; Print IQC Certificate (A4)</button>
+                <button type="button" class="cust-btn cust-btn-primary" id="resolveHoldFromViewBtn" style="display: none;">Resolve Hold / Re-Inspect</button>
             </div>
         </div>
     </div>

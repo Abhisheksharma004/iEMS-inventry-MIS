@@ -75,6 +75,16 @@ if ($custStmt) {
     }
 }
 
+// 5. Fetch Active Racks from Rack Master
+$rackSql = "SELECT rack_code, rack_name, zone_name FROM [dbo].[ve_racks] WHERE status = 'active' ORDER BY rack_code ASC";
+$rackStmt = sqlsrv_query($conn, $rackSql);
+$racksList = [];
+if ($rackStmt) {
+    while ($rr = sqlsrv_fetch_array($rackStmt, SQLSRV_FETCH_ASSOC)) {
+        $racksList[] = $rr;
+    }
+}
+
 include_once 'viros_includes/viros_header.php';
 ?>
 
@@ -388,7 +398,12 @@ include_once 'viros_includes/viros_header.php';
 
                     <div class="cust-form-group full-width">
                         <label class="cust-form-label" for="newBinLocation">New Rack / Bin Location <span class="req">*</span></label>
-                        <input type="text" class="cust-form-input" id="newBinLocation" name="newBinLocation" placeholder="e.g. DRY-CAB-05 or RM-RACK-B2" required>
+                        <select class="cust-form-select" id="newBinLocation" name="newBinLocation" required>
+                            <option value="">-- Select Destination Rack --</option>
+                            <?php foreach ($racksList as $rk): ?>
+                                <option value="<?= htmlspecialchars($rk['rack_code']) ?>"><?= htmlspecialchars($rk['rack_code']) ?> — <?= htmlspecialchars($rk['rack_name']) ?><?= !empty($rk['zone_name']) ? ' (' . htmlspecialchars($rk['zone_name']) . ')' : '' ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
 
                     <div class="cust-form-group full-width">

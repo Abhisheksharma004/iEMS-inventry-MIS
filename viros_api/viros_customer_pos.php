@@ -207,8 +207,8 @@ if ($action === 'save') {
         $itemSql = "
             INSERT INTO [dbo].[ve_customer_po_items] (
                 po_id, line_no, part_id, part_number, bom_id, bom_code, ecn_version,
-                order_qty, produced_qty, dispatched_qty, schedule_date, line_remarks
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                order_qty, produced_qty, dispatched_qty, schedule_date
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ";
 
         foreach ($itemsList as $idx => $it) {
@@ -237,11 +237,10 @@ if ($action === 'save') {
             $schedDate  = !empty($it['schedule_date']) ? trim($it['schedule_date']) : null;
             $produced   = intval($it['produced_qty'] ?? 0);
             $dispatched = intval($it['dispatched_qty'] ?? 0);
-            $lineRem    = trim($it['line_remarks'] ?? '');
 
             $iStmt = sqlsrv_query($conn, $itemSql, [
                 $poId, $idx + 1, $partId, $partNumber, $bomId, $bomCode, $ecnVer,
-                $qty, $produced, $dispatched, $schedDate, $lineRem
+                $qty, $produced, $dispatched, $schedDate
             ]);
             if ($iStmt === false) throw new Exception('Failed to save PO line item #' . ($idx + 1));
         }

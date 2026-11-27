@@ -7,7 +7,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const viewDrawerOverlay = document.getElementById('viewBatchDrawerOverlay');
     const batchForm = document.getElementById('batchForm');
     const batchItemsTableBody = document.getElementById('batchItemsTableBody');
-    const iqcSelect = document.getElementById('batchIqcId');
+    const iqcIdInput = document.getElementById('batchIqcId');
+    const inwardScanInput = document.getElementById('batchInwardScan');
+    const loadBatchScanBtn = document.getElementById('loadBatchScanBtn');
+    const batchScannedInfo = document.getElementById('batchScannedInfo');
+    const batchDetailsSection = document.getElementById('batchDetailsSection');
+    const saveBatchBtn = document.getElementById('saveBatchBtn');
 
     const searchInput = document.getElementById('batchSearchInput');
     const customerFilter = document.getElementById('customerFilter');
@@ -18,6 +23,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const paginationControls = document.getElementById('paginationControls');
 
     let currentPage = 1;
+    let currentViewBatches = [];
     const rowsPerPage = 15;
 
     function escHtml(str) {
@@ -36,57 +42,105 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    if (iqcSelect) {
-        iqcSelect.addEventListener('change', function () {
-            const iqcId = this.value;
-            if (!iqcId) {
-                batchItemsTableBody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:#94a3b8;">Select an IQC inspection above to load passed items.</td></tr>';
-                return;
+    function setBatchDetailsVisible(show) {
+        if (batchDetailsSection) batchDetailsSection.style.display = show ? 'block' : 'none';
+        if (saveBatchBtn) saveBatchBtn.style.display = show ? 'inline-flex' : 'none';
+    }
+
+    function showBatchScanBanner(html, isError = false) {
+        if (!batchScannedInfo) return;
+        batchScannedInfo.style.display = 'block';
+        if (isError) {
+            batchScannedInfo.style.background = '#fef2f2';
+            batchScannedInfo.style.borderColor = '#fecaca';
+            batchScannedInfo.style.color = '#b91c1c';
+        } else {
+            batchScannedInfo.style.background = '#f0fdf4';
+            batchScannedInfo.style.borderColor = '#bbf7d0';
+            batchScannedInfo.style.color = '#166534';
+        }
+        batchScannedInfo.innerHTML = html;
+    }
+
+    function lookupBatchByScan(rawCode) {
+        const code = (rawCode || '').trim();
+        if (!code) {
+            showBatchScanBanner('Please scan or enter an Inward No.', true);
+            toast('Please scan or enter an Inward No.', 'error');
+            return;
+        }
+        fetch(`viros_api/viros_batch_barcodes.php?action=iqc_items&inward_no=${encodeURIComponent(code)}`)
+            .then(r => r.json())
+            .then(res => {
+                if (!res.status || !res.data) {
+                    const errMsg = res.message || 'Failed to load IQC items.';
+                    if (iqcIdInput) iqcIdInput.value = '';
+                    setBatchDetailsVisible(false);
+                    showBatchScanBanner(`<strong>Notice:</strong> ${escHtml(errMsg)}`, true);
+                    toast(errMsg, 'error');
+                    if (inwardScanInput) { inwardScanInput.focus(); inwardScanInput.select(); }
+                    return;
+                }
+                const d = res.data;
+                if (iqcIdInput) iqcIdInput.value = d.id;
+                if (inwardScanInput) inwardScanInput.value = d.inward_no || code;
+                showBatchScanBanner(`<strong>${escHtml(d.inward_no || code)}</strong> &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; IQC Decision: <strong>${escHtml((d.overall_decision || '').toUpperCase())}</strong>`, false);
+                const items = d.items || [];
+                batchItemsTableBody.innerHTML = '';
+                const racks = window.VIROS_RACKS || [];
+                const rackOpts = racks.length > 0
+                    ? racks.map(rk => `<option value="${escHtml(rk.rack_code)}">${escHtml(rk.rack_code)} — ${escHtml(rk.rack_name)}</option>`).join('')
+                    : '<option value="RM-RACK-A1">RM-RACK-A1</option>';
+                items.forEach(it => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'batch-putaway-row';
+                    tr.dataset.item = JSON.stringify(it);
+                    tr.innerHTML = `
+                        <td>
+                            <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}</div>
+                            <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)}</div>
+                        </td>
+                        <td style="font-family:monospace;">${escHtml(it.lot_batch_no || '-')}</td>
+                        <td><strong>${parseFloat(it.accepted_qty || 0)}</strong> ${escHtml(it.uom)}</td>
+                        <td>
+                            <select class="cust-form-select row-bin" style="height:26px;font-size:10.5px;">
+                                ${rackOpts}
+                            </select>
+                        </td>
+                    `;
+                    batchItemsTableBody.appendChild(tr);
+                    if (window.VirosDropdown) {
+                        tr.querySelectorAll('select:not([data-viros-upgraded="true"])').forEach(s => window.VirosDropdown.upgrade(s));
+                    }
+                });
+                setBatchDetailsVisible(true);
+            })
+            .catch(() => toast('Error loading IQC items.', 'error'));
+    }
+
+    if (inwardScanInput) {
+        inwardScanInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                lookupBatchByScan(this.value);
             }
-            fetch(`viros_api/viros_batch_barcodes.php?action=iqc_items&iqc_id=${iqcId}`)
-                .then(r => r.json())
-                .then(res => {
-                    if (!res.status || !res.data) {
-                        toast(res.message || 'Failed to load IQC items.', 'error');
-                        return;
-                    }
-                    const items = res.data.items || [];
-                    if (items.length === 0) {
-                        batchItemsTableBody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:#94a3b8;">No passed items in this IQC.</td></tr>';
-                        return;
-                    }
-                    batchItemsTableBody.innerHTML = '';
-                    items.forEach(it => {
-                        const tr = document.createElement('tr');
-                        tr.className = 'batch-putaway-row';
-                        tr.dataset.item = JSON.stringify(it);
-                        tr.innerHTML = `
-                            <td>
-                                <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}</div>
-                                <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)}</div>
-                            </td>
-                            <td style="font-family:monospace;">${escHtml(it.lot_batch_no || '-')}</td>
-                            <td><strong>${parseFloat(it.accepted_qty || 0)}</strong> ${escHtml(it.uom)}</td>
-                            <td>
-                                <input type="text" class="cust-form-input row-bin" value="RM-RACK-A1" placeholder="e.g. DRY-CAB-01" style="height:26px;font-size:10.5px;">
-                            </td>
-                        `;
-                        batchItemsTableBody.appendChild(tr);
-                    });
-                })
-                .catch(() => toast('Error loading IQC items.', 'error'));
         });
+    }
+    if (loadBatchScanBtn) {
+        loadBatchScanBtn.addEventListener('click', () => lookupBatchByScan(inwardScanInput?.value));
     }
 
     function openBatchDrawer() {
         if (!batchDrawerOverlay) return;
         batchDrawerOverlay.classList.add('open');
         document.body.style.overflow = 'hidden';
-        if (batchForm) {
-            batchForm.reset();
-            if (window.VirosDropdown) window.VirosDropdown.sync(batchForm);
-        }
-        batchItemsTableBody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:#94a3b8;">Select an IQC inspection above to load passed items.</td></tr>';
+        if (batchForm) batchForm.reset();
+        if (iqcIdInput) iqcIdInput.value = '';
+        if (inwardScanInput) inwardScanInput.value = '';
+        if (batchScannedInfo) batchScannedInfo.style.display = 'none';
+        if (batchItemsTableBody) batchItemsTableBody.innerHTML = '';
+        setBatchDetailsVisible(false);
+        setTimeout(() => inwardScanInput?.focus(), 120);
     }
 
     function closeBatchDrawer() {
@@ -94,43 +148,126 @@ document.addEventListener('DOMContentLoaded', function () {
         document.body.style.overflow = '';
     }
 
-    function openViewDrawer(id) {
+    function openViewDrawer(groupRow) {
         if (!viewDrawerOverlay) return;
-        fetch(`viros_api/viros_batch_barcodes.php?action=get&id=${id}`)
+        const qs = groupRow.iqc_id
+            ? `iqc_id=${encodeURIComponent(groupRow.iqc_id)}`
+            : `inward_no=${encodeURIComponent(groupRow.group_ref || '')}`;
+        fetch(`viros_api/viros_batch_barcodes.php?action=inward_batches&${qs}`)
             .then(r => r.json())
             .then(res => {
                 if (!res.status || !res.data) {
-                    toast(res.message || 'Failed to load batch.', 'error');
+                    toast(res.message || 'Failed to load batches.', 'error');
                     return;
                 }
                 const d = res.data;
-                document.getElementById('prevBarcode').textContent = d.batch_barcode;
-                document.getElementById('prevBin').textContent = d.bin_location;
-                document.getElementById('prevItem').textContent = `${d.item_name} (${d.item_code}) — Lot: ${d.lot_batch_no || '-'}`;
-                document.getElementById('prevCustomer').textContent = `${d.customer_name || d.customer_code} (${parseInt(d.inventory_locked) === 1 ? 'Locked' : 'Shared'})`;
-                document.getElementById('prevFifo').textContent = d.fifo_date_str || '-';
-                document.getElementById('prevQty').textContent = `${parseFloat(d.available_qty)} / ${parseFloat(d.initial_qty)} ${d.uom}`;
-                document.getElementById('prevRefs').textContent = `${d.iqc_no || '-'} / ${d.grn_no || '-'}`;
+                const batches = d.batches || [];
+                currentViewBatches = batches;
 
-                const ledger = d.ledger || [];
+                document.getElementById('prevBarcode').textContent = d.inward_no || '-';
+                document.getElementById('prevCustomer').textContent = `${d.customer_name || d.customer_code} (${parseInt(d.inventory_locked) === 1 ? 'Locked' : 'Shared'})`;
+                document.getElementById('prevBatchCount').textContent = `${batches.length} item batch(es)`;
+                document.getElementById('prevQty').textContent = `${parseFloat(d.total_available_qty || 0)} / ${parseFloat(d.total_initial_qty || 0)}`;
+
                 const tbody = document.getElementById('prevLedgerBody');
-                tbody.innerHTML = ledger.length === 0
-                    ? '<tr><td colspan="6" style="text-align:center;color:#94a3b8;">No ledger entries.</td></tr>'
-                    : ledger.map(l => `
+                tbody.innerHTML = batches.length === 0
+                    ? '<tr><td colspan="6" style="text-align:center;color:#94a3b8;">No batches found.</td></tr>'
+                    : batches.map(b => {
+                        const st = (b.batch_status || 'in_stock').toLowerCase();
+                        const bCls = st === 'in_stock' ? 'badge-active' : 'badge-inactive';
+                        const bJson = escHtml(JSON.stringify(b));
+                        return `
                         <tr>
-                            <td><span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-size:10px;padding:1px 5px;">${escHtml(l.txn_type)}</span></td>
-                            <td style="font-family:monospace;">${escHtml(l.txn_ref)}</td>
-                            <td style="color:#16a34a;font-weight:600;">${parseFloat(l.qty_in) > 0 ? '+' + parseFloat(l.qty_in) : '-'}</td>
-                            <td style="color:#dc2626;font-weight:600;">${parseFloat(l.qty_out) > 0 ? '-' + parseFloat(l.qty_out) : '-'}</td>
-                            <td><strong>${parseFloat(l.balance_qty)}</strong> ${escHtml(l.uom)}</td>
-                            <td style="font-size:10px;color:#64748b;">${escHtml(l.created_at_str)}</td>
-                        </tr>
-                    `).join('');
+                            <td style="font-family:monospace;font-weight:700;">${escHtml(b.batch_barcode)}</td>
+                            <td>
+                                <div style="font-weight:600;color:#0f172a;">${escHtml(b.item_name)}</div>
+                                <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(b.item_code)} &bull; Lot: ${escHtml(b.lot_batch_no || '-')}</div>
+                            </td>
+                            <td style="font-family:monospace;">${escHtml(b.bin_location)}</td>
+                            <td><strong>${parseFloat(b.available_qty)}</strong> / ${parseFloat(b.initial_qty)} ${escHtml(b.uom)}</td>
+                            <td><span class="cust-badge ${bCls}"><span class="cust-badge-dot"></span> ${escHtml(st.replace('_', ' ').toUpperCase())}</span></td>
+                            <td style="text-align:right;">
+                                <button type="button" class="cust-row-btn btn-print-single" data-batch="${bJson}" title="Print Label">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                                        <rect x="6" y="14" width="12" height="8"></rect>
+                                    </svg>
+                                </button>
+                            </td>
+                        </tr>`;
+                    }).join('');
 
                 viewDrawerOverlay.classList.add('open');
                 document.body.style.overflow = 'hidden';
             })
-            .catch(() => toast('Network error loading batch.', 'error'));
+            .catch(() => toast('Network error loading batches.', 'error'));
+    }
+
+    function printLabelsList(batches) {
+        if (!batches || batches.length === 0) return;
+        batches.forEach(b => {
+            const fd = new FormData();
+            fd.append('id', b.id);
+            fetch('viros_api/viros_batch_barcodes.php?action=mark_printed', { method: 'POST', body: fd });
+        });
+
+        const cards = batches.map(b => {
+            const qty = parseFloat(b.available_qty ?? b.initial_qty ?? 0);
+            const qtyStr = `${qty} ${b.uom || 'Nos'}`;
+            const qrSvg = typeof window.virosRenderQrSvg === 'function'
+                ? window.virosRenderQrSvg(b.batch_barcode, 76)
+                : '';
+            return `
+                <div class="lbl-card">
+                    <div class="lbl-qr">${qrSvg}</div>
+                    <div class="lbl-info">
+                        <div class="row"><strong>Batch:</strong> ${escHtml(b.batch_barcode)}</div>
+                        <div class="row"><strong>Item:</strong> ${escHtml(b.item_code)}</div>
+                        <div class="row"><strong>Qty:</strong> ${escHtml(qtyStr)}</div>
+                        <div class="row"><strong>Location:</strong> ${escHtml(b.bin_location || '-')}</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        const w = window.open('', '_blank', 'width=900,height=700');
+        w.document.write(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Batch Labels (${batches.length})</title>
+                <style>
+                    @page { size: 75mm 38mm; margin: 0; }
+                    * { box-sizing: border-box; }
+                    body { margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; color: #000; }
+                    .lbl-card {
+                        width: 75mm;
+                        height: 38mm;
+                        padding: 2.5mm 3mm;
+                        display: flex;
+                        align-items: center;
+                        gap: 2.5mm;
+                        border: 1px solid #cbd5e1;
+                        page-break-after: always;
+                        break-after: page;
+                    }
+                    .lbl-card:last-child { page-break-after: auto; break-after: auto; }
+                    .lbl-qr { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; }
+                    .lbl-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.4mm; }
+                    .row { font-size: 7.5pt; line-height: 1.25; font-weight: 700; word-break: break-word; }
+                    @media print {
+                        .lbl-card { border: none; }
+                    }
+                </style>
+            </head>
+            <body>
+                ${cards}
+                <script>window.onload = function(){ window.print(); };<\/script>
+            </body>
+            </html>
+        `);
+        w.document.close();
     }
 
     function closeViewDrawer() {
@@ -176,8 +313,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (batchForm) {
         batchForm.addEventListener('submit', function (e) {
             e.preventDefault();
-            if (!iqcSelect || !iqcSelect.value) {
-                toast('Please select an IQC inspection.', 'error');
+            if (!iqcIdInput || !iqcIdInput.value) {
+                toast('Please scan or enter a valid IQC-passed Inward No first.', 'error');
                 return;
             }
             const rows = batchItemsTableBody.querySelectorAll('.batch-putaway-row');
@@ -228,10 +365,35 @@ document.addEventListener('DOMContentLoaded', function () {
             const tr = e.target.closest('tr');
             if (!tr || tr.classList.contains('empty-state-row')) return;
             const b = JSON.parse(tr.dataset.batch || '{}');
-            if (e.target.closest('.btn-view')) openViewDrawer(b.id);
-            else if (e.target.closest('.btn-print')) printBatchLabel(b);
+            if (e.target.closest('.btn-view')) {
+                openViewDrawer(b);
+            } else if (e.target.closest('.btn-print')) {
+                const qs = b.iqc_id
+                    ? `iqc_id=${encodeURIComponent(b.iqc_id)}`
+                    : `inward_no=${encodeURIComponent(b.group_ref || '')}`;
+                fetch(`viros_api/viros_batch_barcodes.php?action=inward_batches&${qs}`)
+                    .then(r => r.json())
+                    .then(res => {
+                        if (res.status && res.data && res.data.batches) {
+                            printLabelsList(res.data.batches);
+                        } else {
+                            toast(res.message || 'No batches found.', 'error');
+                        }
+                    });
+            }
         });
     }
+
+    document.getElementById('prevLedgerBody')?.addEventListener('click', function (e) {
+        const btn = e.target.closest('.btn-print-single');
+        if (!btn) return;
+        const b = JSON.parse(btn.dataset.batch || '{}');
+        if (b.id) printLabelsList([b]);
+    });
+
+    document.getElementById('printAllBatchesBtn')?.addEventListener('click', () => {
+        if (currentViewBatches.length > 0) printLabelsList(currentViewBatches);
+    });
 
     // Filtering & Pagination
     function filterRows() {

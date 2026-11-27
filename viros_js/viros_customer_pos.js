@@ -83,7 +83,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         sortedParts.forEach(p => {
             const sel = String(p.id) === String(partId) ? 'selected' : '';
-            partOptions += `<option value="${p.id}" ${sel}>${escHtml(p.part_number)} — ${escHtml(p.part_name)} (${escHtml(p.customer_code)})</option>`;
+            partOptions += `<option value="${p.id}" ${sel}>${escHtml(p.part_number)} (${escHtml(p.customer_code)})</option>`;
         });
 
         const bomOptions = buildBomOptions(partId, bomId);
@@ -102,7 +102,6 @@ document.addEventListener('DOMContentLoaded', function () {
             </td>
             <td><input type="number" min="1" step="1" class="cust-form-input row-qty" value="${escHtml(qty)}" style="height: 26px; font-size: 10.5px;"></td>
             <td><input type="date" class="cust-form-input row-sched" value="${escHtml(sched)}" style="height: 26px; font-size: 10.5px;"></td>
-            <td><input type="text" class="cust-form-input row-rem" value="${escHtml(rem)}" placeholder="Notes..." style="height: 26px; font-size: 10.5px;"></td>
             <td style="text-align: center;">
                 <button type="button" class="btn-remove-po-row" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 14px;" title="Remove Line">&times;</button>
             </td>
@@ -279,9 +278,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 const bomId  = r.querySelector('.row-bom-select')?.value || '';
                 const qty    = r.querySelector('.row-qty')?.value || '0';
                 const sched  = r.querySelector('.row-sched')?.value || '';
-                const rem    = r.querySelector('.row-rem')?.value || '';
                 if (partId && parseInt(qty) > 0) {
-                    items.push({ part_id: partId, bom_id: bomId, order_qty: qty, schedule_date: sched, line_remarks: rem });
+                    items.push({ part_id: partId, bom_id: bomId, order_qty: qty, schedule_date: sched, line_remarks: '' });
                 }
             });
 
