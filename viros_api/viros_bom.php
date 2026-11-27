@@ -124,6 +124,49 @@ if ($action === 'get') {
     }
     $bom['ecn_logs'] = $logs;
 
+    // ECN Diff vs previous revision of same part & customer
+    $ecnDiff = null;
+    $prevStmt = sqlsrv_query(
+        $conn,
+        "SELECT TOP 1 id, bom_code, ecn_version FROM [dbo].[ve_boms] WHERE part_id = ? AND customer_code = ? AND id < ? ORDER BY id DESC",
+        [$bom['part_id'], $bom['customer_code'], $id]
+    );
+    $prevBom = $prevStmt ? sqlsrv_fetch_array($prevStmt, SQLSRV_FETCH_ASSOC) : null;
+    if ($prevBom) {
+        $pItemsStmt = sqlsrv_query($conn, "SELECT item_code, item_name, qty_per_pcb, uom FROM [dbo].[ve_bom_items] WHERE bom_id = ?", [(int)$prevBom['id']]);
+        $prevMap = [];
+        while ($pItemsStmt && $pr = sqlsrv_fetch_array($pItemsStmt, SQLSRV_FETCH_ASSOC)) {
+            $prevMap[$pr['item_code']] = $pr;
+        }
+        $curMap = [];
+        foreach ($bomItems as $ci) {
+            $curMap[$ci['item_code']] = $ci;
+        }
+        $changes = [];
+        foreach ($curMap as $code => $ci) {
+            if (!isset($prevMap[$code])) {
+                $changes[] = ['type' => 'added', 'item_code' => $code, 'item_name' => $ci['item_name'], 'new_qty' => floatval($ci['qty_per_pcb']), 'uom' => $ci['uom']];
+            } else {
+                $oldQ = floatval($prevMap[$code]['qty_per_pcb']);
+                $newQ = floatval($ci['qty_per_pcb']);
+                if (abs($oldQ - $newQ) > 0.00001) {
+                    $changes[] = ['type' => 'changed', 'item_code' => $code, 'item_name' => $ci['item_name'], 'old_qty' => $oldQ, 'new_qty' => $newQ, 'uom' => $ci['uom']];
+                }
+            }
+        }
+        foreach ($prevMap as $code => $pi) {
+            if (!isset($curMap[$code])) {
+                $changes[] = ['type' => 'removed', 'item_code' => $code, 'item_name' => $pi['item_name'], 'old_qty' => floatval($pi['qty_per_pcb']), 'uom' => $pi['uom']];
+            }
+        }
+        $ecnDiff = [
+            'prev_bom_code'    => $prevBom['bom_code'],
+            'prev_ecn_version' => $prevBom['ecn_version'],
+            'changes'          => $changes
+        ];
+    }
+    $bom['ecn_diff'] = $ecnDiff;
+
     echo json_encode(['status' => true, 'data' => $bom]);
     exit;
 }
@@ -303,7 +346,7 @@ if ($action === 'qc_approve') {
         exit;
     }
 
-    $stmt = sqlsrv_query($conn, "SELECT id, bom_code, part_id, ecn_version FROM [dbo].[ve_boms] WHERE id = ?", [$id]);
+    $stmt = sqlsrv_query($conn, "SELECT id, bom_code, part_id, customer_code, ecn_version FROM [dbo].[ve_boms] WHERE id = ?", [$id]);
     $bom = $stmt ? sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC) : null;
     if (!$bom) {
         http_response_code(404);
@@ -328,12 +371,83 @@ if ($action === 'qc_approve') {
         );
 
         sqlsrv_commit($conn);
-        echo json_encode(['status' => true, 'message' => "BOM {$bom['bom_code']} ({$bom['ecn_version']}) QC Approved & Locked."]);
+
+        // Count open POs still pointing to older BOM revisions for this part & customer
+        $poCntStmt = sqlsrv_query($conn, "
+            SELECT COUNT(DISTINCT po.id) AS cnt
+            FROM [dbo].[ve_customer_po_items] pi
+            INNER JOIN [dbo].[ve_customer_pos] po ON pi.po_id = po.id
+            INNER JOIN [dbo].[ve_boms] ob ON pi.bom_id = ob.id
+            WHERE po.po_status IN ('open', 'in_progress')
+              AND ob.part_id = ? AND ob.customer_code = ? AND ob.id <> ?
+        ", [$bom['part_id'], $bom['customer_code'], $id]);
+        $oldPoCount = ($poCntStmt && $cr = sqlsrv_fetch_array($poCntStmt, SQLSRV_FETCH_ASSOC)) ? (int)$cr['cnt'] : 0;
+
+        echo json_encode([
+            'status'       => true,
+            'message'      => "BOM {$bom['bom_code']} ({$bom['ecn_version']}) QC Approved & Locked.",
+            'bom_id'       => $id,
+            'old_po_count' => $oldPoCount
+        ]);
     } catch (Exception $e) {
         sqlsrv_rollback($conn);
         http_response_code(500);
         echo json_encode(['status' => false, 'message' => $e->getMessage()]);
     }
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 7B. POST: Upgrade Open POs to Latest Approved BOM (or specific BOM ID)
+// --------------------------------------------------------------------------
+if ($action === 'upgrade_open_pos') {
+    $bomId = intval($_POST['bom_id'] ?? 0);
+    $poId  = intval($_POST['po_id'] ?? 0);
+
+    if ($bomId > 0) {
+        $bStmt = sqlsrv_query($conn, "SELECT id, bom_code, part_id, customer_code, ecn_version FROM [dbo].[ve_boms] WHERE id = ? AND qc_status = 'approved' AND status = 'active'", [$bomId]);
+        $bom = $bStmt ? sqlsrv_fetch_array($bStmt, SQLSRV_FETCH_ASSOC) : null;
+        if (!$bom) {
+            http_response_code(400);
+            echo json_encode(['status' => false, 'message' => 'Active Approved BOM not found.']);
+            exit;
+        }
+        $upStmt = sqlsrv_query($conn, "
+            UPDATE pi
+            SET pi.bom_id = ?, pi.bom_code = ?
+            FROM [dbo].[ve_customer_po_items] pi
+            INNER JOIN [dbo].[ve_customer_pos] po ON pi.po_id = po.id
+            INNER JOIN [dbo].[ve_boms] ob ON pi.bom_id = ob.id
+            WHERE po.po_status IN ('open', 'in_progress')
+              AND ob.part_id = ? AND ob.customer_code = ? AND ob.id <> ?
+        ", [$bom['id'], $bom['bom_code'], $bom['part_id'], $bom['customer_code'], $bom['id']]);
+        $rows = $upStmt ? sqlsrv_rows_affected($upStmt) : 0;
+        echo json_encode(['status' => true, 'message' => "Upgraded {$rows} Open PO line(s) to {$bom['bom_code']} ({$bom['ecn_version']}).", 'updated_count' => $rows]);
+        exit;
+    }
+
+    if ($poId > 0) {
+        $upStmt = sqlsrv_query($conn, "
+            UPDATE pi
+            SET pi.bom_id = nb.id, pi.bom_code = nb.bom_code
+            FROM [dbo].[ve_customer_po_items] pi
+            INNER JOIN [dbo].[ve_boms] ob ON pi.bom_id = ob.id
+            CROSS APPLY (
+                SELECT TOP 1 b2.id, b2.bom_code
+                FROM [dbo].[ve_boms] b2
+                WHERE b2.part_id = ob.part_id AND b2.customer_code = ob.customer_code
+                  AND b2.status = 'active' AND b2.qc_status = 'approved'
+                ORDER BY b2.id DESC
+            ) nb
+            WHERE pi.po_id = ? AND ob.id <> nb.id
+        ", [$poId]);
+        $rows = $upStmt ? sqlsrv_rows_affected($upStmt) : 0;
+        echo json_encode(['status' => true, 'message' => "Upgraded {$rows} PO line(s) to latest Approved BOM.", 'updated_count' => $rows]);
+        exit;
+    }
+
+    http_response_code(400);
+    echo json_encode(['status' => false, 'message' => 'BOM ID or PO ID required.']);
     exit;
 }
 

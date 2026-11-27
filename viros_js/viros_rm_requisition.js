@@ -84,11 +84,31 @@ document.addEventListener('DOMContentLoaded', function () {
 
     poItemSelect?.addEventListener('change', function () {
         const opt = this.options[this.selectedIndex];
+        const warnBox = document.getElementById('poEcnWarningBanner');
+        if (warnBox) { warnBox.style.display = 'none'; warnBox.innerHTML = ''; }
+
         if (opt && opt.dataset.bomId) {
             bomSelect.value = opt.dataset.bomId;
             if (opt.dataset.qty) pcbQtyInput.value = parseFloat(opt.dataset.qty);
             if (window.VirosDropdown && reqForm) window.VirosDropdown.sync(reqForm);
             loadBomPreview();
+
+            if (opt.dataset.latestBomId && parseInt(opt.dataset.latestBomId) > 0) {
+                if (warnBox) {
+                    warnBox.innerHTML = `
+                        <span>&#9888; This PO uses superseded BOM (<strong>${escHtml(opt.dataset.ecn || 'Old')}</strong>). Latest Approved ECN is <strong>${escHtml(opt.dataset.latestBomCode)} (${escHtml(opt.dataset.latestEcn)})</strong>.</span>
+                        <button type="button" class="cust-btn cust-btn-primary" id="switchToLatestBomBtn" style="height:24px;font-size:10.5px;padding:0 10px;">Switch to ${escHtml(opt.dataset.latestEcn)}</button>
+                    `;
+                    warnBox.style.display = 'flex';
+                    document.getElementById('switchToLatestBomBtn')?.addEventListener('click', () => {
+                        bomSelect.value = opt.dataset.latestBomId;
+                        if (window.VirosDropdown && reqForm) window.VirosDropdown.sync(reqForm);
+                        loadBomPreview();
+                        warnBox.style.display = 'none';
+                        toast(`Switched to ${opt.dataset.latestBomCode} (${opt.dataset.latestEcn})`, 'success');
+                    });
+                }
+            }
         }
     });
     bomSelect?.addEventListener('change', loadBomPreview);
@@ -175,11 +195,15 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('issueDrawerTitle').textContent = scanBlock
             ? `Scan & Issue RM — ${d.req_no}`
             : `RM Requisition Details — ${d.req_no}`;
+        const ecnAlertHtml = d.newer_bom_code
+            ? `<div style="margin-top:6px;padding:6px 9px;background:#fffbeb;border:1px solid #fde68a;color:#b45309;border-radius:4px;font-size:11px;font-weight:600;">&#9888; ECN Alert: This requisition uses ${escHtml(d.bom_code)} (${escHtml(d.ecn_version || '')}), which is superseded by <strong>${escHtml(d.newer_bom_code)} (${escHtml(d.newer_ecn_version)})</strong>.</div>`
+            : '';
         document.getElementById('issueReqSummary').innerHTML = `
             <strong>${escHtml(d.req_no)}</strong> &bull; Part: <strong>${escHtml(d.part_number)}</strong> (${escHtml(d.bom_code)}) &bull;
             Target: <strong>${parseFloat(d.target_pcb_qty)} PCBs</strong> &bull;
             Floor: <strong>${escHtml(d.target_floor)}</strong> &bull;
             Customer: <strong>${escHtml(d.customer_name || d.customer_code)}</strong>
+            ${ecnAlertHtml}
         `;
 
         if (scanBlock) scanBlock.style.display = d.req_status === 'issued' ? 'none' : 'block';

@@ -253,6 +253,7 @@ include_once 'viros_includes/viros_header.php';
                                 <th>ECN Ver</th>
                                 <th>Line Items</th>
                                 <th>QC Status</th>
+                                <th>BOM Status</th>
                                 <th>Lock State</th>
                                 <th class="col-actions">Actions</th>
                             </tr>
@@ -260,7 +261,7 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="bomTableBody">
                             <?php if (empty($boms)): ?>
                                 <tr class="empty-state-row">
-                                    <td colspan="8" style="text-align: center; padding: 36px 20px; color: #64748b;">
+                                    <td colspan="9" style="text-align: center; padding: 36px 20px; color: #64748b;">
                                         No BOM records found. Click <strong>"New BOM"</strong> to create a customer Bill of Materials.
                                     </td>
                                 </tr>
@@ -271,6 +272,9 @@ include_once 'viros_includes/viros_header.php';
                                     $rowJson = htmlspecialchars(json_encode($b), ENT_QUOTES, 'UTF-8');
                                     $qcBadgeClass = $qc === 'approved' ? 'badge-active' : ($qc === 'rejected' ? 'badge-inactive' : 'badge-on-hold');
                                     $qcLabel = $qc === 'approved' ? 'QC Approved' : ($qc === 'rejected' ? 'QC Rejected' : 'Pending QC');
+                                    $bomSt = strtolower($b['status'] ?? 'active');
+                                    $bomStClass = $bomSt === 'active' ? 'badge-active' : 'badge-inactive';
+                                    $bomStLabel = $bomSt === 'active' ? 'Active' : 'Inactive';
                                 ?>
                                 <tr data-customer="<?= strtolower(htmlspecialchars($b['customer_code'])) ?>" data-qc="<?= htmlspecialchars($qc) ?>" data-bom='<?= $rowJson ?>'>
                                     <td><span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px; font-weight: 700;"><?= htmlspecialchars($b['bom_code']) ?></span></td>
@@ -290,6 +294,9 @@ include_once 'viros_includes/viros_header.php';
                                     </td>
                                     <td>
                                         <span class="cust-badge <?= $qcBadgeClass ?>"><span class="cust-badge-dot"></span> <?= $qcLabel ?></span>
+                                    </td>
+                                    <td>
+                                        <span class="cust-badge <?= $bomStClass ?>"><span class="cust-badge-dot"></span> <?= $bomStLabel ?></span>
                                     </td>
                                     <td>
                                         <?php if ($locked): ?>
@@ -477,9 +484,9 @@ include_once 'viros_includes/viros_header.php';
                         Pending Quality Team verification on BOM QC Approval screen.
                     </div>
                     <div style="display: flex; gap: 6px;">
-                        <button type="button" class="cust-btn cust-btn-primary" id="btnNewEcn" style="display: none; height: 26px; font-size: 11px;">
-                            + New ECN Revision
-                        </button>
+                        <a href="bom_ecn.php" class="cust-btn cust-btn-secondary" style="height: 26px; font-size: 11px; text-decoration: none;">
+                            Manage ECN Revisions &rarr;
+                        </a>
                     </div>
                 </div>
 
@@ -521,6 +528,9 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                     </div>
                 </div>
+
+                <!-- ECN Diff vs Previous Revision -->
+                <div class="cust-view-block" id="prevEcnDiffBox" style="display: none;"></div>
 
                 <!-- Line Items Preview -->
                 <div class="cust-view-block">

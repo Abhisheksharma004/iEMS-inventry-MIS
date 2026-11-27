@@ -355,6 +355,9 @@ include_once 'viros_includes/viros_header.php';
                     </div>
                 </div>
 
+                <!-- ECN Diff vs Previous Revision -->
+                <div class="cust-view-block" id="prevEcnDiffBox" style="display: none;"></div>
+
                 <!-- Line Items -->
                 <div class="cust-view-block">
                     <div class="cust-view-block-header">BOM Line Items (<span id="prevItemsCount">0</span>)</div>

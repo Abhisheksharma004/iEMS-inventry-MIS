@@ -121,7 +121,7 @@ $page_title = $page_title ?? '';
         </li>
 
         <!-- 3. BOM & Orders (Customer Requirements & Revisions) -->
-        <li class="menu-item <?= in_array($page_title, ['BOM & ECN', 'Customer POs']) ? 'open' : '' ?>" id="ordersMenu">
+        <li class="menu-item <?= in_array($page_title, ['BOM & ECN', 'BOM ECN', 'Customer POs']) ? 'open' : '' ?>" id="ordersMenu">
             <div class="menu-link" onclick="toggleSubmenu('ordersMenu')" title="BOM &amp; Orders">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -148,7 +148,16 @@ $page_title = $page_title ?? '';
                             <polyline points="3 12 4 13 6 11"></polyline>
                             <polyline points="3 18 4 19 6 17"></polyline>
                         </svg>
-                        <span>Customer BOM &amp; ECN</span>
+                        <span>Customer BOM</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="bom_ecn.php" class="submenu-link <?= ($page_title === 'BOM ECN') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 20h9"></path>
+                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                        </svg>
+                        <span>ECN</span>
                     </a>
                 </li>
                 <li>

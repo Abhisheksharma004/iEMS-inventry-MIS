@@ -27,9 +27,18 @@ $issuedReqs  = (int)($stats['issued_reqs'] ?? 0);
 // 2. Fetch Requisitions List
 $reqSql = "
     SELECT r.*, CONVERT(VARCHAR(10), r.req_date, 120) AS req_date_str, c.customer_name,
-           (SELECT COUNT(*) FROM [dbo].[ve_rm_requisition_items] ri WHERE ri.req_id = r.id) AS line_count
+           (SELECT COUNT(*) FROM [dbo].[ve_rm_requisition_items] ri WHERE ri.req_id = r.id) AS line_count,
+           b.status AS bom_status,
+           (
+               SELECT TOP 1 b2.bom_code + ' (' + b2.ecn_version + ')'
+               FROM [dbo].[ve_boms] b2
+               WHERE b2.part_id = b.part_id AND b2.customer_code = b.customer_code
+                 AND b2.status = 'active' AND b2.qc_status = 'approved' AND b2.id > b.id
+               ORDER BY b2.id DESC
+           ) AS newer_bom_label
     FROM [dbo].[ve_rm_requisitions] r
     LEFT JOIN [dbo].[ve_customers] c ON r.customer_code = c.customer_code
+    LEFT JOIN [dbo].[ve_boms] b ON r.bom_id = b.id
     ORDER BY r.id DESC
 ";
 $reqStmt = sqlsrv_query($conn, $reqSql);
@@ -40,14 +49,23 @@ if ($reqStmt) {
     }
 }
 
-// 3. Fetch Open PO Line Items (with Approved BOM)
+// 3. Fetch Open PO Line Items (with Approved BOM + check if newer ECN exists)
 $poSql = "
     SELECT pi.id AS po_item_id, p.po_number, p.customer_code, c.customer_name,
-           pi.bom_id, pi.bom_code, pi.part_number, pi.order_qty
+           pi.bom_id, pi.bom_code, pi.part_number, pi.order_qty,
+           b.status AS bom_status, b.ecn_version,
+           nb.id AS latest_bom_id, nb.bom_code AS latest_bom_code, nb.ecn_version AS latest_ecn_version
     FROM [dbo].[ve_customer_po_items] pi
     INNER JOIN [dbo].[ve_customer_pos] p ON pi.po_id = p.id
     INNER JOIN [dbo].[ve_boms] b ON pi.bom_id = b.id
     LEFT JOIN [dbo].[ve_customers] c ON p.customer_code = c.customer_code
+    OUTER APPLY (
+        SELECT TOP 1 b2.id, b2.bom_code, b2.ecn_version
+        FROM [dbo].[ve_boms] b2
+        WHERE b2.part_id = b.part_id AND b2.customer_code = b.customer_code
+          AND b2.status = 'active' AND b2.qc_status = 'approved' AND b2.id <> b.id
+        ORDER BY b2.id DESC
+    ) nb
     WHERE p.po_status IN ('open', 'in_progress') AND b.qc_status = 'approved'
     ORDER BY p.id DESC, pi.line_no ASC
 ";
@@ -231,6 +249,9 @@ include_once 'viros_includes/viros_header.php';
                                     <td>
                                         <div style="font-family:monospace;font-weight:600;"><?= htmlspecialchars($rq['po_number'] ?: 'Direct BOM') ?></div>
                                         <div style="font-size:10px;color:#64748b;font-family:monospace;"><?= htmlspecialchars($rq['bom_code']) ?> (<?= (int)$rq['line_count'] ?> items)</div>
+                                        <?php if ($st === 'pending_issue' && !empty($rq['newer_bom_label'])): ?>
+                                            <div style="margin-top:2px;"><span class="cust-badge" style="background:#fffbeb;border:1px solid #fde68a;color:#b45309;font-size:9.5px;padding:1px 5px;">&#9888; New ECN: <?= htmlspecialchars($rq['newer_bom_label']) ?></span></div>
+                                        <?php endif; ?>
                                     </td>
                                     <td style="font-family:monospace;font-weight:600;"><?= htmlspecialchars($rq['part_number']) ?></td>
                                     <td>
@@ -313,8 +334,15 @@ include_once 'viros_includes/viros_header.php';
                             <select class="cust-form-select" id="reqPoItemId" name="poItemId">
                                 <option value="">-- Direct BOM (No PO) --</option>
                                 <?php foreach ($poItems as $pi): ?>
-                                    <option value="<?= (int)$pi['po_item_id'] ?>" data-bom-id="<?= (int)$pi['bom_id'] ?>" data-qty="<?= (float)$pi['order_qty'] ?>">
-                                        <?= htmlspecialchars($pi['po_number']) ?> — <?= htmlspecialchars($pi['part_number']) ?> (Order: <?= (float)$pi['order_qty'] ?>)
+                                    <option value="<?= (int)$pi['po_item_id'] ?>"
+                                            data-bom-id="<?= (int)$pi['bom_id'] ?>"
+                                            data-qty="<?= (float)$pi['order_qty'] ?>"
+                                            data-bom-status="<?= htmlspecialchars($pi['bom_status'] ?? 'active') ?>"
+                                            data-ecn="<?= htmlspecialchars($pi['ecn_version'] ?? '') ?>"
+                                            data-latest-bom-id="<?= (int)($pi['latest_bom_id'] ?? 0) ?>"
+                                            data-latest-bom-code="<?= htmlspecialchars($pi['latest_bom_code'] ?? '') ?>"
+                                            data-latest-ecn="<?= htmlspecialchars($pi['latest_ecn_version'] ?? '') ?>">
+                                        <?= htmlspecialchars($pi['po_number']) ?> — <?= htmlspecialchars($pi['part_number']) ?> (Order: <?= (float)$pi['order_qty'] ?>)<?= !empty($pi['latest_bom_id']) ? ' [⚠ Old BOM ' . htmlspecialchars($pi['ecn_version']) . ']' : '' ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -329,6 +357,8 @@ include_once 'viros_includes/viros_header.php';
                             </select>
                         </div>
                     </div>
+
+                    <div id="poEcnWarningBanner" style="display:none;margin-top:8px;padding:8px 10px;border-radius:4px;font-size:11px;background:#fffbeb;border:1px solid #fde68a;color:#b45309;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"></div>
 
                     <div class="cust-form-row">
                         <div class="cust-form-group">

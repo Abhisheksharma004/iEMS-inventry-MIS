@@ -81,6 +81,28 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (qcInfoText) qcInfoText.textContent = 'Verify BOM components, MPN/Spec, Designators & Qty/PCB before locking.';
                 }
 
+                const diffBox = document.getElementById('prevEcnDiffBox');
+                if (diffBox) {
+                    const diff = d.ecn_diff;
+                    if (diff && Array.isArray(diff.changes)) {
+                        const rowsHtml = diff.changes.length === 0
+                            ? '<div style="color:#64748b;font-size:11px;">No component/quantity differences vs ' + escHtml(diff.prev_bom_code) + ' (' + escHtml(diff.prev_ecn_version) + ').</div>'
+                            : diff.changes.map(ch => {
+                                if (ch.type === 'added') {
+                                    return `<div style="padding:3px 0;font-size:11px;color:#166534;"><strong>+ ADDED:</strong> ${escHtml(ch.item_name)} (<code>${escHtml(ch.item_code)}</code>) &mdash; ${ch.new_qty} ${escHtml(ch.uom)}</div>`;
+                                } else if (ch.type === 'removed') {
+                                    return `<div style="padding:3px 0;font-size:11px;color:#b91c1c;"><strong>- REMOVED:</strong> ${escHtml(ch.item_name)} (<code>${escHtml(ch.item_code)}</code>) &mdash; was ${ch.old_qty} ${escHtml(ch.uom)}</div>`;
+                                }
+                                return `<div style="padding:3px 0;font-size:11px;color:#b45309;"><strong>~ QTY CHANGED:</strong> ${escHtml(ch.item_name)} (<code>${escHtml(ch.item_code)}</code>) &mdash; ${ch.old_qty} &rarr; <strong>${ch.new_qty}</strong> ${escHtml(ch.uom)}</div>`;
+                            }).join('');
+                        diffBox.innerHTML = `<div class="cust-view-block-header">ECN Changes vs ${escHtml(diff.prev_bom_code)} (${escHtml(diff.prev_ecn_version)})</div><div style="background:#fffbeb;border:1px solid #fde68a;border-radius:4px;padding:8px 10px;">${rowsHtml}</div>`;
+                        diffBox.style.display = 'block';
+                    } else {
+                        diffBox.style.display = 'none';
+                        diffBox.innerHTML = '';
+                    }
+                }
+
                 const items = d.items || [];
                 document.getElementById('prevItemsCount').textContent = items.length;
                 const tbody = document.getElementById('prevItemsTableBody');
@@ -296,6 +318,19 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(res => {
                 if (res.status) {
                     toast(res.message, 'success');
+                    if (res.old_po_count && parseInt(res.old_po_count) > 0) {
+                        if (confirm(`${res.old_po_count} Open PO(s) are still using an older BOM revision.\n\nDo you want to upgrade those Open POs to ${currentViewBom.bom_code} (${currentViewBom.ecn_version}) now?`)) {
+                            const ufd = new FormData();
+                            ufd.append('bom_id', res.bom_id || currentViewBom.id);
+                            fetch('viros_api/viros_bom.php?action=upgrade_open_pos', { method: 'POST', body: ufd })
+                                .then(r2 => r2.json())
+                                .then(res2 => {
+                                    if (res2.status) toast(res2.message, 'success');
+                                    setTimeout(() => location.reload(), 700);
+                                });
+                            return;
+                        }
+                    }
                     setTimeout(() => location.reload(), 700);
                 } else toast(res.message || 'Approval failed.', 'error');
             });

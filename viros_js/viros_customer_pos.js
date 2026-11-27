@@ -319,7 +319,22 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!tr || tr.classList.contains('empty-state-row')) return;
             const po = JSON.parse(tr.dataset.po || '{}');
 
-            if (e.target.closest('.btn-view')) {
+            if (e.target.closest('.btn-upgrade-po-ecn')) {
+                if (!confirm(`Upgrade PO "${po.po_number}" to latest Approved BOM ECN revision?`)) return;
+                const fd = new FormData();
+                fd.append('po_id', po.id);
+                fetch('viros_api/viros_bom.php?action=upgrade_open_pos', { method: 'POST', body: fd })
+                    .then(r => r.json())
+                    .then(res => {
+                        if (res.status) {
+                            toast(res.message, 'success');
+                            setTimeout(() => location.reload(), 650);
+                        } else {
+                            toast(res.message || 'Upgrade failed.', 'error');
+                        }
+                    })
+                    .catch(() => toast('Network error upgrading PO.', 'error'));
+            } else if (e.target.closest('.btn-view')) {
                 openViewDrawer(po.id);
             } else if (e.target.closest('.btn-edit')) {
                 openPoDrawer('edit', po.id);

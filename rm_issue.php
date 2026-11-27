@@ -27,9 +27,17 @@ $issuedReqs  = (int)($stats['issued_reqs'] ?? 0);
 // 2. Fetch Requisitions List (only Partial / Fully Issued — pending requests stay hidden until scanned)
 $reqSql = "
     SELECT r.*, CONVERT(VARCHAR(10), r.req_date, 120) AS req_date_str, c.customer_name,
-           (SELECT COUNT(*) FROM [dbo].[ve_rm_requisition_items] ri WHERE ri.req_id = r.id) AS line_count
+           (SELECT COUNT(*) FROM [dbo].[ve_rm_requisition_items] ri WHERE ri.req_id = r.id) AS line_count,
+           (
+               SELECT TOP 1 b2.bom_code + ' (' + b2.ecn_version + ')'
+               FROM [dbo].[ve_boms] b2
+               WHERE b2.part_id = b.part_id AND b2.customer_code = b.customer_code
+                 AND b2.status = 'active' AND b2.qc_status = 'approved' AND b2.id > b.id
+               ORDER BY b2.id DESC
+           ) AS newer_bom_label
     FROM [dbo].[ve_rm_requisitions] r
     LEFT JOIN [dbo].[ve_customers] c ON r.customer_code = c.customer_code
+    LEFT JOIN [dbo].[ve_boms] b ON r.bom_id = b.id
     WHERE r.req_status IN ('partial_issued', 'issued')
     ORDER BY CASE WHEN r.req_status = 'issued' THEN 1 ELSE 0 END ASC, r.id DESC
 ";
@@ -200,6 +208,9 @@ include_once 'viros_includes/viros_header.php';
                                     <td>
                                         <div style="font-family:monospace;font-weight:600;"><?= htmlspecialchars($rq['po_number'] ?: 'Direct BOM') ?></div>
                                         <div style="font-size:10px;color:#64748b;font-family:monospace;"><?= htmlspecialchars($rq['bom_code']) ?> (<?= (int)$rq['line_count'] ?> items)</div>
+                                        <?php if (!empty($rq['newer_bom_label'])): ?>
+                                            <div style="margin-top:2px;"><span class="cust-badge" style="background:#fffbeb;border:1px solid #fde68a;color:#b45309;font-size:9.5px;padding:1px 5px;">&#9888; New ECN: <?= htmlspecialchars($rq['newer_bom_label']) ?></span></div>
+                                        <?php endif; ?>
                                     </td>
                                     <td style="font-family:monospace;font-weight:600;"><?= htmlspecialchars($rq['part_number']) ?></td>
                                     <td>

@@ -91,11 +91,19 @@ if ($action === 'get') {
 
     $rStmt = sqlsrv_query($conn, "
         SELECT r.*, CONVERT(VARCHAR(10), r.req_date, 120) AS req_date_str, c.customer_name,
-               b.part_id, p.part_name
+               b.part_id, b.status AS bom_status, b.ecn_version, p.part_name,
+               nb.bom_code AS newer_bom_code, nb.ecn_version AS newer_ecn_version
         FROM [dbo].[ve_rm_requisitions] r
         LEFT JOIN [dbo].[ve_customers] c ON r.customer_code = c.customer_code
         LEFT JOIN [dbo].[ve_boms] b ON r.bom_id = b.id
         LEFT JOIN [dbo].[ve_parts] p ON b.part_id = p.id
+        OUTER APPLY (
+            SELECT TOP 1 b2.bom_code, b2.ecn_version
+            FROM [dbo].[ve_boms] b2
+            WHERE b2.part_id = b.part_id AND b2.customer_code = b.customer_code
+              AND b2.status = 'active' AND b2.qc_status = 'approved' AND b2.id > b.id
+            ORDER BY b2.id DESC
+        ) nb
         WHERE {$whereField}
     ", [$whereVal]);
     $req = $rStmt ? sqlsrv_fetch_array($rStmt, SQLSRV_FETCH_ASSOC) : null;

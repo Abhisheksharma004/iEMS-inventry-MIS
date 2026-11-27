@@ -36,7 +36,18 @@ $poSql = "
         (SELECT COUNT(*) FROM [dbo].[ve_customer_po_items] pi WHERE pi.po_id = po.id) AS line_count,
         ISNULL((SELECT SUM(order_qty) FROM [dbo].[ve_customer_po_items] pi WHERE pi.po_id = po.id), 0) AS total_order_qty,
         ISNULL((SELECT SUM(produced_qty) FROM [dbo].[ve_customer_po_items] pi WHERE pi.po_id = po.id), 0) AS total_produced_qty,
-        ISNULL((SELECT SUM(dispatched_qty) FROM [dbo].[ve_customer_po_items] pi WHERE pi.po_id = po.id), 0) AS total_dispatched_qty
+        ISNULL((SELECT SUM(dispatched_qty) FROM [dbo].[ve_customer_po_items] pi WHERE pi.po_id = po.id), 0) AS total_dispatched_qty,
+        (
+            SELECT COUNT(*)
+            FROM [dbo].[ve_customer_po_items] pi
+            INNER JOIN [dbo].[ve_boms] ob ON pi.bom_id = ob.id
+            WHERE pi.po_id = po.id AND po.po_status IN ('open', 'in_progress') AND ob.status = 'inactive'
+              AND EXISTS (
+                  SELECT 1 FROM [dbo].[ve_boms] nb
+                  WHERE nb.part_id = ob.part_id AND nb.customer_code = ob.customer_code
+                    AND nb.status = 'active' AND nb.qc_status = 'approved' AND nb.id <> ob.id
+              )
+        ) AS ecn_outdated_count
     FROM [dbo].[ve_customer_pos] po
     LEFT JOIN [dbo].[ve_customers] c ON po.customer_code = c.customer_code
     ORDER BY po.id DESC
@@ -286,6 +297,13 @@ include_once 'viros_includes/viros_header.php';
                                     </td>
                                     <td>
                                         <span class="cust-badge <?= $stClass ?>"><span class="cust-badge-dot"></span> <?= htmlspecialchars($stLabel) ?></span>
+                                        <?php if (!empty($po['ecn_outdated_count'])): ?>
+                                            <div style="margin-top: 4px;">
+                                                <button type="button" class="cust-badge btn-upgrade-po-ecn" style="background:#fffbeb;border:1px solid #fde68a;color:#b45309;font-size:9.5px;padding:1px 6px;cursor:pointer;" title="Click to upgrade PO to latest Approved BOM ECN">
+                                                    &#9888; New ECN Available (Upgrade)
+                                                </button>
+                                            </div>
+                                        <?php endif; ?>
                                     </td>
                                     <td style="text-align: right;">
                                         <div class="cust-actions-cell" style="justify-content: flex-end;">
