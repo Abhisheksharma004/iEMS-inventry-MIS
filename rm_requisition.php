@@ -98,7 +98,7 @@ include_once 'viros_includes/viros_header.php';
                     <span class="cust-breadcrumb-separator">/</span>
                     <span class="cust-breadcrumb-link">Production (MES)</span>
                     <span class="cust-breadcrumb-separator">/</span>
-                    <span class="cust-breadcrumb-current">RM Requisition &amp; FIFO Issue</span>
+                    <span class="cust-breadcrumb-current">RM Requisition</span>
                     <span class="cust-badge-count"><?= number_format($totalReqs) ?> Requisitions</span>
                 </div>
 
@@ -241,9 +241,21 @@ include_once 'viros_includes/viros_header.php';
                                     <td><span class="cust-badge <?= $badgeCls ?>"><span class="cust-badge-dot"></span> <?= $stLabel ?></span></td>
                                     <td style="text-align:right;">
                                         <div class="cust-actions-cell" style="justify-content:flex-end;">
-                                            <button type="button" class="cust-btn <?= $st !== 'issued' ? 'cust-btn-primary' : 'cust-btn-secondary' ?> btn-issue-rm" style="height:24px;font-size:10.5px;padding:0 10px;">
-                                                <?= $st !== 'issued' ? 'Scan &amp; Issue RM' : 'View Issued' ?>
+                                            <button type="button" class="cust-btn cust-btn-secondary btn-view-req" style="height:24px;font-size:10.5px;padding:0 10px;">
+                                                View Status
                                             </button>
+                                            <button type="button" class="cust-row-btn btn-print-req" title="Print RM Request Letter">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                                                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                                                    <rect x="6" y="14" width="12" height="8"></rect>
+                                                </svg>
+                                            </button>
+                                            <?php if ($st === 'issued'): ?>
+                                            <button type="button" class="cust-btn cust-btn-primary btn-print-jobcard" style="height:24px;font-size:10.5px;padding:0 9px;" title="Print Production Floor Job Card">
+                                                Print Job Card
+                                            </button>
+                                            <?php endif; ?>
                                             <?php if ($st === 'pending_issue'): ?>
                                             <button type="button" class="cust-row-btn btn-delete" title="Delete Requisition">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -367,12 +379,12 @@ include_once 'viros_includes/viros_header.php';
         </div>
     </div>
 
-    <!-- Drawer 2: Scan Batch QR & Issue RM (FIFO Guided) -->
+    <!-- Drawer 2: Requisition Status & Kitting Details (Read-Only for Production) -->
     <div class="cust-drawer-overlay" id="issueDrawerOverlay">
         <div class="cust-drawer" style="max-width: 840px; width: 96%;">
             <div class="cust-drawer-header">
                 <div class="cust-drawer-title-group">
-                    <span class="cust-drawer-title" id="issueDrawerTitle">Scan &amp; Issue RM (FIFO)</span>
+                    <span class="cust-drawer-title" id="issueDrawerTitle">RM Requisition Details</span>
                 </div>
                 <button type="button" class="cust-drawer-close" id="closeIssueDrawerBtn">&times;</button>
             </div>
@@ -382,26 +394,6 @@ include_once 'viros_includes/viros_header.php';
                 <div class="cust-view-block">
                     <div class="cust-view-block-header">Requisition Summary</div>
                     <div id="issueReqSummary" style="font-size: 11.5px; color: #0f172a;"></div>
-                </div>
-
-                <div class="cust-form-block" id="issueScanBlock">
-                    <div class="cust-form-block-header">Scan Batch QR / Barcode to Issue</div>
-                    <div style="display:flex;gap:8px;align-items:center;">
-                        <input type="text" class="cust-form-input" id="issueBatchScan" placeholder="Scan Batch Barcode (e.g. 112026001) and press Enter..." autocomplete="off" style="font-family:monospace;font-weight:600;flex:1;">
-                        <button type="button" class="cust-btn cust-btn-primary" id="lookupIssueBatchBtn" style="height:32px;padding:0 14px;">Lookup</button>
-                    </div>
-                    <div id="issueScanBanner" style="display:none;margin-top:8px;padding:8px 10px;border-radius:4px;font-size:11px;border:1px solid;"></div>
-
-                    <div id="issueConfirmBox" style="display:none;margin-top:10px;padding:10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:4px;">
-                        <input type="hidden" id="issueBatchId" value="">
-                        <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
-                            <div style="flex:1;min-width:180px;">
-                                <label class="cust-form-label" for="issueQtyInput">Issue Qty <span class="req">*</span></label>
-                                <input type="number" step="0.0001" min="0.0001" class="cust-form-input" id="issueQtyInput">
-                            </div>
-                            <button type="button" class="cust-btn cust-btn-primary" id="confirmIssueBatchBtn" style="height:32px;">Confirm &amp; Issue Stock</button>
-                        </div>
-                    </div>
                 </div>
 
                 <div class="cust-view-block">
@@ -424,6 +416,22 @@ include_once 'viros_includes/viros_header.php';
             </div>
 
             <div class="cust-drawer-footer">
+                <button type="button" class="cust-btn cust-btn-primary" id="printJobCardFromDrawerBtn" style="display:none;">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                        <rect x="6" y="14" width="12" height="8"></rect>
+                    </svg>
+                    <span>Print Job Card</span>
+                </button>
+                <button type="button" class="cust-btn cust-btn-secondary" id="printReqFromDrawerBtn">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                        <rect x="6" y="14" width="12" height="8"></rect>
+                    </svg>
+                    <span>Print Request Letter</span>
+                </button>
                 <button type="button" class="cust-btn cust-btn-secondary" id="closeIssueFooterBtn">Close</button>
             </div>
         </div>

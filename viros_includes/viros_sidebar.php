@@ -164,7 +164,7 @@ $page_title = $page_title ?? '';
         </li>
 
         <!-- 4. Inventory & RM Store (Customer-locked & FIFO) -->
-        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'Rack Put-away', 'Stock Ledger', 'Material Return']) ? 'open' : '' ?>" id="inventoryMenu">
+        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'Rack Put-away', 'Material Issue', 'Stock Ledger', 'Material Return']) ? 'open' : '' ?>" id="inventoryMenu">
             <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="RM Store">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -198,6 +198,15 @@ $page_title = $page_title ?? '';
                             <line x1="3" y1="15" x2="21" y2="15"></line>
                         </svg>
                         <span>Rack Put-away</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="rm_issue.php" class="submenu-link <?= ($page_title === 'Material Issue') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M5 12h14"></path>
+                            <polyline points="12 5 19 12 12 19"></polyline>
+                        </svg>
+                        <span>Material Issue (FIFO)</span>
                     </a>
                 </li>
                 <li>

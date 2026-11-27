@@ -50,14 +50,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const paginationInfo = document.getElementById('partPaginationInfo');
     const paginationControls = document.getElementById('partPaginationControls');
 
-    // Routing & Consumables Builder Bodies
+    // Routing Builder Body
     const routingTableBody = document.getElementById('routingConfigTableBody');
     const addProcessRowBtn = document.getElementById('addProcessRowBtn');
-    const consumablesTableBody = document.getElementById('consumablesConfigTableBody');
-    const addConsumableRowBtn = document.getElementById('addConsumableRowBtn');
 
     const processLib = window.VIROS_PROCESS_LIBRARY || [];
-    const consumableLib = window.VIROS_CONSUMABLE_LIBRARY || [];
 
     let currentItemForView = null;
     let currentPage = 1;
@@ -179,64 +176,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // 3. Dynamic Consumable Formula Generator
-    function renderConsumableRow(data = null) {
-        if (!consumablesTableBody) return;
-        const row = document.createElement('tr');
-        row.className = 'consumable-formula-row';
-
-        const code = data?.consumable_code || '';
-        const qty  = data?.required_qty_per_pcb || '0.0020';
-        const uom  = data?.uom || 'Kg';
-        const remarks = data?.remarks || '';
-
-        let cnsOptions = `<option value="">-- Choose Consumable --</option>`;
-        consumableLib.forEach(c => {
-            const selected = (c.consumable_code === code) ? 'selected' : '';
-            cnsOptions += `<option value="${c.consumable_code}" data-uom="${c.uom}" ${selected}>${c.consumable_name} (${c.consumable_code})</option>`;
-        });
-
-        row.innerHTML = `
-            <td style="vertical-align: middle;">
-                <select class="cust-form-select row-cns-select" style="height: 26px; font-size: 10.5px; padding: 2px 4px;">
-                    ${cnsOptions}
-                </select>
-            </td>
-            <td style="vertical-align: middle;">
-                <input type="number" step="0.0001" min="0.0001" class="cust-form-input row-cns-qty" value="${qty}" style="height: 26px; font-size: 10.5px; padding: 2px 6px;">
-            </td>
-            <td style="vertical-align: middle;">
-                <input type="text" class="cust-form-input row-cns-uom" value="${uom}" readonly style="height: 26px; font-size: 10.5px; padding: 2px 6px; background: #f8fafc; font-family: monospace; font-weight: 600;">
-            </td>
-            <td style="text-align: center; vertical-align: middle;">
-                <button type="button" class="btn-remove-cns-row" style="background: none; border: none; cursor: pointer; color: #94a3b8; font-size: 13px;" title="Remove Formula">&times;</button>
-            </td>
-        `;
-
-        const cnsSelect = row.querySelector('.row-cns-select');
-        const uomInput = row.querySelector('.row-cns-uom');
-
-        cnsSelect.addEventListener('change', function () {
-            const opt = this.options[this.selectedIndex];
-            if (opt && opt.dataset.uom) {
-                uomInput.value = opt.dataset.uom;
-            }
-        });
-
-        row.querySelector('.btn-remove-cns-row').addEventListener('click', function () {
-            row.remove();
-        });
-
-        consumablesTableBody.appendChild(row);
-    }
-
-    if (addConsumableRowBtn) {
-        addConsumableRowBtn.addEventListener('click', function () {
-            renderConsumableRow();
-        });
-    }
-
-    // 4. Open / Close Drawer (Add / Edit)
+    // 3. Open / Close Drawer (Add / Edit)
     function openDrawer(mode = 'add', partId = 0) {
         if (!drawerOverlay) return;
         drawerOverlay.classList.add('open');
@@ -278,9 +218,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (window.VirosDropdown) window.VirosDropdown.sync(partForm);
             }
 
-            // Clear table bodies and seed standard PCB defaults
+            // Clear table body and seed standard PCB defaults
             if (routingTableBody) routingTableBody.innerHTML = '';
-            if (consumablesTableBody) consumablesTableBody.innerHTML = '';
 
             // Default 6 standard PCB processes
             const defaultProcesses = [
@@ -293,14 +232,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 { stage: 'QC',  process_code: 'PRC-TST-002', process_name: 'Functional Testing (FCT / Board Power-On)', is_mandatory: 1, requires_scan: 1 }
             ];
             defaultProcesses.forEach(dp => renderRoutingRow(dp));
-
-            // Default 3 standard PCB consumables
-            const defaultConsumables = [
-                { consumable_code: 'CNS-SLP-001', required_qty_per_pcb: 0.0025, uom: 'Kg', remarks: 'SAC305 Type 4 Solder Paste' },
-                { consumable_code: 'CNS-BAR-001', required_qty_per_pcb: 0.0050, uom: 'Kg', remarks: 'SAC305 Lead-Free Solder Bar' },
-                { consumable_code: 'CNS-FLX-001', required_qty_per_pcb: 0.0010, uom: 'Ltr', remarks: 'No-Clean Wave Solder Flux' }
-            ];
-            defaultConsumables.forEach(dc => renderConsumableRow(dc));
         }
     }
 
@@ -343,12 +274,6 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
             renderRoutingRow();
             renderRoutingRow();
-        }
-
-        // Populate consumable rows
-        if (consumablesTableBody) consumablesTableBody.innerHTML = '';
-        if (data.consumables && data.consumables.length > 0) {
-            data.consumables.forEach(c => renderConsumableRow(c));
         }
     }
 
@@ -435,28 +360,6 @@ document.addEventListener('DOMContentLoaded', function () {
                                     <td style="font-weight: 500; color: #0f172a;">${p.process_name}</td>
                                     <td>${p.is_mandatory ? '<span style="color: #991b1b; font-weight: 600;">Mandatory</span>' : 'Optional'}</td>
                                     <td>${p.requires_scan ? '<span style="color: #0f172a; font-weight: 500;">Scan Req</span>' : 'Manual'}</td>
-                                </tr>
-                            `;
-                        });
-                    }
-                }
-
-                // Render Consumables Table
-                const cTable = document.getElementById('prevCnsTableBody');
-                const cCountEl = document.getElementById('prevCnsCount');
-                if (cTable) {
-                    cTable.innerHTML = '';
-                    const cns = data.consumables || [];
-                    if (cCountEl) cCountEl.textContent = cns.length;
-
-                    if (cns.length === 0) {
-                        cTable.innerHTML = `<tr><td colspan="2" style="text-align: center; color: #94a3b8;">No consumables mapped.</td></tr>`;
-                    } else {
-                        cns.forEach(c => {
-                            cTable.innerHTML += `
-                                <tr>
-                                    <td style="font-weight: 600; color: #0f172a;">${c.consumable_name || c.consumable_code}</td>
-                                    <td style="font-family: monospace; font-weight: 600;">${parseFloat(c.required_qty_per_pcb)} ${c.uom}</td>
                                 </tr>
                             `;
                         });
@@ -554,30 +457,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             });
 
-            // Gather consumables
-            const cnsRows = consumablesTableBody ? consumablesTableBody.querySelectorAll('.consumable-formula-row') : [];
-            const consumables = [];
-            cnsRows.forEach(r => {
-                const cnsSel = r.querySelector('.row-cns-select');
-                const qtyIn  = r.querySelector('.row-cns-qty');
-                const uomIn  = r.querySelector('.row-cns-uom');
-                const remIn  = r.querySelector('.row-cns-rem');
-
-                const code = cnsSel ? cnsSel.value : '';
-                const qty  = qtyIn ? parseFloat(qtyIn.value) : 0;
-                const uom  = uomIn ? uomIn.value : 'Kg';
-                const rem  = remIn ? remIn.value.trim() : '';
-
-                if (code && qty > 0) {
-                    consumables.push({
-                        consumable_code: code,
-                        required_qty_per_pcb: qty,
-                        uom: uom,
-                        remarks: rem
-                    });
-                }
-            });
-
             const saveBtn = partForm.querySelector('button[type="submit"]');
             if (saveBtn) {
                 saveBtn.disabled = true;
@@ -586,7 +465,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const formData = new FormData(partForm);
             formData.append('processes', JSON.stringify(processes));
-            formData.append('consumables', JSON.stringify(consumables));
 
             fetch('viros_api/viros_parts.php?action=save', {
                 method: 'POST',
@@ -650,7 +528,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     } catch (err) {}
                 }
 
-                if (confirm(`Are you sure you want to delete Part Master "${partNum}"?\nAll mapped routing stages and consumable formulas will also be removed.`)) {
+                if (confirm(`Are you sure you want to delete Part Master "${partNum}"?\nAll mapped routing stages will also be removed.`)) {
                     const fd = new FormData();
                     fd.append('id', partId);
 

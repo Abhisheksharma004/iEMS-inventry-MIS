@@ -37,8 +37,7 @@ if ($action === 'list') {
             CONVERT(VARCHAR(19), p.created_at, 120) AS created_at,
             CONVERT(VARCHAR(19), p.updated_at, 120) AS updated_at,
             c.customer_name,
-            (SELECT COUNT(*) FROM [dbo].[ve_part_processes] pp WHERE pp.part_id = p.id) AS actual_process_count,
-            (SELECT COUNT(*) FROM [dbo].[ve_part_consumables] pc WHERE pc.part_id = p.id) AS consumable_count
+            (SELECT COUNT(*) FROM [dbo].[ve_part_processes] pp WHERE pp.part_id = p.id) AS actual_process_count
         FROM [dbo].[ve_parts] p
         LEFT JOIN [dbo].[ve_customers] c ON p.customer_code = c.customer_code
         {$where}
@@ -118,24 +117,7 @@ if ($action === 'get') {
         $processes[] = $pr;
     }
 
-    // Fetch mapped consumables
-    $cnsSql = "
-        SELECT 
-            pc.*,
-            cn.consumable_name, cn.category
-        FROM [dbo].[ve_part_consumables] pc
-        LEFT JOIN [dbo].[ve_consumables] cn ON pc.consumable_code = cn.consumable_code
-        WHERE pc.part_id = ?
-        ORDER BY pc.id ASC
-    ";
-    $cnsStmt = sqlsrv_query($conn, $cnsSql, [$id]);
-    $consumables = [];
-    while ($cnsStmt && $cr = sqlsrv_fetch_array($cnsStmt, SQLSRV_FETCH_ASSOC)) {
-        $consumables[] = $cr;
-    }
-
     $part['processes'] = $processes;
-    $part['consumables'] = $consumables;
 
     echo json_encode(['status' => true, 'data' => $part]);
     exit;
@@ -172,14 +154,11 @@ if ($action === 'save') {
         exit;
     }
 
-    // Decode processes & consumables JSON
+    // Decode processes JSON
     $processesRaw   = $_POST['processes'] ?? '[]';
-    $consumablesRaw = $_POST['consumables'] ?? '[]';
     $processesList  = is_array($processesRaw) ? $processesRaw : json_decode($processesRaw, true);
-    $consumablesList= is_array($consumablesRaw) ? $consumablesRaw : json_decode($consumablesRaw, true);
 
     if (!is_array($processesList)) $processesList = [];
-    if (!is_array($consumablesList)) $consumablesList = [];
 
     $processCount = count($processesList);
     if ($processCount < 2) {
@@ -210,9 +189,8 @@ if ($action === 'save') {
             }
             $partId = $id;
 
-            // Delete old mapped processes and consumables for fresh rewrite
+            // Delete old mapped processes for fresh rewrite
             sqlsrv_query($conn, "DELETE FROM [dbo].[ve_part_processes] WHERE part_id = ?", [$partId]);
-            sqlsrv_query($conn, "DELETE FROM [dbo].[ve_part_consumables] WHERE part_id = ?", [$partId]);
 
         } else {
             // Insert
@@ -258,26 +236,12 @@ if ($action === 'save') {
             }
         }
 
-        // Insert consumables
-        if (!empty($consumablesList)) {
-            $inCnsSql = "INSERT INTO [dbo].[ve_part_consumables] (part_id, consumable_code, required_qty_per_pcb, uom) VALUES (?, ?, ?, ?)";
-            foreach ($consumablesList as $c) {
-                $cCode = trim($c['consumable_code'] ?? '');
-                $cQty  = floatval($c['required_qty_per_pcb'] ?? 0);
-                $cUom  = trim($c['uom'] ?? 'Kg');
-
-                if (!empty($cCode) && $cQty > 0) {
-                    sqlsrv_query($conn, $inCnsSql, [$partId, $cCode, $cQty, $cUom]);
-                }
-            }
-        }
-
         // Commit transaction
         sqlsrv_commit($conn);
 
         echo json_encode([
             'status'  => true,
-            'message' => ($id > 0) ? "Part {$partNumber} updated successfully." : "Part {$partNumber} created successfully with routing & formulas.",
+            'message' => ($id > 0) ? "Part {$partNumber} updated successfully." : "Part {$partNumber} created successfully with process routing.",
             'part_id' => $partId
         ]);
         exit;

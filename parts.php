@@ -37,8 +37,7 @@ $itemsSql = "
         p.mi_required, p.status, p.remarks,
         CONVERT(VARCHAR(10), p.created_at, 120) AS created_date,
         c.customer_name,
-        (SELECT COUNT(*) FROM [dbo].[ve_part_processes] pp WHERE pp.part_id = p.id) AS actual_process_count,
-        (SELECT COUNT(*) FROM [dbo].[ve_part_consumables] pc WHERE pc.part_id = p.id) AS consumable_count
+        (SELECT COUNT(*) FROM [dbo].[ve_part_processes] pp WHERE pp.part_id = p.id) AS actual_process_count
     FROM [dbo].[ve_parts] p
     LEFT JOIN [dbo].[ve_customers] c ON p.customer_code = c.customer_code
     ORDER BY p.id DESC
@@ -68,16 +67,6 @@ $processLibrary = [];
 if ($prcStmt) {
     while ($prow = sqlsrv_fetch_array($prcStmt, SQLSRV_FETCH_ASSOC)) {
         $processLibrary[] = $prow;
-    }
-}
-
-// 5. Fetch active consumables for mapping
-$cnsSql = "SELECT consumable_code, consumable_name, category, uom FROM [dbo].[ve_consumables] WHERE status = 'active' ORDER BY consumable_name ASC";
-$cnsStmt = sqlsrv_query($conn, $cnsSql);
-$consumableLibrary = [];
-if ($cnsStmt) {
-    while ($cnrow = sqlsrv_fetch_array($cnsStmt, SQLSRV_FETCH_ASSOC)) {
-        $consumableLibrary[] = $cnrow;
     }
 }
 
@@ -288,7 +277,6 @@ include_once 'viros_includes/viros_header.php';
                                 <th>Customer</th>
                                 <th>SMT / MI</th>
                                 <th>Process Routing</th>
-                                <th>Consumables</th>
                                 <th>Status</th>
                                 <th style="text-align: right; width: 80px;">Actions</th>
                             </tr>
@@ -296,7 +284,7 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="partsTableBody">
                             <?php if (empty($parts)): ?>
                                 <tr id="emptyPartRow">
-                                    <td colspan="10" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
+                                    <td colspan="9" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
                                         No part records found. Click <strong>"Add Part Master"</strong> to configure customer PCB assemblies.
                                     </td>
                                 </tr>
@@ -305,7 +293,6 @@ include_once 'viros_includes/viros_header.php';
                                     $st = strtolower($item['status'] ?? 'active');
                                     $badgeClass = ($st === 'active') ? 'badge-active' : 'badge-inactive';
                                     $procCount = $item['actual_process_count'] ?: $item['process_count'];
-                                    $cnsCount  = (int)($item['consumable_count'] ?? 0);
                                     $itemJson  = htmlspecialchars(json_encode($item), ENT_QUOTES, 'UTF-8');
                                 ?>
                                     <tr data-id="<?= $item['id'] ?>" data-status="<?= htmlspecialchars($st) ?>" data-customer="<?= htmlspecialchars($item['customer_code']) ?>" data-part='<?= $itemJson ?>'>
@@ -338,11 +325,6 @@ include_once 'viros_includes/viros_header.php';
                                         <td>
                                             <span class="cust-badge" style="background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; font-size: 10.5px; padding: 2px 7px; font-weight: 600;">
                                                 <?= $procCount ?> Stages
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <span class="cust-badge" style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 10.5px; padding: 2px 7px;">
-                                                <?= $cnsCount ?> Formula<?= $cnsCount !== 1 ? 's' : '' ?>
                                             </span>
                                         </td>
                                         <td>
@@ -477,31 +459,7 @@ include_once 'viros_includes/viros_header.php';
                     </table>
                 </div>
 
-                <!-- Block 3: Consumables Formula Mapping -->
-                <div class="cust-form-block">
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                        <div class="cust-form-block-header" style="margin-bottom: 0;">Consumables Formula Mapping (Per PCB)</div>
-                        <button type="button" class="cust-btn cust-btn-secondary" id="addConsumableRowBtn" style="font-size: 10.5px; padding: 2px 8px; height: 24px;">
-                            + Add Consumable Formula
-                        </button>
-                    </div>
-
-                    <table class="cust-table" style="font-size: 11px; margin-bottom: 6px;" id="consumablesConfigTable">
-                        <thead>
-                            <tr style="background: #f8fafc;">
-                                <th>Consumable / Components</th>
-                                <th style="width: 110px;">Req Qty / PCB</th>
-                                <th style="width: 70px;">UOM</th>
-                                <th style="width: 36px;"></th>
-                            </tr>
-                        </thead>
-                        <tbody id="consumablesConfigTableBody">
-                            <!-- Injected dynamically by JS -->
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- Block 4: Remarks / Engineering Notes -->
+                <!-- Block 3: Remarks / Engineering Notes -->
                 <div class="cust-form-block">
                     <div class="cust-form-block-header">ECN &amp; Engineering Instructions</div>
                     <textarea class="cust-form-textarea" id="partRemarks" name="remarks" placeholder="Customer special requirements, temperature profiles, IPC classification criteria..."></textarea>
@@ -576,24 +534,6 @@ include_once 'viros_includes/viros_header.php';
                                 </tr>
                             </thead>
                             <tbody id="prevProcTableBody">
-                                <!-- Populated dynamically -->
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <!-- Consumables Mapping Table -->
-                <div class="cust-view-block">
-                    <div class="cust-view-block-header">Consumable Formulations (<span id="prevCnsCount">0</span> Formulations)</div>
-                    <div class="cust-table-wrap" style="max-height: 180px; overflow-y: auto;">
-                        <table class="cust-table" style="font-size: 10.5px;">
-                            <thead>
-                                <tr style="background: #f8fafc;">
-                                    <th>Consumable Item</th>
-                                    <th>Consumption / PCB</th>
-                                </tr>
-                            </thead>
-                            <tbody id="prevCnsTableBody">
                                 <!-- Populated dynamically -->
                             </tbody>
                         </table>
@@ -679,7 +619,6 @@ include_once 'viros_includes/viros_header.php';
     <!-- Pass JSON options to JavaScript -->
     <script>
         window.VIROS_PROCESS_LIBRARY = <?= json_encode($processLibrary) ?>;
-        window.VIROS_CONSUMABLE_LIBRARY = <?= json_encode($consumableLibrary) ?>;
     </script>
 
 <?php

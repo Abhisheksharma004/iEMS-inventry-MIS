@@ -76,36 +76,64 @@ if ($action === 'bom_preview') {
     exit;
 }
 
-// 3. GET: Single Requisition + Suggested FIFO Batches
+// 3. GET: Single Requisition + Suggested FIFO Batches (by id or req_no)
 if ($action === 'get') {
     $id = intval($_GET['id'] ?? 0);
-    if ($id <= 0) {
+    $reqNoParam = trim($_GET['req_no'] ?? '');
+    if ($id <= 0 && $reqNoParam === '') {
         http_response_code(400);
-        echo json_encode(['status' => false, 'message' => 'Requisition ID required.']);
+        echo json_encode(['status' => false, 'message' => 'Requisition ID or Req No required.']);
         exit;
     }
 
+    $whereField = ($id > 0) ? 'r.id = ?' : 'UPPER(r.req_no) = UPPER(?)';
+    $whereVal   = ($id > 0) ? $id : $reqNoParam;
+
     $rStmt = sqlsrv_query($conn, "
-        SELECT r.*, CONVERT(VARCHAR(10), r.req_date, 120) AS req_date_str, c.customer_name
+        SELECT r.*, CONVERT(VARCHAR(10), r.req_date, 120) AS req_date_str, c.customer_name,
+               b.part_id, p.part_name
         FROM [dbo].[ve_rm_requisitions] r
         LEFT JOIN [dbo].[ve_customers] c ON r.customer_code = c.customer_code
-        WHERE r.id = ?
-    ", [$id]);
+        LEFT JOIN [dbo].[ve_boms] b ON r.bom_id = b.id
+        LEFT JOIN [dbo].[ve_parts] p ON b.part_id = p.id
+        WHERE {$whereField}
+    ", [$whereVal]);
     $req = $rStmt ? sqlsrv_fetch_array($rStmt, SQLSRV_FETCH_ASSOC) : null;
     if (!$req) {
         http_response_code(404);
         echo json_encode(['status' => false, 'message' => 'Requisition not found.']);
         exit;
     }
+    $id = (int)$req['id'];
+
+    // Fetch actual issued batches from Stock Ledger for multi-batch traceability
+    $lStmt = sqlsrv_query($conn, "
+        SELECT item_code, batch_barcode, bin_location, qty_out, uom
+        FROM [dbo].[ve_stock_ledger]
+        WHERE txn_ref = ? AND txn_type = 'RM_ISSUE'
+        ORDER BY id ASC
+    ", [$req['req_no']]);
+    $issuedByItem = [];
+    while ($lStmt && $lr = sqlsrv_fetch_array($lStmt, SQLSRV_FETCH_ASSOC)) {
+        $ic = $lr['item_code'];
+        if (!isset($issuedByItem[$ic])) $issuedByItem[$ic] = [];
+        $issuedByItem[$ic][] = [
+            'batch_barcode' => $lr['batch_barcode'],
+            'bin_location'  => $lr['bin_location'],
+            'qty_out'       => floatval($lr['qty_out']),
+            'uom'           => $lr['uom']
+        ];
+    }
 
     $iStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_rm_requisition_items] WHERE req_id = ? ORDER BY id ASC", [$id]);
     $items = [];
     while ($iStmt && $ir = sqlsrv_fetch_array($iStmt, SQLSRV_FETCH_ASSOC)) {
-        // Suggest oldest FIFO batch in store for this item & customer
+        // Suggest oldest FIFO batch in store for this item & customer (placed in a rack)
         $fStmt = sqlsrv_query($conn, "
             SELECT TOP 1 batch_barcode, bin_location, available_qty
             FROM [dbo].[ve_stock_batches]
             WHERE item_code = ? AND available_qty > 0 AND batch_status = 'in_stock'
+              AND ISNULL(bin_location, '') <> '' AND UPPER(bin_location) <> 'UNASSIGNED'
               AND (inventory_locked = 0 OR customer_code = ?)
             ORDER BY fifo_date ASC, id ASC
         ", [$ir['item_code'], $req['customer_code']]);
@@ -113,9 +141,26 @@ if ($action === 'get') {
         $ir['fifo_batch'] = $fifo ? $fifo['batch_barcode'] : '';
         $ir['fifo_bin']   = $fifo ? $fifo['bin_location'] : '';
         $ir['fifo_avail'] = $fifo ? floatval($fifo['available_qty']) : 0;
+        $ir['issued_batches'] = $issuedByItem[$ir['item_code']] ?? [];
         $items[] = $ir;
     }
     $req['items'] = $items;
+
+    // Fetch Part Process Routing for Production Floor Job Card
+    $processes = [];
+    $partId = intval($req['part_id'] ?? 0);
+    if ($partId > 0) {
+        $pStmt = sqlsrv_query($conn, "
+            SELECT sequence_order, stage, process_code, process_name, is_mandatory, requires_scan
+            FROM [dbo].[ve_part_processes]
+            WHERE part_id = ?
+            ORDER BY sequence_order ASC, id ASC
+        ", [$partId]);
+        while ($pStmt && $pr = sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC)) {
+            $processes[] = $pr;
+        }
+    }
+    $req['processes'] = $processes;
 
     echo json_encode(['status' => true, 'data' => $req]);
     exit;
@@ -265,6 +310,12 @@ if ($action === 'lookup_issue_batch') {
         echo json_encode(['status' => false, 'message' => "Batch {$batch['batch_barcode']} has 0 available stock."]);
         exit;
     }
+    $binLoc = trim((string)($batch['bin_location'] ?? ''));
+    if ($binLoc === '' || strcasecmp($binLoc, 'UNASSIGNED') === 0) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => "Put-away Pending: Batch {$batch['batch_barcode']} is not placed in any Rack yet. Complete Rack Put-away first."]);
+        exit;
+    }
     if ((int)$batch['inventory_locked'] === 1 && strcasecmp($batch['customer_code'], $req['customer_code']) !== 0) {
         http_response_code(400);
         echo json_encode(['status' => false, 'message' => "Customer Lock Error: Batch {$batch['batch_barcode']} belongs to {$batch['customer_code']}, cannot issue to {$req['customer_code']}!"]);
@@ -286,6 +337,21 @@ if ($action === 'lookup_issue_batch') {
         exit;
     }
 
+    // Check strict FIFO: warn if an older racked batch exists
+    $fifoWarning = '';
+    $oStmt = sqlsrv_query($conn, "
+        SELECT TOP 1 id, batch_barcode, bin_location, available_qty
+        FROM [dbo].[ve_stock_batches]
+        WHERE item_code = ? AND available_qty > 0 AND batch_status = 'in_stock'
+          AND ISNULL(bin_location, '') <> '' AND UPPER(bin_location) <> 'UNASSIGNED'
+          AND (inventory_locked = 0 OR customer_code = ?)
+        ORDER BY fifo_date ASC, id ASC
+    ", [$batch['item_code'], $req['customer_code']]);
+    $oldest = $oStmt ? sqlsrv_fetch_array($oStmt, SQLSRV_FETCH_ASSOC) : null;
+    if ($oldest && (int)$oldest['id'] !== (int)$batch['id']) {
+        $fifoWarning = "FIFO Alert: Older batch {$oldest['batch_barcode']} @ {$oldest['bin_location']} (Avail: " . floatval($oldest['available_qty']) . " {$batch['uom']}) should be issued first.";
+    }
+
     $suggestedQty = min($remReq, floatval($batch['available_qty']));
     echo json_encode([
         'status' => true,
@@ -293,7 +359,8 @@ if ($action === 'lookup_issue_batch') {
             'batch'         => $batch,
             'req_item'      => $reqItem,
             'remaining_req' => $remReq,
-            'suggested_qty' => $suggestedQty
+            'suggested_qty' => $suggestedQty,
+            'fifo_warning'  => $fifoWarning
         ]
     ]);
     exit;
@@ -321,6 +388,13 @@ if ($action === 'issue_batch') {
         $batch = $bStmt ? sqlsrv_fetch_array($bStmt, SQLSRV_FETCH_ASSOC) : null;
         if (!$batch) throw new Exception('Batch not found.');
 
+        if ($batch['batch_status'] !== 'in_stock') {
+            throw new Exception("Batch {$batch['batch_barcode']} is not in stock (Status: {$batch['batch_status']}).");
+        }
+        $binLoc = trim((string)($batch['bin_location'] ?? ''));
+        if ($binLoc === '' || strcasecmp($binLoc, 'UNASSIGNED') === 0) {
+            throw new Exception("Put-away Pending: Batch {$batch['batch_barcode']} is not placed in any Rack yet.");
+        }
         if ((int)$batch['inventory_locked'] === 1 && strcasecmp($batch['customer_code'], $req['customer_code']) !== 0) {
             throw new Exception("Customer Lock violation for {$batch['batch_barcode']}.");
         }
@@ -332,6 +406,14 @@ if ($action === 'issue_batch') {
         $riStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_rm_requisition_items] WHERE req_id = ? AND item_code = ?", [$reqId, $batch['item_code']]);
         $reqItem = $riStmt ? sqlsrv_fetch_array($riStmt, SQLSRV_FETCH_ASSOC) : null;
         if (!$reqItem) throw new Exception("Item {$batch['item_code']} not in Requisition.");
+
+        $remReq = max(0, floatval($reqItem['required_qty']) - floatval($reqItem['issued_qty']));
+        if ($remReq <= 0.0001) {
+            throw new Exception("Item {$batch['item_code']} is already 100% issued for {$req['req_no']}.");
+        }
+        if ($issueQty > $remReq + 0.0001) {
+            throw new Exception("Over-Issue Error: Only {$remReq} {$batch['uom']} remaining for {$batch['item_code']}.");
+        }
 
         $newAvail = max(0, $avail - $issueQty);
         $newBatchStatus = $newAvail <= 0.0001 ? 'exhausted' : 'in_stock';

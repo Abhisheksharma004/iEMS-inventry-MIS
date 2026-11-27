@@ -47,7 +47,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     const el = document.getElementById('reqNo');
                     if (el && !el.dataset.manual) el.value = d.next_code;
                 }
-            }).catch(() => {});
+            }).catch(() => { });
     }
 
     function loadBomPreview() {
@@ -130,18 +130,18 @@ document.addEventListener('DOMContentLoaded', function () {
                 method: 'POST',
                 body: new FormData(reqForm)
             })
-            .then(r => r.json())
-            .then(res => {
-                if (res.status) {
-                    toast(res.message, 'success');
-                    closeReqDrawer();
-                    setTimeout(() => location.reload(), 550);
-                } else {
-                    toast(res.message || 'Failed to create requisition.', 'error');
-                }
-            })
-            .catch(() => toast('Network error.', 'error'))
-            .finally(() => { if (btn) { btn.disabled = false; btn.textContent = 'Create RM Requisition'; } });
+                .then(r => r.json())
+                .then(res => {
+                    if (res.status) {
+                        toast(res.message, 'success');
+                        closeReqDrawer();
+                        setTimeout(() => location.reload(), 550);
+                    } else {
+                        toast(res.message || 'Failed to create requisition.', 'error');
+                    }
+                })
+                .catch(() => toast('Network error.', 'error'))
+                .finally(() => { if (btn) { btn.disabled = false; btn.textContent = 'Create RM Requisition'; } });
         });
     }
 
@@ -161,7 +161,64 @@ document.addEventListener('DOMContentLoaded', function () {
         issueScanBanner.innerHTML = html;
     }
 
-    function openIssueDrawer(reqId) {
+    function populateIssueDrawer(d, fromTopScan = false) {
+        const scanBlock = document.getElementById('issueScanBlock');
+        const reqLookupBlock = document.getElementById('reqScanLookupBlock');
+        const summaryBlock = document.getElementById('issueReqSummaryBlock');
+        const itemsBlock = document.getElementById('issueItemsBlock');
+
+        if (reqLookupBlock && !fromTopScan) reqLookupBlock.style.display = 'none';
+        if (summaryBlock) summaryBlock.style.display = 'block';
+        if (itemsBlock) itemsBlock.style.display = 'block';
+
+        document.getElementById('issueReqId').value = d.id;
+        document.getElementById('issueDrawerTitle').textContent = scanBlock
+            ? `Scan & Issue RM — ${d.req_no}`
+            : `RM Requisition Details — ${d.req_no}`;
+        document.getElementById('issueReqSummary').innerHTML = `
+            <strong>${escHtml(d.req_no)}</strong> &bull; Part: <strong>${escHtml(d.part_number)}</strong> (${escHtml(d.bom_code)}) &bull;
+            Target: <strong>${parseFloat(d.target_pcb_qty)} PCBs</strong> &bull;
+            Floor: <strong>${escHtml(d.target_floor)}</strong> &bull;
+            Customer: <strong>${escHtml(d.customer_name || d.customer_code)}</strong>
+        `;
+
+        if (scanBlock) scanBlock.style.display = d.req_status === 'issued' ? 'none' : 'block';
+        const jobCardBtn = document.getElementById('printJobCardFromDrawerBtn');
+        if (jobCardBtn) jobCardBtn.style.display = d.req_status === 'issued' ? 'inline-flex' : 'none';
+        if (issueScanBanner) issueScanBanner.style.display = 'none';
+        if (issueConfirmBox) issueConfirmBox.style.display = 'none';
+        if (issueScanInput) issueScanInput.value = '';
+
+        const items = d.items || [];
+        issueItemsBody.innerHTML = items.map(it => {
+            const reqQ = parseFloat(it.required_qty || 0);
+            const issQ = parseFloat(it.issued_qty || 0);
+            const remQ = Math.max(0, reqQ - issQ);
+            const fifoStr = remQ <= 0
+                ? '<span style="color:#16a34a;font-weight:600;">Completed</span>'
+                : (it.fifo_batch
+                    ? `<span style="font-family:monospace;font-weight:700;">${escHtml(it.fifo_batch)}</span> @ <span style="font-family:monospace;">${escHtml(it.fifo_bin)}</span> <span style="color:#64748b;">(Avail: ${it.fifo_avail})</span>`
+                    : '<span style="color:#dc2626;">No Stock</span>');
+            return `
+                <tr>
+                    <td>
+                        <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}</div>
+                        <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)}</div>
+                    </td>
+                    <td><strong>${reqQ}</strong> ${escHtml(it.uom)}</td>
+                    <td style="color:#16a34a;font-weight:600;">${issQ}</td>
+                    <td style="color:${remQ > 0 ? '#d97706' : '#16a34a'};font-weight:700;">${remQ}</td>
+                    <td>${fifoStr}</td>
+                </tr>
+            `;
+        }).join('');
+
+        issueDrawerOverlay.classList.add('open');
+        document.body.style.overflow = 'hidden';
+        if (scanBlock && d.req_status !== 'issued') setTimeout(() => issueScanInput?.focus(), 120);
+    }
+
+    function openIssueDrawer(reqId, fromTopScan = false) {
         if (!issueDrawerOverlay) return;
         fetch(`viros_api/viros_rm_requisition.php?action=get&id=${reqId}`)
             .then(r => r.json())
@@ -170,55 +227,275 @@ document.addEventListener('DOMContentLoaded', function () {
                     toast(res.message || 'Failed to load requisition.', 'error');
                     return;
                 }
-                const d = res.data;
-                document.getElementById('issueReqId').value = d.id;
-                document.getElementById('issueDrawerTitle').textContent = `Scan & Issue RM — ${d.req_no}`;
-                document.getElementById('issueReqSummary').innerHTML = `
-                    <strong>${escHtml(d.req_no)}</strong> &bull; Part: <strong>${escHtml(d.part_number)}</strong> (${escHtml(d.bom_code)}) &bull;
-                    Target: <strong>${parseFloat(d.target_pcb_qty)} PCBs</strong> &bull;
-                    Floor: <strong>${escHtml(d.target_floor)}</strong> &bull;
-                    Customer: <strong>${escHtml(d.customer_name || d.customer_code)}</strong>
-                `;
-
-                const scanBlock = document.getElementById('issueScanBlock');
-                if (scanBlock) scanBlock.style.display = d.req_status === 'issued' ? 'none' : 'block';
-                if (issueScanBanner) issueScanBanner.style.display = 'none';
-                if (issueConfirmBox) issueConfirmBox.style.display = 'none';
-                if (issueScanInput) issueScanInput.value = '';
-
-                const items = d.items || [];
-                issueItemsBody.innerHTML = items.map(it => {
-                    const reqQ = parseFloat(it.required_qty || 0);
-                    const issQ = parseFloat(it.issued_qty || 0);
-                    const remQ = Math.max(0, reqQ - issQ);
-                    const fifoStr = remQ <= 0
-                        ? '<span style="color:#16a34a;font-weight:600;">Completed</span>'
-                        : (it.fifo_batch
-                            ? `<span style="font-family:monospace;font-weight:700;">${escHtml(it.fifo_batch)}</span> @ <span style="font-family:monospace;">${escHtml(it.fifo_bin)}</span> <span style="color:#64748b;">(Avail: ${it.fifo_avail})</span>`
-                            : '<span style="color:#dc2626;">No Stock</span>');
-                    return `
-                        <tr>
-                            <td>
-                                <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}</div>
-                                <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)}</div>
-                            </td>
-                            <td><strong>${reqQ}</strong> ${escHtml(it.uom)}</td>
-                            <td style="color:#16a34a;font-weight:600;">${issQ}</td>
-                            <td style="color:${remQ > 0 ? '#d97706' : '#16a34a'};font-weight:700;">${remQ}</td>
-                            <td>${fifoStr}</td>
-                        </tr>
-                    `;
-                }).join('');
-
-                issueDrawerOverlay.classList.add('open');
-                document.body.style.overflow = 'hidden';
-                if (d.req_status !== 'issued') setTimeout(() => issueScanInput?.focus(), 120);
+                populateIssueDrawer(res.data, fromTopScan);
             });
     }
+
+    function openTopScanIssueDrawer() {
+        if (!issueDrawerOverlay) return;
+        const reqLookupBlock = document.getElementById('reqScanLookupBlock');
+        const reqNoScanInput = document.getElementById('reqNoScanInput');
+        const reqScanBanner = document.getElementById('reqScanBanner');
+        const summaryBlock = document.getElementById('issueReqSummaryBlock');
+        const itemsBlock = document.getElementById('issueItemsBlock');
+        const scanBlock = document.getElementById('issueScanBlock');
+
+        document.getElementById('issueReqId').value = '';
+        document.getElementById('issueDrawerTitle').textContent = 'Scan & Issue RM (FIFO)';
+        if (reqLookupBlock) reqLookupBlock.style.display = 'block';
+        if (reqNoScanInput) reqNoScanInput.value = '';
+        if (reqScanBanner) reqScanBanner.style.display = 'none';
+        if (summaryBlock) summaryBlock.style.display = 'none';
+        if (itemsBlock) itemsBlock.style.display = 'none';
+        if (scanBlock) scanBlock.style.display = 'none';
+
+        issueDrawerOverlay.classList.add('open');
+        document.body.style.overflow = 'hidden';
+        setTimeout(() => reqNoScanInput?.focus(), 120);
+    }
+
+    function lookupReqByBarcode() {
+        const reqNoScanInput = document.getElementById('reqNoScanInput');
+        const reqScanBanner = document.getElementById('reqScanBanner');
+        const code = (reqNoScanInput?.value || '').trim();
+        if (!code) {
+            if (reqScanBanner) { reqScanBanner.textContent = 'Please scan or enter Requisition No (e.g. REQ-001).'; reqScanBanner.style.display = 'block'; }
+            return;
+        }
+        fetch(`viros_api/viros_rm_requisition.php?action=get&req_no=${encodeURIComponent(code)}`)
+            .then(r => r.json())
+            .then(res => {
+                if (!res.status || !res.data) {
+                    if (reqScanBanner) { reqScanBanner.textContent = res.message || `Requisition "${code}" not found.`; reqScanBanner.style.display = 'block'; }
+                    toast(res.message || 'Requisition not found.', 'error');
+                    reqNoScanInput?.focus();
+                    reqNoScanInput?.select();
+                    return;
+                }
+                if (reqScanBanner) reqScanBanner.style.display = 'none';
+                populateIssueDrawer(res.data, true);
+            })
+            .catch(() => toast('Network error loading requisition.', 'error'));
+    }
+
+    document.getElementById('scanIssueRmTopBtn')?.addEventListener('click', openTopScanIssueDrawer);
+    document.getElementById('lookupReqScanBtn')?.addEventListener('click', lookupReqByBarcode);
+    document.getElementById('reqNoScanInput')?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); lookupReqByBarcode(); }
+    });
 
     function closeIssueDrawer() {
         if (issueDrawerOverlay) issueDrawerOverlay.classList.remove('open');
         document.body.style.overflow = '';
+    }
+
+    // Pure-JS Code-128B Vector SVG Barcode Generator (works 100% offline)
+    function renderCode128Svg(text, height = 30) {
+        const patterns = [
+            '11011001100', '11001101100', '11001100110', '10010011000', '10010001100', '10001001100', '10011001000', '10011000100',
+            '10001100100', '11001001000', '11001000100', '11000100100', '10110011100', '10011011100', '10011001110', '10111001100',
+            '10011101100', '10011100110', '11001110010', '11001011100', '11001001110', '11011100100', '11001110100', '11101101110',
+            '11101001100', '11100101100', '11100100110', '11101100100', '11100110100', '11100110010', '11011011000', '11011000110',
+            '11000110110', '10100011000', '10001011000', '10001000110', '10110001000', '10001101000', '10001100010', '11010001000',
+            '11000101000', '11000100010', '10110111000', '10110001110', '10001101110', '10111011000', '10111000110', '10001110110',
+            '11101110110', '11010001110', '11000101110', '11011101000', '11011100010', '11011101110', '11101011000', '11101000110',
+            '11100010110', '11101101000', '11101100010', '11100011010', '11101111010', '11001000010', '11110001010', '10100110000',
+            '10100001100', '10010110000', '10010000110', '10000101100', '10000100110', '10110010000', '10110000100', '10011010000',
+            '10011000010', '10000110100', '10000110010', '11000010010', '11001010000', '11110111010', '11000010100', '10001111010',
+            '10100111100', '10010111100', '10010011110', '10111100100', '10011110100', '10011110010', '11110100100', '11110010100',
+            '11110010010', '11011011110', '11011110110', '11110110110', '10101111000', '10100011110', '10001011110', '10111101000',
+            '10111100010', '11110101000', '11110100010', '10111011110', '10111101110', '11101011110', '11110101110', '11010000100',
+            '11010010000', '11010011100', '1100011101011'
+        ];
+        const str = String(text || 'REQ');
+        let codes = [104]; // Start B
+        let sum = 104;
+        for (let i = 0; i < str.length; i++) {
+            const c = Math.max(0, Math.min(95, str.charCodeAt(i) - 32));
+            codes.push(c);
+            sum += c * (i + 1);
+        }
+        codes.push(sum % 103);
+        codes.push(106); // Stop
+
+        const bits = codes.map(c => patterns[c]).join('');
+        const quiet = 10;
+        const totalW = bits.length + quiet * 2;
+        let bars = '';
+        for (let i = 0; i < bits.length; i++) {
+            if (bits[i] === '1') {
+                bars += `<rect x="${quiet + i}" y="0" width="1" height="${height}" fill="#111827"/>`;
+            }
+        }
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${height}" width="180" height="${height}" shape-rendering="crispEdges">${bars}</svg>`;
+    }
+
+    function printRequisitionLetter(reqId, letterType = 'request') {
+        if (!reqId) return;
+        const isIssueLetter = (letterType === 'issue');
+        fetch(`viros_api/viros_rm_requisition.php?action=get&id=${reqId}`)
+            .then(r => r.json())
+            .then(res => {
+                if (!res.status || !res.data) {
+                    toast(res.message || 'Failed to load requisition for print.', 'error');
+                    return;
+                }
+                const d = res.data;
+                const items = d.items || [];
+                const st = (d.req_status || 'pending_issue').toLowerCase();
+                const stLabel = st === 'issued' ? 'FULLY ISSUED' : (st === 'partial_issued' ? 'PARTIAL ISSUED' : 'PENDING ISSUE');
+                const barcodeSvg = renderCode128Svg(d.req_no, 30);
+
+                const docTitle = isIssueLetter
+                    ? `RM Issue Letter - ${escHtml(d.req_no)}`
+                    : `RM Request Letter - ${escHtml(d.req_no)}`;
+                const heading = isIssueLetter
+                    ? 'RAW MATERIAL ISSUE LETTER (STORE KITTING)'
+                    : 'RAW MATERIAL REQUISITION REQUEST LETTER';
+                const subHeading = isIssueLetter
+                    ? 'VIROS iEMS &bull; PCB Job Work ERP &amp; RM Store Material Handover'
+                    : 'VIROS iEMS &bull; PCB Job Work ERP &amp; Production Material Indent';
+                const sec2Title = isIssueLetter
+                    ? `2. Issued Components &amp; Store Kitting Details (${items.length} Line Items)`
+                    : `2. Requested Components &amp; Store Kitting List (${items.length} Line Items)`;
+                const signCols = isIssueLetter
+                    ? `<td>Issued By (RM Store)</td><td>Verified By (Store Supervisor)</td><td>Received By (${escHtml(d.target_floor || 'Production')})</td>`
+                    : `<td>Requested By (${escHtml(d.created_by || 'Production')})</td><td>Approved By (PPC / Floor Lead)</td><td>Received By (RM Store)</td>`;
+
+                const itemRows = items.map((it, idx) => {
+                    const reqQ = parseFloat(it.required_qty || 0);
+                    const issQ = parseFloat(it.issued_qty || 0);
+                    const remQ = Math.max(0, reqQ - issQ);
+                    const issuedBatches = it.issued_batches || [];
+                    let batchColTxt = '';
+                    if (isIssueLetter && issuedBatches.length > 0) {
+                        batchColTxt = issuedBatches.map(ib =>
+                            `${escHtml(ib.batch_barcode)} @ ${escHtml(ib.bin_location || '-')}: ${parseFloat(ib.qty_out)} ${escHtml(ib.uom || '')}`
+                        ).join('<br>');
+                    } else {
+                        batchColTxt = remQ <= 0
+                            ? (it.batch_barcode ? `${escHtml(it.batch_barcode)} (${escHtml(it.bin_location || '-')})` : 'Completed')
+                            : (it.fifo_batch ? `${escHtml(it.fifo_batch)} (${escHtml(it.fifo_bin || '-')})` : 'No Stock');
+                    }
+                    return `
+                        <tr>
+                            <td style="text-align:center;">${idx + 1}</td>
+                            <td style="font-family:monospace;font-weight:bold;">${escHtml(it.item_code)}</td>
+                            <td>${escHtml(it.item_name)}</td>
+                            <td style="text-align:right;font-weight:bold;">${reqQ}</td>
+                            <td style="text-align:right;">${issQ}</td>
+                            <td style="text-align:right;font-weight:bold;">${remQ}</td>
+                            <td style="text-align:center;">${escHtml(it.uom)}</td>
+                            <td style="font-family:monospace;font-size:9.5px;">${batchColTxt}</td>
+                        </tr>
+                    `;
+                }).join('');
+
+                const w = window.open('', '_blank', 'width=940,height=720');
+                if (!w) {
+                    toast('Popup blocked. Please allow popups to print.', 'error');
+                    return;
+                }
+                w.document.write(`
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <title>${docTitle}</title>
+                        <style>
+                            @page { size: A4 portrait; margin: 13mm; }
+                            body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 10.5px; margin: 0; padding: 10px; }
+                            .cert-header { text-align: center; border-bottom: 2px solid #111827; padding-bottom: 8px; margin-bottom: 14px; }
+                            .cert-header h1 { font-size: 16px; margin: 0 0 3px 0; text-transform: uppercase; letter-spacing: 0.4px; }
+                            .cert-header p { font-size: 10.5px; margin: 0; color: #4b5563; }
+                            table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+                            th, td { border: 1px solid #374151; padding: 5px 7px; text-align: left; vertical-align: top; }
+                            th { background-color: #f3f4f6; font-weight: bold; font-size: 10px; }
+                            .section-title { font-size: 11px; font-weight: bold; text-transform: uppercase; margin: 12px 0 6px 0; color: #111827; }
+                            .sign-table td { height: 55px; vertical-align: bottom; text-align: center; font-weight: bold; width: 33.33%; }
+                            @media print { body { padding: 0; } }
+                        </style>
+                    </head>
+                    <body>
+                        <div class="cert-header">
+                            <h1>${heading}</h1>
+                            <p>${subHeading}</p>
+                        </div>
+
+                        <div class="section-title">1. Requisition &amp; Job Card Details</div>
+                        <table>
+                            <tr>
+                                <th style="width:18%;">Requisition No</th>
+                                <td style="width:32%;">
+                                    <div style="display:inline-flex;flex-direction:column;align-items:flex-start;">
+                                        ${barcodeSvg}
+                                    </div>
+                                </td>
+                                <th style="width:18%;">Requisition Date</th>
+                                <td style="width:32%;">${escHtml(d.req_date_str || '-')}</td>
+                            </tr>
+                            <tr>
+                                <th>Customer</th>
+                                <td>${escHtml(d.customer_name || d.customer_code)} (${escHtml(d.customer_code)})</td>
+                                <th>Status</th>
+                                <td style="font-weight:bold;">${stLabel}</td>
+                            </tr>
+                            <tr>
+                                <th>Part Number</th>
+                                <td style="font-family:monospace;font-weight:bold;">${escHtml(d.part_number)}</td>
+                                <th>Approved BOM</th>
+                                <td style="font-family:monospace;">${escHtml(d.bom_code)}</td>
+                            </tr>
+                            <tr>
+                                <th>Customer PO</th>
+                                <td style="font-family:monospace;">${escHtml(d.po_number || 'Direct BOM (No PO)')}</td>
+                                <th>Target PCB Qty</th>
+                                <td><strong>${parseFloat(d.target_pcb_qty || 0)} PCBs</strong></td>
+                            </tr>
+                            <tr>
+                                <th>Target Floor / Line</th>
+                                <td>${escHtml(d.target_floor || '-')}</td>
+                                <th>Requested By</th>
+                                <td>${escHtml(d.created_by || 'Production')}</td>
+                            </tr>
+                            <tr>
+                                <th>Remarks</th>
+                                <td colspan="3">${escHtml(d.remarks || '-')}</td>
+                            </tr>
+                        </table>
+
+                        <div class="section-title">${sec2Title}</div>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width:24px;text-align:center;">#</th>
+                                    <th style="width:75px;">Item Code</th>
+                                    <th>Component / Consumable Name</th>
+                                    <th style="width:62px;text-align:right;">Required</th>
+                                    <th style="width:58px;text-align:right;">Issued</th>
+                                    <th style="width:62px;text-align:right;">Balance</th>
+                                    <th style="width:42px;text-align:center;">UOM</th>
+                                    <th style="width:125px;">FIFO Batch (Rack)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${itemRows || '<tr><td colspan="8" style="text-align:center;">No items found.</td></tr>'}
+                            </tbody>
+                        </table>
+
+                        <div class="section-title">3. Authorization &amp; Handover Sign-Off</div>
+                        <table class="sign-table">
+                            <tr>
+                                ${signCols}
+                            </tr>
+                        </table>
+
+                        <script>window.onload = function(){ window.print(); };<\/script>
+                    </body>
+                    </html>
+                `);
+                w.document.close();
+            })
+            .catch(() => toast('Error generating RM Request Letter.', 'error'));
     }
 
     function lookupIssueBatch() {
@@ -244,7 +521,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     issueQtyInput.value = res.data.suggested_qty;
                     issueQtyInput.max = Math.min(parseFloat(b.available_qty), parseFloat(res.data.remaining_req));
                 }
-                showIssueBanner(`<strong>${escHtml(b.batch_barcode)}</strong> &bull; ${escHtml(b.item_name)} &bull; Rack: <strong>${escHtml(b.bin_location)}</strong> &bull; Avail: <strong>${parseFloat(b.available_qty)} ${escHtml(b.uom)}</strong>`, false);
+                let bannerHtml = `<strong>${escHtml(b.batch_barcode)}</strong> &bull; ${escHtml(b.item_name)} &bull; Rack: <strong>${escHtml(b.bin_location)}</strong> &bull; Avail: <strong>${parseFloat(b.available_qty)} ${escHtml(b.uom)}</strong>`;
+                if (res.data.fifo_warning) {
+                    bannerHtml += `<div style="margin-top:4px;padding:4px 7px;background:#fffbeb;border:1px solid #fde68a;color:#b45309;border-radius:3px;font-weight:600;">&#9888; ${escHtml(res.data.fifo_warning)}</div>`;
+                }
+                showIssueBanner(bannerHtml, false);
                 if (issueConfirmBox) issueConfirmBox.style.display = 'block';
                 setTimeout(() => { issueQtyInput?.focus(); issueQtyInput?.select(); }, 60);
             });
@@ -276,6 +557,178 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     });
 
+    function printJobCard(reqId) {
+        if (!reqId) return;
+        fetch(`viros_api/viros_rm_requisition.php?action=get&id=${reqId}`)
+            .then(r => r.json())
+            .then(res => {
+                if (!res.status || !res.data) {
+                    toast(res.message || 'Failed to load Job Card.', 'error');
+                    return;
+                }
+                const d = res.data;
+                const items = d.items || [];
+                const procs = d.processes || [];
+                const barcodeSvg = renderCode128Svg(d.req_no, 30);
+
+                const itemRows = items.map((it, idx) => {
+                    const issuedBatches = it.issued_batches || [];
+                    const batchTxt = issuedBatches.length > 0
+                        ? issuedBatches.map(ib => escHtml(ib.batch_barcode)).join(', ')
+                        : escHtml(it.batch_barcode || '-');
+                    return `
+                        <tr>
+                            <td style="text-align:center;">${idx + 1}</td>
+                            <td style="font-family:monospace;font-weight:bold;">${escHtml(it.item_code)}</td>
+                            <td>${escHtml(it.item_name)}</td>
+                            <td style="text-align:right;font-weight:bold;">${parseFloat(it.issued_qty || 0)} ${escHtml(it.uom)}</td>
+                            <td style="font-family:monospace;font-size:9.5px;">${batchTxt}</td>
+                        </tr>
+                    `;
+                }).join('');
+
+                const procRows = procs.map((p, idx) => `
+                    <tr>
+                        <td style="text-align:center;font-weight:bold;">${p.sequence_order || (idx + 1)}</td>
+                        <td style="font-weight:bold;">${escHtml(p.stage || '-')}</td>
+                        <td>${escHtml(p.process_name || p.process_code)}</td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                `).join('');
+
+                const w = window.open('', '_blank', 'width=960,height=740');
+                if (!w) {
+                    toast('Popup blocked. Please allow popups to print.', 'error');
+                    return;
+                }
+                w.document.write(`
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <title>Production Job Card - ${escHtml(d.req_no)}</title>
+                        <style>
+                            @page { size: A4 portrait; margin: 12mm; }
+                            body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 10.5px; margin: 0; padding: 10px; }
+                            .cert-header { text-align: center; border-bottom: 2px solid #111827; padding-bottom: 8px; margin-bottom: 12px; }
+                            .cert-header h1 { font-size: 16px; margin: 0 0 3px 0; text-transform: uppercase; letter-spacing: 0.4px; }
+                            .cert-header p { font-size: 10.5px; margin: 0; color: #4b5563; }
+                            table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+                            th, td { border: 1px solid #374151; padding: 5px 7px; text-align: left; vertical-align: middle; }
+                            th { background-color: #f3f4f6; font-weight: bold; font-size: 10px; }
+                            .section-title { font-size: 11px; font-weight: bold; text-transform: uppercase; margin: 10px 0 5px 0; color: #111827; }
+                            .proc-table td { height: 26px; }
+                            .sign-table td { height: 52px; vertical-align: bottom; text-align: center; font-weight: bold; width: 33.33%; }
+                            @media print { body { padding: 0; } }
+                        </style>
+                    </head>
+                    <body>
+                        <div class="cert-header">
+                            <h1>PRODUCTION FLOOR JOB CARD</h1>
+                            <p>VIROS iEMS &bull; PCB Manufacturing MES &amp; Floor Tracking</p>
+                        </div>
+
+                        <div class="section-title">1. Job Card &amp; Order Details</div>
+                        <table>
+                            <tr>
+                                <th style="width:17%;">Job Card / Req No</th>
+                                <td style="width:33%;">
+                                    <div style="display:inline-flex;flex-direction:column;align-items:flex-start;">
+                                        ${barcodeSvg}
+                                    </div>
+                                </td>
+                                <th style="width:17%;">Target Floor</th>
+                                <td style="width:33%;font-weight:bold;">${escHtml(d.target_floor || '-')}</td>
+                            </tr>
+                            <tr>
+                                <th>Customer</th>
+                                <td>${escHtml(d.customer_name || d.customer_code)} (${escHtml(d.customer_code)})</td>
+                                <th>Customer PO</th>
+                                <td style="font-family:monospace;">${escHtml(d.po_number || 'Direct BOM')}</td>
+                            </tr>
+                            <tr>
+                                <th>Part Number</th>
+                                <td style="font-family:monospace;font-weight:bold;">${escHtml(d.part_number)}${d.part_name ? ' &mdash; ' + escHtml(d.part_name) : ''}</td>
+                                <th>Approved BOM</th>
+                                <td style="font-family:monospace;">${escHtml(d.bom_code)}</td>
+                            </tr>
+                            <tr>
+                                <th>Target PCB Qty</th>
+                                <td><strong style="font-size:12px;">${parseFloat(d.target_pcb_qty || 0)} PCBs</strong></td>
+                                <th>RM Issued By</th>
+                                <td>${escHtml(d.issued_by || 'Store')}</td>
+                            </tr>
+                            <tr>
+                                <th>Job Card Date</th>
+                                <td>${escHtml(d.req_date_str || '-')}</td>
+                                <th>Remarks</th>
+                                <td>${escHtml(d.remarks || '-')}</td>
+                            </tr>
+                        </table>
+
+                        <div class="section-title">2. Issued RM Kitting Summary (${items.length} Items)</div>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width:24px;text-align:center;">#</th>
+                                    <th style="width:75px;">Item Code</th>
+                                    <th>Component / Consumable</th>
+                                    <th style="width:80px;text-align:right;">Issued Qty</th>
+                                    <th style="width:155px;">Batch Barcode</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${itemRows || '<tr><td colspan="5" style="text-align:center;">No items.</td></tr>'}
+                            </tbody>
+                        </table>
+
+                        <div class="section-title">3. Production Process Routing &amp; Floor Tracking</div>
+                        <table class="proc-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:28px;text-align:center;">Seq</th>
+                                    <th style="width:45px;">Stage</th>
+                                    <th>Process / Operation</th>
+                                    <th style="width:55px;text-align:center;">OK Qty</th>
+                                    <th style="width:55px;text-align:center;">Rej Qty</th>
+                                    <th style="width:150px;">Operator Sign</th>
+                                    <th style="width:115px;">Date / Shift</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${procRows || '<tr><td colspan="7" style="text-align:center;color:#6b7280;">No process routing configured in Part Master.</td></tr>'}
+                            </tbody>
+                        </table>
+
+                        <div class="section-title">4. Production &amp; Quality Clearance Sign-Off</div>
+                        <table class="sign-table">
+                            <tr>
+                                <td>Production Supervisor (${escHtml(d.target_floor || 'Floor')})</td>
+                                <td>In-Process QC / PDI</td>
+                                <td>FG Store / Packing Handover</td>
+                            </tr>
+                        </table>
+
+                        <script>window.onload = function(){ window.print(); };<\/script>
+                    </body>
+                    </html>
+                `);
+                w.document.close();
+            })
+            .catch(() => toast('Error generating Job Card.', 'error'));
+    }
+
+    document.getElementById('printJobCardFromDrawerBtn')?.addEventListener('click', () => {
+        const reqId = document.getElementById('issueReqId')?.value;
+        if (reqId) printJobCard(reqId);
+    });
+    document.getElementById('printReqFromDrawerBtn')?.addEventListener('click', function () {
+        const reqId = document.getElementById('issueReqId')?.value;
+        const letterType = this.dataset.letterType || 'request';
+        if (reqId) printRequisitionLetter(reqId, letterType);
+    });
     document.getElementById('closeIssueDrawerBtn')?.addEventListener('click', () => { closeIssueDrawer(); location.reload(); });
     document.getElementById('closeIssueFooterBtn')?.addEventListener('click', () => { closeIssueDrawer(); location.reload(); });
     issueDrawerOverlay?.addEventListener('click', e => { if (e.target === issueDrawerOverlay) { closeIssueDrawer(); location.reload(); } });
@@ -284,8 +737,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const tr = e.target.closest('tr');
         if (!tr || tr.classList.contains('empty-state-row')) return;
         const rq = JSON.parse(tr.dataset.req || '{}');
-        if (e.target.closest('.btn-issue-rm')) {
+        if (e.target.closest('.btn-issue-rm') || e.target.closest('.btn-view-req')) {
             openIssueDrawer(rq.id);
+        } else if (e.target.closest('.btn-print-jobcard')) {
+            printJobCard(rq.id);
+        } else if (e.target.closest('.btn-print-req')) {
+            const btn = e.target.closest('.btn-print-req');
+            printRequisitionLetter(rq.id, btn.dataset.letterType || 'request');
         } else if (e.target.closest('.btn-delete')) {
             if (!confirm(`Delete Requisition "${rq.req_no}"?`)) return;
             const fd = new FormData();
