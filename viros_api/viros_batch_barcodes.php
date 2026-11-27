@@ -302,7 +302,7 @@ if ($action === 'generate') {
             $itemCode = trim($it['item_code'] ?? '');
             $itemName = trim($it['item_name'] ?? '');
             $lot      = trim($it['lot_batch_no'] ?? '');
-            $binLoc   = trim($it['bin_location'] ?? 'RM-RACK-A1');
+            $binLoc   = trim($it['bin_location'] ?? '') ?: 'UNASSIGNED';
             $uom      = trim($it['uom'] ?? 'Nos');
             $exp      = !empty($it['expiry_date']) ? trim($it['expiry_date']) : null;
 

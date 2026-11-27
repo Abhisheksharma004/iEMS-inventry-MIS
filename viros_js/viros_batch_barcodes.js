@@ -87,10 +87,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 showBatchScanBanner(`<strong>${escHtml(d.inward_no || code)}</strong> &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; IQC Decision: <strong>${escHtml((d.overall_decision || '').toUpperCase())}</strong>`, false);
                 const items = d.items || [];
                 batchItemsTableBody.innerHTML = '';
-                const racks = window.VIROS_RACKS || [];
-                const rackOpts = racks.length > 0
-                    ? racks.map(rk => `<option value="${escHtml(rk.rack_code)}">${escHtml(rk.rack_code)} — ${escHtml(rk.rack_name)}</option>`).join('')
-                    : '<option value="RM-RACK-A1">RM-RACK-A1</option>';
                 items.forEach(it => {
                     const tr = document.createElement('tr');
                     tr.className = 'batch-putaway-row';
@@ -102,16 +98,8 @@ document.addEventListener('DOMContentLoaded', function () {
                         </td>
                         <td style="font-family:monospace;">${escHtml(it.lot_batch_no || '-')}</td>
                         <td><strong>${parseFloat(it.accepted_qty || 0)}</strong> ${escHtml(it.uom)}</td>
-                        <td>
-                            <select class="cust-form-select row-bin" style="height:26px;font-size:10.5px;">
-                                ${rackOpts}
-                            </select>
-                        </td>
                     `;
                     batchItemsTableBody.appendChild(tr);
-                    if (window.VirosDropdown) {
-                        tr.querySelectorAll('select:not([data-viros-upgraded="true"])').forEach(s => window.VirosDropdown.upgrade(s));
-                    }
                 });
                 setBatchDetailsVisible(true);
             })
@@ -171,7 +159,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 const tbody = document.getElementById('prevLedgerBody');
                 tbody.innerHTML = batches.length === 0
-                    ? '<tr><td colspan="6" style="text-align:center;color:#94a3b8;">No batches found.</td></tr>'
+                    ? '<tr><td colspan="5" style="text-align:center;color:#94a3b8;">No batches found.</td></tr>'
                     : batches.map(b => {
                         const st = (b.batch_status || 'in_stock').toLowerCase();
                         const bCls = st === 'in_stock' ? 'badge-active' : 'badge-inactive';
@@ -183,7 +171,6 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <div style="font-weight:600;color:#0f172a;">${escHtml(b.item_name)}</div>
                                 <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(b.item_code)} &bull; Lot: ${escHtml(b.lot_batch_no || '-')}</div>
                             </td>
-                            <td style="font-family:monospace;">${escHtml(b.bin_location)}</td>
                             <td><strong>${parseFloat(b.available_qty)}</strong> / ${parseFloat(b.initial_qty)} ${escHtml(b.uom)}</td>
                             <td><span class="cust-badge ${bCls}"><span class="cust-badge-dot"></span> ${escHtml(st.replace('_', ' ').toUpperCase())}</span></td>
                             <td style="text-align:right;">
@@ -328,7 +315,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     lot_batch_no: orig.lot_batch_no,
                     qty: orig.accepted_qty,
                     uom: orig.uom,
-                    bin_location: r.querySelector('.row-bin')?.value || 'RM-RACK-A1'
+                    bin_location: 'UNASSIGNED'
                 });
             });
             if (items.length === 0) {
@@ -355,7 +342,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 })
                 .catch(() => toast('Network error.', 'error'))
                 .finally(() => {
-                    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Generate Barcodes & Put Away'; }
+                    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Generate Batch Barcodes'; }
                 });
         });
     }

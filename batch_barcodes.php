@@ -81,19 +81,8 @@ if ($custStmt) {
     }
 }
 
-// 5. Fetch Active Racks from Rack Master
-$rackSql = "SELECT rack_code, rack_name, zone_name FROM [dbo].[ve_racks] WHERE status = 'active' ORDER BY rack_code ASC";
-$rackStmt = sqlsrv_query($conn, $rackSql);
-$racksList = [];
-if ($rackStmt) {
-    while ($rr = sqlsrv_fetch_array($rackStmt, SQLSRV_FETCH_ASSOC)) {
-        $racksList[] = $rr;
-    }
-}
-
 include_once 'viros_includes/viros_header.php';
 ?>
-<script>window.VIROS_RACKS = <?= json_encode($racksList) ?>;</script>
 
     <!-- Page Content Body -->
     <main class="erp-body">
@@ -365,15 +354,14 @@ include_once 'viros_includes/viros_header.php';
 
                 <div id="batchDetailsSection" style="display: none;">
                     <div class="cust-form-block">
-                        <div class="cust-form-block-header">Assign RM Store Bin Location &amp; Put-away Qty</div>
+                        <div class="cust-form-block-header">Accepted Items for Batch Barcode Generation</div>
                         <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
                             <table class="cust-table" style="font-size: 10.5px;">
                                 <thead>
                                     <tr style="background: #f8fafc;">
                                         <th>Item Code &amp; Name</th>
-                                        <th style="width: 110px;">Lot / Batch</th>
-                                        <th style="width: 90px;">Accepted Qty</th>
-                                        <th style="width: 140px;">RM Bin Location</th>
+                                        <th style="width: 120px;">Lot / Batch</th>
+                                        <th style="width: 110px;">Accepted Qty</th>
                                     </tr>
                                 </thead>
                                 <tbody id="batchItemsTableBody"></tbody>
@@ -385,7 +373,7 @@ include_once 'viros_includes/viros_header.php';
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="cancelDrawerBtn">Cancel</button>
-                <button type="submit" form="batchForm" class="cust-btn cust-btn-primary" id="saveBatchBtn" style="display: none;">Generate Barcodes &amp; Put Away</button>
+                <button type="submit" form="batchForm" class="cust-btn cust-btn-primary" id="saveBatchBtn" style="display: none;">Generate Batch Barcodes</button>
             </div>
         </div>
     </div>
@@ -437,7 +425,6 @@ include_once 'viros_includes/viros_header.php';
                                 <tr style="background: #f8fafc;">
                                     <th>Batch Barcode</th>
                                     <th>Item &amp; Lot</th>
-                                    <th>Bin</th>
                                     <th>Avail / Init</th>
                                     <th>Status</th>
                                     <th style="text-align: right;">Print</th>

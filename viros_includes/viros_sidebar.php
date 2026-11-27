@@ -164,7 +164,7 @@ $page_title = $page_title ?? '';
         </li>
 
         <!-- 4. Inventory & RM Store (Customer-locked & FIFO) -->
-        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'GRN', 'Batch Barcodes', 'Stock Ledger', 'Material Return']) ? 'open' : '' ?>" id="inventoryMenu">
+        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'Stock Ledger', 'Material Return']) ? 'open' : '' ?>" id="inventoryMenu">
             <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="Inventory &amp; RM Store">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -188,19 +188,6 @@ $page_title = $page_title ?? '';
                             <line x1="12" y1="3" x2="12" y2="15"></line>
                         </svg>
                         <span>Material Inward (GRN)</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="batch_barcodes.php" class="submenu-link <?= ($page_title === 'Batch Barcodes') ? 'active' : '' ?>">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <line x1="3" y1="5" x2="3" y2="19"></line>
-                            <line x1="7" y1="5" x2="7" y2="19"></line>
-                            <line x1="11" y1="5" x2="11" y2="19"></line>
-                            <line x1="15" y1="5" x2="15" y2="19"></line>
-                            <line x1="19" y1="5" x2="19" y2="19"></line>
-                            <line x1="21" y1="5" x2="21" y2="19"></line>
-                        </svg>
-                        <span>Batch Barcodes</span>
                     </a>
                 </li>
                 <li>
@@ -291,7 +278,7 @@ $page_title = $page_title ?? '';
         </li>
 
         <!-- 6. Quality Control (BOM QC, IQC & PDI) -->
-        <li class="menu-item <?= in_array($page_title, ['BOM QC Approval', 'IQC Inspection', 'PDI Inspection']) ? 'open' : '' ?>" id="qualityMenu">
+        <li class="menu-item <?= in_array($page_title, ['BOM QC Approval', 'IQC Inspection', 'Batch Barcodes', 'PDI Inspection']) ? 'open' : '' ?>" id="qualityMenu">
             <div class="menu-link" onclick="toggleSubmenu('qualityMenu')" title="Quality Control">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -322,6 +309,19 @@ $page_title = $page_title ?? '';
                             <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
                         </svg>
                         <span>IQC Inspection</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="batch_barcodes.php" class="submenu-link <?= ($page_title === 'Batch Barcodes') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="3" y1="5" x2="3" y2="19"></line>
+                            <line x1="7" y1="5" x2="7" y2="19"></line>
+                            <line x1="11" y1="5" x2="11" y2="19"></line>
+                            <line x1="15" y1="5" x2="15" y2="19"></line>
+                            <line x1="19" y1="5" x2="19" y2="19"></line>
+                            <line x1="21" y1="5" x2="21" y2="19"></line>
+                        </svg>
+                        <span>Batch Barcodes</span>
                     </a>
                 </li>
                 <li>

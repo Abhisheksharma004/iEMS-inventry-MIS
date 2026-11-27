@@ -61,8 +61,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const cat = data?.item_category || 'Component';
         const mpn = data?.mpn || '';
         const lot = data?.lot_batch_no || '';
-        const chQty = data?.challan_qty !== undefined ? data.challan_qty : '100';
-        const rcQty = data?.received_qty !== undefined ? data.received_qty : chQty;
+        const chQty = data?.challan_qty !== undefined && data?.challan_qty !== '' ? parseFloat(data.challan_qty) : '100';
+        const rcQty = data?.received_qty !== undefined && data?.received_qty !== '' ? parseFloat(data.received_qty) : chQty;
         const uom = data?.uom || 'Nos';
 
         let optionsHtml = `<option value="">-- Select Item --</option>`;

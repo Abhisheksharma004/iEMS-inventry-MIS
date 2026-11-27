@@ -296,12 +296,18 @@ include_once 'viros_includes/viros_header.php';
                                         <strong><?= (int)$inw['line_count'] ?></strong> item(s)
                                     </td>
                                     <td>
-                                        <strong><?= number_format((float)$inw['total_received_qty'], 2) ?></strong>
+                                        <?php
+                                            $totRec = (float)$inw['total_received_qty'];
+                                            $totRecFmt = strpos((string)$totRec, '.') !== false
+                                                ? rtrim(rtrim(number_format($totRec, 4, '.', ','), '0'), '.')
+                                                : number_format($totRec, 0, '.', ',');
+                                        ?>
+                                        <strong><?= $totRecFmt ?></strong>
                                         <?php if (!empty($inw['iqc_no'])): ?>
                                             <div style="font-size: 10px; margin-top: 2px;">
-                                                <span style="color: #16a34a; font-weight: 600;">Acc: <?= number_format((float)$inw['iqc_accepted_qty'], 0) ?></span>
+                                                <span style="color: #16a34a; font-weight: 600;">Acc: <?= rtrim(rtrim(number_format((float)$inw['iqc_accepted_qty'], 4, '.', ','), '0'), '.') ?></span>
                                                 <span style="color: #cbd5e1;">|</span>
-                                                <span style="color: <?= (float)$inw['iqc_rejected_qty'] > 0 ? '#dc2626' : '#64748b' ?>; font-weight: 600;">Rej: <?= number_format((float)$inw['iqc_rejected_qty'], 0) ?></span>
+                                                <span style="color: <?= (float)$inw['iqc_rejected_qty'] > 0 ? '#dc2626' : '#64748b' ?>; font-weight: 600;">Rej: <?= rtrim(rtrim(number_format((float)$inw['iqc_rejected_qty'], 4, '.', ','), '0'), '.') ?></span>
                                             </div>
                                         <?php endif; ?>
                                     </td>
