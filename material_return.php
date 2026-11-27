@@ -39,18 +39,13 @@ if ($mrnStmt) {
     }
 }
 
-// 3. Fetch Batches for Return Dropdown
-$bSql = "
-    SELECT b.id, b.batch_barcode, b.item_code, b.item_name, b.bin_location, b.uom, b.customer_code, c.customer_name
-    FROM [dbo].[ve_stock_batches] b
-    LEFT JOIN [dbo].[ve_customers] c ON b.customer_code = c.customer_code
-    ORDER BY b.id DESC
-";
-$bStmt = sqlsrv_query($conn, $bSql);
-$batchesList = [];
-if ($bStmt) {
-    while ($br = sqlsrv_fetch_array($bStmt, SQLSRV_FETCH_ASSOC)) {
-        $batchesList[] = $br;
+// 3. Fetch Active Racks from Rack Master
+$rackSql = "SELECT rack_code, rack_name, zone_name FROM [dbo].[ve_racks] WHERE status = 'active' ORDER BY rack_code ASC";
+$rackStmt = sqlsrv_query($conn, $rackSql);
+$racksList = [];
+if ($rackStmt) {
+    while ($rr = sqlsrv_fetch_array($rackStmt, SQLSRV_FETCH_ASSOC)) {
+        $racksList[] = $rr;
     }
 }
 
@@ -256,9 +251,18 @@ include_once 'viros_includes/viros_header.php';
                                         <div style="font-size: 10px; color: #64748b;">From: <?= htmlspecialchars($m['floor_source']) ?></div>
                                     </td>
                                     <td>
-                                        <strong><?= number_format((float)$m['return_qty'], 2) ?></strong> <?= htmlspecialchars($m['uom']) ?>
-                                        <?php if (!empty($m['xray_verified'])): ?>
-                                            <div style="font-size: 10px; color: #16a34a;">X-Ray: <?= number_format((float)$m['xray_counted_qty'], 2) ?></div>
+                                        <strong><?= rtrim(rtrim(number_format((float)$m['return_qty'], 4, '.', ','), '0'), '.') ?></strong> <?= htmlspecialchars($m['uom']) ?>
+                                        <?php if ($isAcc):
+                                            $stkQ = (float)($m['stock_qty'] ?? $m['xray_counted_qty'] ?? $m['return_qty']);
+                                            $scpQ = (float)($m['scrap_qty'] ?? 0);
+                                        ?>
+                                            <div style="font-size: 10px; margin-top: 2px;">
+                                                <span style="color: #16a34a; font-weight: 600;">Stock: <?= rtrim(rtrim(number_format($stkQ, 4, '.', ','), '0'), '.') ?></span>
+                                                <?php if ($scpQ > 0): ?>
+                                                    <span style="color: #cbd5e1;">|</span>
+                                                    <span style="color: #dc2626; font-weight: 600;">Scrap: <?= rtrim(rtrim(number_format($scpQ, 4, '.', ','), '0'), '.') ?></span>
+                                                <?php endif; ?>
+                                            </div>
                                         <?php endif; ?>
                                     </td>
                                     <td style="font-family: monospace; font-size: 10.5px;"><?= htmlspecialchars($m['bin_location']) ?></td>
@@ -317,65 +321,116 @@ include_once 'viros_includes/viros_header.php';
             </div>
 
             <form id="mrnForm" class="cust-drawer-body cust-form-simple-body">
+                <input type="hidden" id="mrnBatchId" name="mrnBatchId" value="">
+
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Return Details &amp; Batch Selection</div>
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="mrnNo">MRN Number</label>
-                            <input type="text" class="cust-form-input" id="mrnNo" name="mrnNo" placeholder="e.g. MRN-001">
-                        </div>
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="mrnDate">Return Date <span class="req">*</span></label>
-                            <input type="date" class="cust-form-input" id="mrnDate" name="mrnDate" value="<?= date('Y-m-d') ?>" required>
-                        </div>
-                    </div>
-
+                    <div class="cust-form-block-header">Scan Batch Barcode</div>
                     <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="mrnBatchId">Select Batch Barcode <span class="req">*</span></label>
-                        <select class="cust-form-select" id="mrnBatchId" name="mrnBatchId" required>
-                            <option value="">-- Select Batch Barcode --</option>
-                            <?php foreach ($batchesList as $b): ?>
-                                <option value="<?= (int)$b['id'] ?>" data-bin="<?= htmlspecialchars($b['bin_location']) ?>"><?= htmlspecialchars($b['batch_barcode']) ?> — <?= htmlspecialchars($b['item_name']) ?> (<?= htmlspecialchars($b['customer_name'] ?? $b['customer_code']) ?>)</option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="mrnReturnQty">Returned Qty <span class="req">*</span></label>
-                            <input type="number" step="0.0001" min="0.0001" class="cust-form-input" id="mrnReturnQty" name="mrnReturnQty" required placeholder="e.g. 50">
-                        </div>
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="mrnBinLocation">Put-away Bin Location</label>
-                            <input type="text" class="cust-form-input" id="mrnBinLocation" name="mrnBinLocation" placeholder="Auto from batch">
+                        <label class="cust-form-label" for="mrnBatchScan">Scan / Enter Batch Barcode <span class="req">*</span></label>
+                        <div style="display:flex;gap:8px;align-items:center;">
+                            <input type="text" class="cust-form-input" id="mrnBatchScan" placeholder="Scan Batch QR/Barcode (e.g. 112026001) and press Enter..." autocomplete="off" style="font-family:monospace;font-weight:600;flex:1;">
+                            <button type="button" class="cust-btn cust-btn-primary" id="lookupMrnBatchBtn" style="height:32px;padding:0 14px;">Lookup</button>
                         </div>
                     </div>
+                    <div id="mrnScanBanner" style="display:none;margin-top:8px;padding:8px 10px;border-radius:4px;font-size:11px;border:1px solid;"></div>
+                </div>
 
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="mrnFloorSource">Returning Floor</label>
-                            <select class="cust-form-select" id="mrnFloorSource" name="mrnFloorSource">
-                                <option value="SMT Floor 1">SMT Floor 1</option>
-                                <option value="MI Floor 2">MI Floor 2</option>
-                                <option value="Rework Station">Rework Station</option>
-                            </select>
+                <div id="mrnDetailsSection" style="display: none;">
+                    <div class="cust-form-block">
+                        <div class="cust-form-block-header">Return Details</div>
+                        <div class="cust-form-row">
+                            <div class="cust-form-group">
+                                <label class="cust-form-label" for="mrnNo">MRN Number</label>
+                                <input type="text" class="cust-form-input" id="mrnNo" name="mrnNo" placeholder="e.g. MRN-001">
+                            </div>
+                            <div class="cust-form-group">
+                                <label class="cust-form-label" for="mrnDate">Return Date <span class="req">*</span></label>
+                                <input type="date" class="cust-form-input" id="mrnDate" name="mrnDate" value="<?= date('Y-m-d') ?>" required>
+                            </div>
                         </div>
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="mrnReturnedBy">Returned By</label>
-                            <input type="text" class="cust-form-input" id="mrnReturnedBy" name="mrnReturnedBy" value="<?= htmlspecialchars($_SESSION['full_name'] ?? 'Floor Operator') ?>">
-                        </div>
-                    </div>
 
-                    <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="mrnRemarks">Remarks</label>
-                        <textarea class="cust-form-textarea" id="mrnRemarks" name="mrnRemarks" rows="2" placeholder="e.g. Excess balance reel from Job Card..."></textarea>
+                        <div class="cust-form-row">
+                            <div class="cust-form-group">
+                                <label class="cust-form-label" for="mrnReturnQty">Returned Qty <span class="req">*</span></label>
+                                <input type="number" step="0.0001" min="0.0001" class="cust-form-input" id="mrnReturnQty" name="mrnReturnQty" required placeholder="e.g. 50">
+                            </div>
+                            <div class="cust-form-group">
+                                <label class="cust-form-label" for="mrnBinLocation">Put-away Rack / Bin</label>
+                                <select class="cust-form-select" id="mrnBinLocation" name="mrnBinLocation">
+                                    <option value="">-- Auto from Batch --</option>
+                                    <?php foreach ($racksList as $rk): ?>
+                                        <option value="<?= htmlspecialchars($rk['rack_code']) ?>"><?= htmlspecialchars($rk['rack_code']) ?> — <?= htmlspecialchars($rk['rack_name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="cust-form-row">
+                            <div class="cust-form-group">
+                                <label class="cust-form-label" for="mrnFloorSource">Returning Floor</label>
+                                <select class="cust-form-select" id="mrnFloorSource" name="mrnFloorSource">
+                                    <option value="SMT Floor 1">SMT Floor 1</option>
+                                    <option value="MI Floor 2">MI Floor 2</option>
+                                    <option value="Rework Station">Rework Station</option>
+                                </select>
+                            </div>
+                            <div class="cust-form-group">
+                                <label class="cust-form-label" for="mrnReturnedBy">Returned By</label>
+                                <input type="text" class="cust-form-input" id="mrnReturnedBy" name="mrnReturnedBy" value="<?= htmlspecialchars($_SESSION['full_name'] ?? 'Floor Operator') ?>">
+                            </div>
+                        </div>
+
+                        <div class="cust-form-group full-width">
+                            <label class="cust-form-label" for="mrnRemarks">Remarks</label>
+                            <textarea class="cust-form-textarea" id="mrnRemarks" name="mrnRemarks" rows="2" placeholder="e.g. Excess balance reel from Job Card..."></textarea>
+                        </div>
                     </div>
                 </div>
             </form>
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="cancelDrawerBtn">Cancel</button>
-                <button type="submit" form="mrnForm" class="cust-btn cust-btn-primary" id="saveMrnBtn">Submit Return (MRN)</button>
+                <button type="submit" form="mrnForm" class="cust-btn cust-btn-primary" id="saveMrnBtn" style="display: none;">Submit Return (MRN)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- Modal Popup: Verify Return & Split Keep in Stock vs Scrap              -->
+    <!-- ====================================================================== -->
+    <div class="cust-drawer-overlay" id="verifyMrnModalOverlay" style="align-items: center; justify-content: center;">
+        <div class="cust-drawer" style="max-width: 460px; width: 92%; height: auto; max-height: 90vh; border-radius: 8px; margin: auto;">
+            <div class="cust-drawer-header">
+                <div class="cust-drawer-title-group">
+                    <span class="cust-drawer-title">Verify Return (Stock vs Scrap)</span>
+                </div>
+                <button type="button" class="cust-drawer-close" id="closeVerifyModalBtn">&times;</button>
+            </div>
+
+            <form id="verifyMrnForm" class="cust-drawer-body cust-form-simple-body" style="padding: 16px 20px;">
+                <input type="hidden" id="verifyMrnId" value="">
+                <div id="verifyMrnSummary" style="padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; font-size: 11px; margin-bottom: 12px;"></div>
+
+                <div class="cust-form-row">
+                    <div class="cust-form-group">
+                        <label class="cust-form-label" for="verifyStockQty">Keep in Stock Qty <span class="req">*</span></label>
+                        <input type="number" step="0.0001" min="0" class="cust-form-input" id="verifyStockQty" required>
+                    </div>
+                    <div class="cust-form-group">
+                        <label class="cust-form-label" for="verifyScrapQty">Scrap Qty</label>
+                        <input type="number" step="0.0001" min="0" class="cust-form-input" id="verifyScrapQty" value="0">
+                    </div>
+                </div>
+
+                <div class="cust-form-group full-width" style="margin-top: 8px;">
+                    <label class="cust-form-label" for="verifyScrapReason">Scrap Reason (if any)</label>
+                    <input type="text" class="cust-form-input" id="verifyScrapReason" placeholder="e.g. Feeder damage / Bent leads / Moisture">
+                </div>
+            </form>
+
+            <div class="cust-drawer-footer">
+                <button type="button" class="cust-btn cust-btn-secondary" id="cancelVerifyModalBtn">Cancel</button>
+                <button type="submit" form="verifyMrnForm" class="cust-btn cust-btn-primary" id="confirmVerifyBtn">Confirm &amp; Update Stock</button>
             </div>
         </div>
     </div>

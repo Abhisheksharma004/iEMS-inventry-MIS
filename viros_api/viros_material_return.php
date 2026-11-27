@@ -15,7 +15,7 @@ header('X-Frame-Options: SAMEORIGIN');
 require_once __DIR__ . '/../viros_config/viros_db.php';
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
-$currentUser = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Store';
+$currentUser = $_SESSION['user_name'] ?? $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Store';
 
 // --------------------------------------------------------------------------
 // 1. GET: Next MRN No
@@ -30,6 +30,36 @@ if ($action === 'next_code') {
         }
     }
     echo json_encode(['status' => true, 'next_code' => sprintf('MRN-%03d', $nextNum)]);
+    exit;
+}
+
+// 1b. GET: Lookup Batch by Barcode for Scan-First MRN
+if ($action === 'lookup_batch') {
+    $code = trim($_GET['code'] ?? '');
+    if ($code === '') {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Please scan or enter a Batch Barcode.']);
+        exit;
+    }
+
+    $sql = "
+        SELECT b.id, b.batch_barcode, b.item_code, b.item_name, b.lot_batch_no,
+               b.bin_location, b.available_qty, b.initial_qty, b.uom, b.customer_code,
+               c.customer_name, q.inward_no
+        FROM [dbo].[ve_stock_batches] b
+        LEFT JOIN [dbo].[ve_customers] c ON b.customer_code = c.customer_code
+        LEFT JOIN [dbo].[ve_iqc_inspections] q ON b.iqc_id = q.id
+        WHERE UPPER(b.batch_barcode) = UPPER(?)
+    ";
+    $stmt = sqlsrv_query($conn, $sql, [$code]);
+    $batch = $stmt ? sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC) : null;
+    if (!$batch) {
+        http_response_code(404);
+        echo json_encode(['status' => false, 'message' => "Batch Barcode '{$code}' not found."]);
+        exit;
+    }
+
+    echo json_encode(['status' => true, 'data' => $batch]);
     exit;
 }
 
@@ -129,11 +159,14 @@ if ($action === 'save') {
 }
 
 // --------------------------------------------------------------------------
-// 4. POST: Verify X-Ray Count & Accept Return into RM Store + Ledger
+// 4. POST: Verify Return & Split Keep-in-Stock vs Scrap
 // --------------------------------------------------------------------------
 if ($action === 'verify_accept') {
-    $id      = intval($_POST['id'] ?? 0);
-    $xrayQty = isset($_POST['xray_qty']) && $_POST['xray_qty'] !== '' ? floatval($_POST['xray_qty']) : null;
+    $id          = intval($_POST['id'] ?? 0);
+    $stockQty    = isset($_POST['stock_qty']) && $_POST['stock_qty'] !== '' ? floatval($_POST['stock_qty']) : null;
+    $scrapQty    = isset($_POST['scrap_qty']) && $_POST['scrap_qty'] !== '' ? floatval($_POST['scrap_qty']) : 0;
+    $scrapReason = trim($_POST['scrap_reason'] ?? '');
+
     if ($id <= 0) {
         http_response_code(400);
         echo json_encode(['status' => false, 'message' => 'MRN ID required.']);
@@ -153,41 +186,72 @@ if ($action === 'verify_accept') {
         exit;
     }
 
-    $creditQty = $xrayQty !== null ? $xrayQty : floatval($mrn['return_qty']);
+    $retQty = floatval($mrn['return_qty']);
+    if ($stockQty === null) {
+        $stockQty = max(0, $retQty - max(0, $scrapQty));
+    }
+    $stockQty = max(0, $stockQty);
+    $scrapQty = max(0, $scrapQty);
+    $totalVerified = $stockQty + $scrapQty;
+
+    if ($totalVerified <= 0) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Total of Stock Qty and Scrap Qty must be greater than 0.']);
+        exit;
+    }
 
     sqlsrv_begin_transaction($conn);
     try {
-        sqlsrv_query(
+        $uMrn = sqlsrv_query(
             $conn,
-            "UPDATE [dbo].[ve_material_returns] SET xray_verified = 1, xray_counted_qty = ?, mrn_status = 'accepted', verified_by = ?, updated_at = GETDATE() WHERE id = ?",
-            [$creditQty, $currentUser, $id]
+            "UPDATE [dbo].[ve_material_returns] SET xray_verified = 1, xray_counted_qty = ?, stock_qty = ?, scrap_qty = ?, scrap_reason = ?, mrn_status = 'accepted', verified_by = ?, updated_at = GETDATE() WHERE id = ?",
+            [$totalVerified, $stockQty, $scrapQty, $scrapReason ?: null, $currentUser, $id]
         );
+        if ($uMrn === false) throw new Exception('Failed to update MRN verification.');
 
-        // Update batch available_qty & bin_location
-        sqlsrv_query(
-            $conn,
-            "UPDATE [dbo].[ve_stock_batches] SET available_qty = available_qty + ?, bin_location = ?, batch_status = 'in_stock' WHERE id = ?",
-            [$creditQty, $mrn['bin_location'], $mrn['batch_id']]
-        );
+        if ($stockQty > 0) {
+            sqlsrv_query(
+                $conn,
+                "UPDATE [dbo].[ve_stock_batches] SET available_qty = available_qty + ?, bin_location = ?, batch_status = 'in_stock' WHERE id = ?",
+                [$stockQty, $mrn['bin_location'], $mrn['batch_id']]
+            );
+        }
 
         // Fetch updated balance
         $bStmt = sqlsrv_query($conn, "SELECT available_qty FROM [dbo].[ve_stock_batches] WHERE id = ?", [$mrn['batch_id']]);
-        $newBal = ($bStmt && $br = sqlsrv_fetch_array($bStmt, SQLSRV_FETCH_ASSOC)) ? floatval($br['available_qty']) : $creditQty;
+        $newBal = ($bStmt && $br = sqlsrv_fetch_array($bStmt, SQLSRV_FETCH_ASSOC)) ? floatval($br['available_qty']) : $stockQty;
 
-        // Write immutable RETURN_MRN ledger entry
-        sqlsrv_query(
-            $conn,
-            "INSERT INTO [dbo].[ve_stock_ledger] (txn_ref, txn_type, batch_barcode, customer_code, item_code, item_name, bin_location, qty_in, qty_out, balance_qty, uom, remarks, created_by) VALUES (?, 'RETURN_MRN', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
-            [
-                $mrn['mrn_no'], $mrn['batch_barcode'], $mrn['customer_code'],
-                $mrn['item_code'], $mrn['item_name'], $mrn['bin_location'],
-                $creditQty, $newBal, $mrn['uom'],
-                "X-Ray Verified Return from {$mrn['floor_source']}", $currentUser
-            ]
-        );
+        if ($stockQty > 0) {
+            sqlsrv_query(
+                $conn,
+                "INSERT INTO [dbo].[ve_stock_ledger] (txn_ref, txn_type, batch_barcode, customer_code, item_code, item_name, bin_location, qty_in, qty_out, balance_qty, uom, remarks, created_by) VALUES (?, 'RETURN_MRN', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
+                [
+                    $mrn['mrn_no'], $mrn['batch_barcode'], $mrn['customer_code'],
+                    $mrn['item_code'], $mrn['item_name'], $mrn['bin_location'],
+                    $stockQty, $newBal, $mrn['uom'],
+                    "Verified Return to Stock from {$mrn['floor_source']}" . ($scrapQty > 0 ? " (Scrap: {$scrapQty})" : ''), $currentUser
+                ]
+            );
+        }
+
+        if ($scrapQty > 0) {
+            sqlsrv_query(
+                $conn,
+                "INSERT INTO [dbo].[ve_stock_ledger] (txn_ref, txn_type, batch_barcode, customer_code, item_code, item_name, bin_location, qty_in, qty_out, balance_qty, uom, remarks, created_by) VALUES (?, 'SCRAP', ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
+                [
+                    $mrn['mrn_no'], $mrn['batch_barcode'], $mrn['customer_code'],
+                    $mrn['item_code'], $mrn['item_name'], 'SCRAP',
+                    $scrapQty, $newBal, $mrn['uom'],
+                    "Scrapped {$scrapQty} {$mrn['uom']} from Return" . ($scrapReason !== '' ? ": {$scrapReason}" : ''), $currentUser
+                ]
+            );
+        }
 
         sqlsrv_commit($conn);
-        echo json_encode(['status' => true, 'message' => "MRN {$mrn['mrn_no']} X-Ray Verified & Accepted ({$creditQty} {$mrn['uom']} added back to RM Stock)."]);
+        echo json_encode([
+            'status'  => true,
+            'message' => "MRN {$mrn['mrn_no']} verified: {$stockQty} {$mrn['uom']} added to Stock" . ($scrapQty > 0 ? ", {$scrapQty} {$mrn['uom']} marked Scrap." : '.')
+        ]);
     } catch (Exception $e) {
         sqlsrv_rollback($conn);
         http_response_code(500);

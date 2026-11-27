@@ -5,7 +5,12 @@
 document.addEventListener('DOMContentLoaded', function () {
     const mrnDrawerOverlay = document.getElementById('mrnDrawerOverlay');
     const mrnForm = document.getElementById('mrnForm');
-    const batchSelect = document.getElementById('mrnBatchId');
+    const batchIdInput = document.getElementById('mrnBatchId');
+    const batchScanInput = document.getElementById('mrnBatchScan');
+    const lookupMrnBatchBtn = document.getElementById('lookupMrnBatchBtn');
+    const mrnScanBanner = document.getElementById('mrnScanBanner');
+    const mrnDetailsSection = document.getElementById('mrnDetailsSection');
+    const saveMrnBtn = document.getElementById('saveMrnBtn');
 
     const searchInput = document.getElementById('mrnSearchInput');
     const customerFilter = document.getElementById('customerFilter');
@@ -34,13 +39,80 @@ document.addEventListener('DOMContentLoaded', function () {
             }).catch(() => {});
     }
 
-    batchSelect?.addEventListener('change', function () {
-        const opt = this.options[this.selectedIndex];
-        const binEl = document.getElementById('mrnBinLocation');
-        if (opt && opt.dataset.bin && binEl) {
-            binEl.value = opt.dataset.bin;
+    function escHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function showMrnBanner(html, isError = false) {
+        if (!mrnScanBanner) return;
+        mrnScanBanner.style.display = 'block';
+        if (isError) {
+            mrnScanBanner.style.background = '#fef2f2';
+            mrnScanBanner.style.borderColor = '#fecaca';
+            mrnScanBanner.style.color = '#b91c1c';
+        } else {
+            mrnScanBanner.style.background = '#f0fdf4';
+            mrnScanBanner.style.borderColor = '#bbf7d0';
+            mrnScanBanner.style.color = '#166534';
+        }
+        mrnScanBanner.innerHTML = html;
+    }
+
+    function setMrnDetailsVisible(show) {
+        if (mrnDetailsSection) mrnDetailsSection.style.display = show ? 'block' : 'none';
+        if (saveMrnBtn) saveMrnBtn.style.display = show ? 'inline-flex' : 'none';
+    }
+
+    function lookupMrnBatch(rawCode) {
+        const code = (rawCode || '').trim();
+        if (!code) {
+            showMrnBanner('Please scan or enter a Batch Barcode.', true);
+            toast('Please scan or enter a Batch Barcode.', 'error');
+            return;
+        }
+        fetch(`viros_api/viros_material_return.php?action=lookup_batch&code=${encodeURIComponent(code)}`)
+            .then(r => r.json())
+            .then(res => {
+                if (!res.status || !res.data) {
+                    const err = res.message || 'Batch Barcode not found.';
+                    if (batchIdInput) batchIdInput.value = '';
+                    setMrnDetailsVisible(false);
+                    showMrnBanner(`<strong>Notice:</strong> ${escHtml(err)}`, true);
+                    toast(err, 'error');
+                    if (batchScanInput) { batchScanInput.focus(); batchScanInput.select(); }
+                    return;
+                }
+                const d = res.data;
+                if (batchIdInput) batchIdInput.value = d.id;
+                if (batchScanInput) batchScanInput.value = d.batch_barcode;
+                showMrnBanner(`<strong>${escHtml(d.batch_barcode)}</strong> &bull; ${escHtml(d.item_name)} (${escHtml(d.item_code)}) &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; Avail: <strong>${parseFloat(d.available_qty || 0)} ${escHtml(d.uom || '')}</strong>`, false);
+
+                const binEl = document.getElementById('mrnBinLocation');
+                if (binEl && d.bin_location && d.bin_location !== 'UNASSIGNED') {
+                    binEl.value = d.bin_location;
+                }
+                if (window.VirosDropdown && mrnForm) window.VirosDropdown.sync(mrnForm);
+
+                setMrnDetailsVisible(true);
+                setTimeout(() => document.getElementById('mrnReturnQty')?.focus(), 80);
+            })
+            .catch(() => {
+                showMrnBanner('Error looking up batch.', true);
+                toast('Network error.', 'error');
+            });
+    }
+
+    batchScanInput?.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            lookupMrnBatch(this.value);
         }
     });
+    lookupMrnBatchBtn?.addEventListener('click', () => lookupMrnBatch(batchScanInput?.value));
 
     function openMrnDrawer() {
         if (!mrnDrawerOverlay) return;
@@ -48,12 +120,16 @@ document.addEventListener('DOMContentLoaded', function () {
         document.body.style.overflow = 'hidden';
         const noEl = document.getElementById('mrnNo');
         if (noEl) delete noEl.dataset.manual;
+        if (batchIdInput) batchIdInput.value = '';
+        if (mrnScanBanner) mrnScanBanner.style.display = 'none';
         if (mrnForm) {
             mrnForm.reset();
             document.getElementById('mrnDate').value = new Date().toISOString().slice(0, 10);
             if (window.VirosDropdown) window.VirosDropdown.sync(mrnForm);
         }
+        setMrnDetailsVisible(false);
         fetchNextMrnNo();
+        setTimeout(() => batchScanInput?.focus(), 120);
     }
 
     function closeMrnDrawer() {
@@ -75,6 +151,10 @@ document.addEventListener('DOMContentLoaded', function () {
     if (mrnForm) {
         mrnForm.addEventListener('submit', function (e) {
             e.preventDefault();
+            if (!batchIdInput || !batchIdInput.value) {
+                toast('Please scan or enter a valid Batch Barcode first.', 'error');
+                return;
+            }
             const btn = document.getElementById('saveMrnBtn');
             if (btn) { btn.disabled = true; btn.textContent = 'Submitting...'; }
 
@@ -97,6 +177,71 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    const verifyModalOverlay = document.getElementById('verifyMrnModalOverlay');
+    const verifyMrnForm = document.getElementById('verifyMrnForm');
+    const verifyStockInput = document.getElementById('verifyStockQty');
+    const verifyScrapInput = document.getElementById('verifyScrapQty');
+    let verifyMaxRetQty = 0;
+
+    function openVerifyModal(m) {
+        if (!verifyModalOverlay) return;
+        verifyMaxRetQty = parseFloat(m.return_qty || 0);
+        document.getElementById('verifyMrnId').value = m.id;
+        document.getElementById('verifyMrnSummary').innerHTML = `<strong>${escHtml(m.mrn_no)}</strong> &bull; Batch: <strong>${escHtml(m.batch_barcode)}</strong> &bull; Returned: <strong>${verifyMaxRetQty} ${escHtml(m.uom)}</strong>`;
+        if (verifyStockInput) verifyStockInput.value = verifyMaxRetQty;
+        if (verifyScrapInput) verifyScrapInput.value = 0;
+        const reasEl = document.getElementById('verifyScrapReason');
+        if (reasEl) reasEl.value = '';
+        verifyModalOverlay.classList.add('open');
+        document.body.style.overflow = 'hidden';
+        setTimeout(() => { verifyStockInput?.focus(); verifyStockInput?.select(); }, 80);
+    }
+
+    function closeVerifyModal() {
+        if (verifyModalOverlay) verifyModalOverlay.classList.remove('open');
+        document.body.style.overflow = '';
+    }
+
+    verifyStockInput?.addEventListener('input', function () {
+        const s = Math.max(0, Math.min(verifyMaxRetQty, parseFloat(this.value || 0)));
+        if (verifyScrapInput) verifyScrapInput.value = parseFloat((verifyMaxRetQty - s).toFixed(4));
+    });
+    verifyScrapInput?.addEventListener('input', function () {
+        const sc = Math.max(0, Math.min(verifyMaxRetQty, parseFloat(this.value || 0)));
+        if (verifyStockInput) verifyStockInput.value = parseFloat((verifyMaxRetQty - sc).toFixed(4));
+    });
+
+    document.getElementById('closeVerifyModalBtn')?.addEventListener('click', closeVerifyModal);
+    document.getElementById('cancelVerifyModalBtn')?.addEventListener('click', closeVerifyModal);
+    verifyModalOverlay?.addEventListener('click', e => { if (e.target === verifyModalOverlay) closeVerifyModal(); });
+
+    verifyMrnForm?.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const id = document.getElementById('verifyMrnId').value;
+        const fd = new FormData();
+        fd.append('id', id);
+        fd.append('stock_qty', verifyStockInput?.value || '0');
+        fd.append('scrap_qty', verifyScrapInput?.value || '0');
+        fd.append('scrap_reason', document.getElementById('verifyScrapReason')?.value || '');
+
+        const btn = document.getElementById('confirmVerifyBtn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Updating...'; }
+
+        fetch('viros_api/viros_material_return.php?action=verify_accept', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(res => {
+                if (res.status) {
+                    toast(res.message, 'success');
+                    closeVerifyModal();
+                    setTimeout(() => location.reload(), 650);
+                } else {
+                    toast(res.message || 'Verification failed.', 'error');
+                }
+            })
+            .catch(() => toast('Network error.', 'error'))
+            .finally(() => { if (btn) { btn.disabled = false; btn.textContent = 'Confirm & Update Stock'; } });
+    });
+
     if (mrnTableBody) {
         mrnTableBody.addEventListener('click', function (e) {
             const tr = e.target.closest('tr');
@@ -104,19 +249,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const m = JSON.parse(tr.dataset.mrn || '{}');
 
             if (e.target.closest('.btn-verify')) {
-                const count = prompt(`Enter X-Ray Counter Verified Qty for "${m.mrn_no}" (${m.batch_barcode}):`, m.return_qty);
-                if (count === null) return;
-                const fd = new FormData();
-                fd.append('id', m.id);
-                fd.append('xray_qty', count);
-                fetch('viros_api/viros_material_return.php?action=verify_accept', { method: 'POST', body: fd })
-                    .then(r => r.json())
-                    .then(res => {
-                        if (res.status) {
-                            toast(res.message, 'success');
-                            setTimeout(() => location.reload(), 650);
-                        } else toast(res.message || 'Verification failed.', 'error');
-                    });
+                openVerifyModal(m);
             } else if (e.target.closest('.btn-delete')) {
                 if (confirm(`Delete MRN "${m.mrn_no}"?`)) {
                     const fd = new FormData();

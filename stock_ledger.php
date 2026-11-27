@@ -224,6 +224,7 @@ include_once 'viros_includes/viros_header.php';
                         <option value="PUTAWAY">PUTAWAY</option>
                         <option value="RM_ISSUE">RM_ISSUE</option>
                         <option value="RETURN_MRN">RETURN_MRN</option>
+                        <option value="SCRAP">SCRAP</option>
                         <option value="BIN_TRANSFER">BIN_TRANSFER</option>
                     </select>
                 </div>
@@ -268,7 +269,17 @@ include_once 'viros_includes/viros_header.php';
                                     $outQty = (float)$l['qty_out'];
                                 ?>
                                 <tr data-customer="<?= strtolower(htmlspecialchars($l['customer_code'])) ?>" data-txn="<?= htmlspecialchars($l['txn_type']) ?>" data-row='<?= $rowJson ?>'>
-                                    <td style="font-size: 10.5px; color: #475569; white-space: nowrap;"><?= htmlspecialchars($l['created_at_str']) ?></td>
+                                    <?php
+                                        $dtParts = explode(' ', (string)($l['created_at_str'] ?? ''));
+                                        $dtDate = $dtParts[0] ?? '';
+                                        $dtTime = $dtParts[1] ?? '';
+                                    ?>
+                                    <td style="font-size: 10.5px; color: #0f172a; white-space: nowrap;">
+                                        <div style="font-weight: 600;"><?= htmlspecialchars($dtDate) ?></div>
+                                        <?php if ($dtTime !== ''): ?>
+                                            <div style="font-size: 10px; color: #64748b;"><?= htmlspecialchars($dtTime) ?></div>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-size: 10px; padding: 1px 6px; font-weight: 700;"><?= htmlspecialchars($l['txn_type']) ?></span>
                                         <div style="font-size: 10px; color: #64748b; font-family: monospace; margin-top: 2px;"><?= htmlspecialchars($l['txn_ref']) ?></div>
@@ -285,10 +296,14 @@ include_once 'viros_includes/viros_header.php';
                                     <td style="font-family: monospace; font-size: 10.5px;"><?= htmlspecialchars($l['bin_location'] ?: '-') ?></td>
                                     <td>
                                         <?php if ($inQty > 0): ?>
-                                            <span style="color: #16a34a; font-weight: 700;">+<?= number_format($inQty, 2) ?></span>
+                                            <span style="color: #16a34a; font-weight: 700;">+<?= rtrim(rtrim(number_format($inQty, 4, '.', ','), '0'), '.') ?></span>
                                         <?php endif; ?>
                                         <?php if ($outQty > 0): ?>
-                                            <span style="color: #dc2626; font-weight: 700;">-<?= number_format($outQty, 2) ?></span>
+                                            <?php if ($l['txn_type'] === 'SCRAP'): ?>
+                                                <span style="color: #dc2626; font-weight: 700;">Scrap: <?= rtrim(rtrim(number_format($outQty, 4, '.', ','), '0'), '.') ?></span>
+                                            <?php else: ?>
+                                                <span style="color: #dc2626; font-weight: 700;">-<?= rtrim(rtrim(number_format($outQty, 4, '.', ','), '0'), '.') ?></span>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                         <?php if ($inQty == 0 && $outQty == 0): ?>
                                             <span style="color: #64748b;">0</span>

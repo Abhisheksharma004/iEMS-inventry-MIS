@@ -15,7 +15,7 @@ header('X-Frame-Options: SAMEORIGIN');
 require_once __DIR__ . '/../viros_config/viros_db.php';
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
-$currentUser = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Store';
+$currentUser = $_SESSION['user_name'] ?? $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Store';
 
 // --------------------------------------------------------------------------
 // 1. GET: List Ledger Transactions
