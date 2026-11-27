@@ -164,7 +164,7 @@ $page_title = $page_title ?? '';
         </li>
 
         <!-- 4. Inventory & RM Store (Customer-locked & FIFO) -->
-        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'Stock Ledger', 'Material Return']) ? 'open' : '' ?>" id="inventoryMenu">
+        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'Rack Put-away', 'Stock Ledger', 'Material Return']) ? 'open' : '' ?>" id="inventoryMenu">
             <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="Inventory &amp; RM Store">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -188,6 +188,16 @@ $page_title = $page_title ?? '';
                             <line x1="12" y1="3" x2="12" y2="15"></line>
                         </svg>
                         <span>Material Inward (GRN)</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="putaway.php" class="submenu-link <?= ($page_title === 'Rack Put-away') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                            <line x1="3" y1="9" x2="21" y2="9"></line>
+                            <line x1="3" y1="15" x2="21" y2="15"></line>
+                        </svg>
+                        <span>Rack Put-away</span>
                     </a>
                 </li>
                 <li>
