@@ -165,21 +165,21 @@ $page_title = $page_title ?? '';
 
         <!-- 4. Inventory & RM Store (Customer-locked & FIFO) -->
         <li class="menu-item <?= in_array($page_title, ['Material Inward', 'Rack Put-away', 'Stock Ledger', 'Material Return']) ? 'open' : '' ?>" id="inventoryMenu">
-            <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="Inventory &amp; RM Store">
+            <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="RM Store">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
                         <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
                         <line x1="12" y1="22.08" x2="12" y2="12"></line>
                     </svg>
-                    <span>Inventory (RM)</span>
+                    <span>RM Store</span>
                 </div>
                 <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <polyline points="9 18 15 12 9 6"></polyline>
                 </svg>
             </div>
             <ul class="submenu">
-                <li class="submenu-header"><span>Inventory (RM Store)</span></li>
+                <li class="submenu-header"><span>RM Store</span></li>
                 <li>
                     <a href="inward.php" class="submenu-link <?= ($page_title === 'Material Inward') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -224,20 +224,20 @@ $page_title = $page_title ?? '';
 
         <!-- 5. Production & Floor Tracking (MES Integration) -->
         <li class="menu-item <?= in_array($page_title, ['RM Requisition', 'SMT Floor 1', 'MI Floor 2', 'MES Station', 'Rework & Rejection']) ? 'open' : '' ?>" id="productionMenu">
-            <div class="menu-link" onclick="toggleSubmenu('productionMenu')" title="Production &amp; MES">
+            <div class="menu-link" onclick="toggleSubmenu('productionMenu')" title="Production">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M2 20h20"></path>
                         <path d="M5 20V8l5 4V8l5 4V4h5v16"></path>
                     </svg>
-                    <span>Production (MES)</span>
+                    <span>Production</span>
                 </div>
                 <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <polyline points="9 18 15 12 9 6"></polyline>
                 </svg>
             </div>
             <ul class="submenu">
-                <li class="submenu-header"><span>Production &amp; MES</span></li>
+                <li class="submenu-header"><span>Production</span></li>
                 <li>
                     <a href="rm_requisition.php" class="submenu-link <?= ($page_title === 'RM Requisition') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -271,7 +271,7 @@ $page_title = $page_title ?? '';
                             <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
                             <circle cx="12" cy="12" r="3"></circle>
                         </svg>
-                        <span>MES Barcode Station</span>
+                        <span>MI Barcode Station</span>
                     </a>
                 </li>
                 <li>
