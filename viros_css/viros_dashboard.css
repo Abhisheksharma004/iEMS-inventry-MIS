@@ -86,6 +86,22 @@ body::-webkit-scrollbar-button,
     height: 0 !important;
 }
 
+/* ==========================================================================
+   Global Numeric Inputs: Remove Counter / Spinner Arrows
+   ========================================================================== */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button,
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+    -webkit-appearance: none !important;
+    margin: 0 !important;
+}
+
+input[type="number"] {
+    -moz-appearance: textfield !important;
+    appearance: textfield !important;
+}
+
 body {
     background-color: var(--erp-bg);
     color: var(--erp-text);
