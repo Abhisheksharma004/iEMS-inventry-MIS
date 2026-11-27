@@ -4,7 +4,7 @@
  * File: viros_config/viros_db.php
  */
 
-$serverName = "192.168.1.2";
+$serverName = "192.168.1.22";
 $port = 1433;
 
 $connectionOptions = [
