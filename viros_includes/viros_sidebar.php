@@ -496,7 +496,7 @@ $page_title = $page_title ?? '';
             <ul class="submenu">
                 <li class="submenu-header"><span>Reports &amp; MIS</span></li>
                 <li>
-                    <a href="#customer-stock" class="submenu-link <?= ($page_title === 'Customer Stock Report') ? 'active' : '' ?>">
+                    <a href="customer_stock_report.php" class="submenu-link <?= ($page_title === 'Customer Stock Report') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
                         </svg>
@@ -504,7 +504,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#production-yield" class="submenu-link <?= ($page_title === 'Production Yield') ? 'active' : '' ?>">
+                    <a href="production_yield.php" class="submenu-link <?= ($page_title === 'Production Yield') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
                             <polyline points="17 6 23 6 23 12"></polyline>
@@ -513,7 +513,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#process-loss-report" class="submenu-link <?= ($page_title === 'Process Loss') ? 'active' : '' ?>">
+                    <a href="process_loss_report.php" class="submenu-link <?= ($page_title === 'Process Loss') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <circle cx="12" cy="12" r="10"></circle>
                             <line x1="12" y1="8" x2="12" y2="12"></line>
@@ -523,7 +523,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#rgp-register" class="submenu-link <?= ($page_title === 'RGP Register') ? 'active' : '' ?>">
+                    <a href="rgp_register.php" class="submenu-link <?= ($page_title === 'RGP Register') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <circle cx="12" cy="12" r="10"></circle>
                             <polyline points="12 6 12 12 14 10"></polyline>

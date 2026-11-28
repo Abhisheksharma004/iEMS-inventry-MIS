@@ -625,7 +625,7 @@ include_once 'viros_includes/viros_header.php';
                                         <div class="copy-tag">${copyTag}</div>
                                         <div style="margin-top:6px;font-size:11.5px;"><strong>${isLoading ? 'Slip / DC No:' : 'Challan No:'}</strong> <span style="font-family:monospace;">${h.dc_no}</span></div>
                                         <div style="font-size:11.5px;"><strong>Date:</strong> ${h.dc_date_str}</div>
-                                        <div style="font-size:11.5px;"><strong>Invoice No:</strong> <span style="font-family:monospace;">${h.invoice_no || '-'}</span></div>
+                                        <div style="font-size:11.5px;"><strong>Invoice No / PO No :</strong> <span style="font-family:monospace;">${h.invoice_no || '-'}</span></div>
                                     </td>
                                 </tr>
                             </table>
