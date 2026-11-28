@@ -262,8 +262,11 @@ include_once 'viros_includes/viros_header.php';
                                     <td><span class="cust-badge <?= $badgeCls ?>"><span class="cust-badge-dot"></span> <?= $stLabel ?></span></td>
                                     <td style="text-align:right;">
                                         <div class="cust-actions-cell" style="justify-content:flex-end;">
-                                            <button type="button" class="cust-btn cust-btn-secondary btn-view-req" style="height:24px;font-size:10.5px;padding:0 10px;">
-                                                View Status
+                                            <button type="button" class="cust-row-btn btn-view-req" title="View Requisition Status">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                                    <circle cx="12" cy="12" r="3"></circle>
+                                                </svg>
                                             </button>
                                             <button type="button" class="cust-row-btn btn-print-req" title="Print RM Request Letter">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -273,8 +276,13 @@ include_once 'viros_includes/viros_header.php';
                                                 </svg>
                                             </button>
                                             <?php if ($st === 'issued'): ?>
-                                            <button type="button" class="cust-btn cust-btn-primary btn-print-jobcard" style="height:24px;font-size:10.5px;padding:0 9px;" title="Print Production Floor Job Card">
-                                                Print Job Card
+                                            <button type="button" class="cust-row-btn btn-print-jobcard" title="Print Production Floor Job Card" style="color:#0f172a;border-color:#cbd5e1;background:#f8fafc;">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+                                                    <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
+                                                    <line x1="9" y1="12" x2="15" y2="12"></line>
+                                                    <line x1="9" y1="16" x2="13" y2="16"></line>
+                                                </svg>
                                             </button>
                                             <?php endif; ?>
                                             <?php if ($st === 'pending_issue'): ?>
