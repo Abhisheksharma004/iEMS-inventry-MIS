@@ -971,7 +971,7 @@ body.sidebar-collapsed .sidebar-bottom-toggle-btn .collapse-icon-collapsed,
     background: #ffffff;
     font-size: 11px;
     color: var(--erp-text-muted);
-    text-align: center;
+    text-align: left;
     margin-top: auto;
 }
 

@@ -1,6 +1,6 @@
     <!-- ERP Footer Component -->
     <footer class="erp-footer">
-        &copy; <?= date('Y') ?> Viros Entrepreneurs IT Solutions Pvt. Ltd. All rights reserved.
+        &copy; <?= date('Y') ?> <a href="https://virosentrepreneurs.com" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;"><strong><em>Viros Entrepreneurs IT Solutions Pvt. Ltd.</em></strong></a> All rights reserved.
     </footer>
 
     </div> <!-- End .erp-main -->
