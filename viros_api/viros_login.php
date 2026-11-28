@@ -53,8 +53,11 @@ if (empty($username) || empty($password)) {
 }
 
 try {
+    // Ensure allowed_pages column exists
+    sqlsrv_query($conn, "IF COL_LENGTH('dbo.ve_users', 'allowed_pages') IS NULL ALTER TABLE dbo.ve_users ADD [allowed_pages] NVARCHAR(MAX) NULL;");
+
     // Query user by username or email from ve_users
-    $sql = "SELECT id, username, email, name, department, designation, role, password, confirm_password, login_count 
+    $sql = "SELECT id, username, email, name, department, designation, role, password, confirm_password, login_count, allowed_pages 
             FROM dbo.ve_users 
             WHERE username = ? OR email = ?";
     $params = [$username, $username];
@@ -109,7 +112,9 @@ try {
     $_SESSION['user']       = $user['username'];
     $_SESSION['user_name']  = $user['name'];
     $_SESSION['user_email'] = $user['email'];
-    $_SESSION['user_role']  = $user['role'];
+    $_SESSION['user_role']     = $user['role'];
+    $decodedPages = !empty($user['allowed_pages']) ? json_decode($user['allowed_pages'], true) : null;
+    $_SESSION['allowed_pages'] = is_array($decodedPages) ? $decodedPages : null;
 
     // Success response
     http_response_code(200);

@@ -28,6 +28,33 @@ if (isset($_GET['action']) && $_GET['action'] === 'logout') {
     header('Location: index.php');
     exit;
 }
+
+require_once __DIR__ . '/viros_rbac.php';
+if (!empty($_SESSION['user_id']) && isset($conn) && $conn) {
+    $rbacQ = @sqlsrv_query($conn, "SELECT role, allowed_pages FROM dbo.ve_users WHERE id = ?", [$_SESSION['user_id']]);
+    if ($rbacQ && $rbacR = sqlsrv_fetch_array($rbacQ, SQLSRV_FETCH_ASSOC)) {
+        $_SESSION['user_role'] = $rbacR['role'];
+        $dec = !empty($rbacR['allowed_pages']) ? json_decode($rbacR['allowed_pages'], true) : null;
+        $_SESSION['allowed_pages'] = is_array($dec) ? $dec : null;
+    }
+}
+$currentPageFile = basename($_SERVER['PHP_SELF'] ?? 'dashboard.php');
+if (!viros_can_access($currentPageFile)) {
+    $fallbackPage = viros_first_allowed_page();
+    if ($currentPageFile === 'dashboard.php' && $fallbackPage !== 'dashboard.php') {
+        header('Location: ' . $fallbackPage);
+        exit;
+    }
+    http_response_code(403);
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Access Denied — IntegralEMS</title>'
+       . '<style>body{font-family:Arial,sans-serif;background:#f8fafc;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;}'
+       . '.card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:32px;max-width:420px;text-align:center;box-shadow:0 4px 16px rgba(15,23,42,.06);}'
+       . 'h2{margin:0 0 8px;color:#b91c1c;font-size:20px;}p{color:#475569;font-size:13px;margin:0 0 20px;}'
+       . 'a{display:inline-block;padding:8px 16px;background:#0f172a;color:#fff;text-decoration:none;border-radius:6px;font-size:12.5px;font-weight:600;margin:0 4px;}</style></head><body>'
+       . '<div class="card"><h2>Access Denied (403)</h2><p>Aapke account ko <strong>' . htmlspecialchars($currentPageFile) . '</strong> page ka access nahi diya gaya hai.</p>'
+       . '<a href="' . htmlspecialchars($fallbackPage) . '">Open Allowed Page</a><a href="?action=logout" style="background:#64748b;">Logout</a></div></body></html>';
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">

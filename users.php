@@ -3,8 +3,11 @@ $page_title = "Users & Roles";
 $extra_css  = ['viros_css/viros_customers.css'];
 
 require_once 'viros_config/viros_db.php';
+require_once 'viros_includes/viros_rbac.php';
 
-$uStmt = sqlsrv_query($conn, "SELECT id, username, email, name, department, designation, role, ISNULL(login_count, 0) AS login_count FROM dbo.ve_users ORDER BY id ASC");
+sqlsrv_query($conn, "IF COL_LENGTH('dbo.ve_users', 'allowed_pages') IS NULL ALTER TABLE dbo.ve_users ADD [allowed_pages] NVARCHAR(MAX) NULL;");
+
+$uStmt = sqlsrv_query($conn, "SELECT id, username, email, name, department, designation, role, allowed_pages, ISNULL(login_count, 0) AS login_count FROM dbo.ve_users ORDER BY id ASC");
 $users = [];
 $totUsers = 0; $adminCnt = 0; $staffCnt = 0; $totLogins = 0;
 while ($uStmt && $r = sqlsrv_fetch_array($uStmt, SQLSRV_FETCH_ASSOC)) {
@@ -64,6 +67,7 @@ include_once 'viros_includes/viros_header.php';
                                 <th>Department</th>
                                 <th>Designation</th>
                                 <th>Role</th>
+                                <th>Page Access</th>
                                 <th>Logins</th>
                                 <th class="col-actions">Action</th>
                             </tr>
@@ -71,6 +75,8 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="usersTableBody">
                             <?php foreach ($users as $u):
                                 $isAdm = stripos($u['role'] ?? '', 'admin') !== false;
+                                $ap = !empty($u['allowed_pages']) ? json_decode($u['allowed_pages'], true) : null;
+                                $accessText = $isAdm || (is_array($ap) && in_array('*', $ap, true)) ? 'Full Access' : (is_array($ap) ? count($ap) . ' Pages' : 'Dashboard Only');
                             ?>
                             <tr>
                                 <td style="white-space:nowrap;font-family:monospace;font-weight:700;"><?= htmlspecialchars($u['username']) ?></td>
@@ -79,6 +85,7 @@ include_once 'viros_includes/viros_header.php';
                                 <td style="white-space:nowrap;"><?= htmlspecialchars($u['department'] ?: '-') ?></td>
                                 <td style="white-space:nowrap;color:#475569;"><?= htmlspecialchars($u['designation'] ?: '-') ?></td>
                                 <td style="white-space:nowrap;"><span class="cust-badge <?= $isAdm ? 'badge-active' : 'badge-neutral' ?>"><?= htmlspecialchars($u['role'] ?: 'Operator') ?></span></td>
+                                <td style="white-space:nowrap;font-weight:600;color:<?= $isAdm ? '#16a34a' : '#1e40af' ?>;"><?= htmlspecialchars($accessText) ?></td>
                                 <td style="white-space:nowrap;"><?= (int)$u['login_count'] ?></td>
                                 <td style="text-align:right;white-space:nowrap;">
                                     <button type="button" class="cust-row-btn btn-edit-user"
@@ -99,7 +106,7 @@ include_once 'viros_includes/viros_header.php';
 
     <!-- User Drawer -->
     <div class="cust-drawer-overlay" id="userDrawerOverlay">
-        <div class="cust-drawer" style="max-width: 620px; width: 95%;">
+        <div class="cust-drawer" style="max-width: 760px; width: 96%;">
             <div class="cust-drawer-header">
                 <div class="cust-drawer-title-group"><span class="cust-drawer-title" id="userDrawerTitle">Add User</span></div>
                 <button type="button" class="cust-drawer-close" id="closeUserDrawerBtn">&times;</button>
@@ -117,10 +124,15 @@ include_once 'viros_includes/viros_header.php';
                         <div class="cust-form-group"><label class="cust-form-label" for="uRole">Role <span class="req">*</span></label>
                             <select class="cust-form-select" id="uRole">
                                 <option value="Admin">Admin</option>
-                                <option value="Supervisor">Supervisor</option>
+                                <option value="Manager">Plant / Production Manager</option>
+                                <option value="Supervisor">Floor Supervisor</option>
+                                <option value="Engineer">Process / Production Engineer</option>
                                 <option value="Quality">Quality (IQC / PDI)</option>
-                                <option value="Store">Store / Dispatch</option>
-                                <option value="Operator">Operator</option>
+                                <option value="Store">RM Store</option>
+                                <option value="Packing">Packing &amp; FG</option>
+                                <option value="Dispatch">Dispatch &amp; Gate Pass</option>
+                                <option value="Operator">Line Operator</option>
+                                <option value="Viewer">MIS / Viewer</option>
                             </select>
                         </div>
                     </div>
@@ -131,6 +143,39 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-group full-width">
                         <label class="cust-form-label" for="uPass">Password <span id="uPassHint" style="font-weight:400;color:#64748b;">(required for new user)</span></label>
                         <input type="password" class="cust-form-input" id="uPass" placeholder="Enter password...">
+                    </div>
+                </div>
+
+                <div class="cust-form-block">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                        <div class="cust-form-block-header" style="margin-bottom:0;">Page Access Permissions</div>
+                        <div style="display:flex;gap:6px;">
+                            <button type="button" class="cust-btn cust-btn-secondary" id="rbacSelectAllBtn" style="height:24px;font-size:10.5px;padding:0 9px;">Select All</button>
+                            <button type="button" class="cust-btn cust-btn-secondary" id="rbacClearAllBtn" style="height:24px;font-size:10.5px;padding:0 9px;">Clear All</button>
+                        </div>
+                    </div>
+                    <div id="rbacAdminNote" style="display:none;padding:8px 10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:5px;color:#166534;font-size:11px;margin-bottom:8px;">
+                        <strong>Admin Role:</strong> Full access to all ERP pages is enabled automatically.
+                    </div>
+                    <div id="rbacPageGrid" style="display:grid;grid-template-columns:repeat(2, 1fr);gap:10px;max-height:260px;overflow-y:auto;padding-right:4px;">
+                        <?php foreach (viros_get_page_groups() as $grpName => $grpPages): ?>
+                        <div class="rbac-group-card" style="border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;background:#f8fafc;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:4px;margin-bottom:6px;">
+                                <strong style="font-size:11px;color:#0f172a;"><?= htmlspecialchars($grpName) ?></strong>
+                                <label style="font-size:10px;color:#475569;cursor:pointer;display:flex;align-items:center;gap:4px;">
+                                    <input type="checkbox" class="rbac-grp-toggle"> All
+                                </label>
+                            </div>
+                            <div style="display:flex;flex-direction:column;gap:4px;">
+                                <?php foreach ($grpPages as $pFile => $pLabel): ?>
+                                <label style="font-size:11px;color:#334155;cursor:pointer;display:flex;align-items:center;gap:6px;">
+                                    <input type="checkbox" class="rbac-page-chk" value="<?= htmlspecialchars($pFile) ?>">
+                                    <span><?= htmlspecialchars($pLabel) ?></span>
+                                </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
                     </div>
                 </div>
             </div>
@@ -146,7 +191,42 @@ include_once 'viros_includes/viros_header.php';
         const ov = document.getElementById('userDrawerOverlay');
         const searchIn = document.getElementById('userSearchInput');
         const tbody = document.getElementById('usersTableBody');
+        const roleSel = document.getElementById('uRole');
+        const pageGrid = document.getElementById('rbacPageGrid');
+        const adminNote = document.getElementById('rbacAdminNote');
         function toast(m, t = 'success') { if (typeof showToast === 'function') showToast(m, t); }
+
+        function syncAdminNote() {
+            const isAdm = (roleSel.value || '').toLowerCase().includes('admin');
+            adminNote.style.display = isAdm ? 'block' : 'none';
+            pageGrid.style.opacity = isAdm ? '0.55' : '1';
+            if (isAdm) {
+                pageGrid.querySelectorAll('.rbac-page-chk, .rbac-grp-toggle').forEach(c => { c.checked = true; });
+            }
+        }
+
+        function syncGroupToggles() {
+            pageGrid.querySelectorAll('.rbac-group-card').forEach(card => {
+                const chks = Array.from(card.querySelectorAll('.rbac-page-chk'));
+                const grp  = card.querySelector('.rbac-grp-toggle');
+                if (grp) grp.checked = chks.length > 0 && chks.every(c => c.checked);
+            });
+        }
+
+        pageGrid.querySelectorAll('.rbac-grp-toggle').forEach(tog => {
+            tog.addEventListener('change', function () {
+                this.closest('.rbac-group-card').querySelectorAll('.rbac-page-chk').forEach(c => { c.checked = this.checked; });
+            });
+        });
+        pageGrid.querySelectorAll('.rbac-page-chk').forEach(c => c.addEventListener('change', syncGroupToggles));
+        roleSel?.addEventListener('change', syncAdminNote);
+
+        document.getElementById('rbacSelectAllBtn')?.addEventListener('click', () => {
+            pageGrid.querySelectorAll('.rbac-page-chk, .rbac-grp-toggle').forEach(c => { c.checked = true; });
+        });
+        document.getElementById('rbacClearAllBtn')?.addEventListener('click', () => {
+            pageGrid.querySelectorAll('.rbac-page-chk, .rbac-grp-toggle').forEach(c => { c.checked = false; });
+        });
 
         function openUserDrawer(u = null) {
             document.getElementById('uId').value = u ? u.id : 0;
@@ -159,6 +239,18 @@ include_once 'viros_includes/viros_header.php';
             document.getElementById('uDesig').value = u ? (u.designation || '') : '';
             document.getElementById('uPass').value = '';
             document.getElementById('uPassHint').textContent = u ? '(leave blank to keep existing)' : '(required for new user)';
+
+            let allowed = ['dashboard.php'];
+            if (u && u.allowed_pages) {
+                try { allowed = JSON.parse(u.allowed_pages) || ['dashboard.php']; } catch (e) {}
+            }
+            const isAll = allowed.includes('*');
+            pageGrid.querySelectorAll('.rbac-page-chk').forEach(c => {
+                c.checked = isAll || allowed.includes(c.value);
+            });
+            syncGroupToggles();
+            syncAdminNote();
+
             if (window.VirosDropdown) window.VirosDropdown.sync(ov);
             ov.classList.add('open'); document.body.style.overflow = 'hidden';
         }
@@ -170,6 +262,7 @@ include_once 'viros_includes/viros_header.php';
         document.querySelectorAll('.btn-edit-user').forEach(b => b.addEventListener('click', () => openUserDrawer(JSON.parse(b.dataset.user))));
 
         document.getElementById('saveUserBtn')?.addEventListener('click', () => {
+            const pages = Array.from(pageGrid.querySelectorAll('.rbac-page-chk:checked')).map(c => c.value);
             const fd = new FormData();
             fd.append('id', document.getElementById('uId').value);
             fd.append('username', document.getElementById('uUsername').value);
@@ -179,6 +272,7 @@ include_once 'viros_includes/viros_header.php';
             fd.append('department', document.getElementById('uDept').value);
             fd.append('designation', document.getElementById('uDesig').value);
             fd.append('password', document.getElementById('uPass').value);
+            fd.append('allowed_pages', JSON.stringify(pages));
             fetch('viros_api/viros_settings.php?action=save_user', { method: 'POST', body: fd })
                 .then(r => r.json()).then(res => {
                     if (res.status) { toast(res.message, 'success'); closeUserDrawer(); setTimeout(() => location.reload(), 500); }

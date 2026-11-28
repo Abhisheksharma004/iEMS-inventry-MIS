@@ -4,6 +4,7 @@
  * Main Sidebar Navigation Component
  * File: viros_includes/viros_sidebar.php
  */
+require_once __DIR__ . '/viros_rbac.php';
 $page_title = $page_title ?? '';
 ?>
 <!-- PCB Manufacturing Job Work ERP + MES Sidebar -->
@@ -18,7 +19,8 @@ $page_title = $page_title ?? '';
 
     <ul class="sidebar-menu">
         <!-- 1. Dashboard -->
-        <li class="menu-item">
+        <?php if (viros_can_access('dashboard.php')): ?>
+<li class="menu-item">
             <a href="dashboard.php" class="menu-link <?= ($page_title === 'Home' || $page_title === 'Dashboard') ? 'active' : '' ?>" title="Dashboard">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -29,8 +31,10 @@ $page_title = $page_title ?? '';
                 </div>
             </a>
         </li>
+        <?php endif; ?>
 
         <!-- 2. Masters (Foundation & Above Inventory) -->
+        <?php if (viros_can_access_any(['customers.php','parts.php','consumables.php','processes.php','bins.php','racks.php','fg_racks.php','tools.php'])): ?>
         <li class="menu-item <?= in_array($page_title, ['Customers', 'Part Master', 'Consumables', 'Process Library', 'BIN Master', 'Rack Master', 'FG Rack Master', 'Tools & Jigs']) ? 'open' : '' ?>" id="mastersMenu">
             <div class="menu-link" onclick="toggleSubmenu('mastersMenu')" title="Masters">
                 <div class="menu-link-left">
@@ -47,6 +51,7 @@ $page_title = $page_title ?? '';
             </div>
             <ul class="submenu">
                 <li class="submenu-header"><span>Masters</span></li>
+                <?php if (viros_can_access('customers.php')): ?>
                 <li>
                     <a href="customers.php" class="submenu-link <?= ($page_title === 'Customers') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -56,6 +61,8 @@ $page_title = $page_title ?? '';
                         <span>Customers</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('parts.php')): ?>
                 <li>
                     <a href="parts.php" class="submenu-link <?= ($page_title === 'Part Master') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -67,6 +74,8 @@ $page_title = $page_title ?? '';
                         <span>Part Master</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('consumables.php')): ?>
                 <li>
                     <a href="consumables.php" class="submenu-link <?= ($page_title === 'Consumables') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -78,6 +87,8 @@ $page_title = $page_title ?? '';
                         <span>Consumables</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('processes.php')): ?>
                 <li>
                     <a href="processes.php" class="submenu-link <?= ($page_title === 'Process Library') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -90,6 +101,8 @@ $page_title = $page_title ?? '';
                         <span>Process Library</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('bins.php')): ?>
                 <li>
                     <a href="bins.php" class="submenu-link <?= ($page_title === 'BIN Master') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -99,6 +112,8 @@ $page_title = $page_title ?? '';
                         <span>BIN Master</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('racks.php')): ?>
                 <li>
                     <a href="racks.php" class="submenu-link <?= ($page_title === 'Rack Master') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -109,6 +124,8 @@ $page_title = $page_title ?? '';
                         <span>RM Rack Master</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('fg_racks.php')): ?>
                 <li>
                     <a href="fg_racks.php" class="submenu-link <?= ($page_title === 'FG Rack Master') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -119,6 +136,8 @@ $page_title = $page_title ?? '';
                         <span>FG Rack Master</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('tools.php')): ?>
                 <li>
                     <a href="tools.php" class="submenu-link <?= ($page_title === 'Tools & Jigs') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -127,10 +146,13 @@ $page_title = $page_title ?? '';
                         <span>Tools &amp; Jigs</span>
                     </a>
                 </li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
 
         <!-- 3. BOM & Orders (Customer Requirements & Revisions) -->
+        <?php if (viros_can_access_any(['bom.php','bom_ecn.php','customer_pos.php'])): ?>
         <li class="menu-item <?= in_array($page_title, ['BOM & ECN', 'BOM ECN', 'Customer POs']) ? 'open' : '' ?>" id="ordersMenu">
             <div class="menu-link" onclick="toggleSubmenu('ordersMenu')" title="BOM &amp; Orders">
                 <div class="menu-link-left">
@@ -148,6 +170,7 @@ $page_title = $page_title ?? '';
             </div>
             <ul class="submenu">
                 <li class="submenu-header"><span>BOM &amp; Orders</span></li>
+                <?php if (viros_can_access('bom.php')): ?>
                 <li>
                     <a href="bom.php" class="submenu-link <?= ($page_title === 'BOM & ECN') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -161,6 +184,8 @@ $page_title = $page_title ?? '';
                         <span>Customer BOM</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('bom_ecn.php')): ?>
                 <li>
                     <a href="bom_ecn.php" class="submenu-link <?= ($page_title === 'BOM ECN') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -170,6 +195,8 @@ $page_title = $page_title ?? '';
                         <span>ECN</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('customer_pos.php')): ?>
                 <li>
                     <a href="customer_pos.php" class="submenu-link <?= ($page_title === 'Customer POs') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -179,10 +206,13 @@ $page_title = $page_title ?? '';
                         <span>Customer POs</span>
                     </a>
                 </li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
 
         <!-- 4. Inventory & RM Store (Customer-locked & FIFO) -->
+        <?php if (viros_can_access_any(['inward.php','putaway.php','rm_issue.php','stock_ledger.php','customer_rm_stock.php','material_return.php','rm_rgp.php','rm_nrgp.php'])): ?>
         <li class="menu-item <?= in_array($page_title, ['Material Inward', 'Rack Put-away', 'Material Issue', 'Stock Ledger', 'Customer RM Stock', 'Material Return', 'RM RGP', 'RM NRGP']) ? 'open' : '' ?>" id="inventoryMenu">
             <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="RM Store">
                 <div class="menu-link-left">
@@ -199,6 +229,7 @@ $page_title = $page_title ?? '';
             </div>
             <ul class="submenu">
                 <li class="submenu-header"><span>RM Store</span></li>
+                <?php if (viros_can_access('inward.php')): ?>
                 <li>
                     <a href="inward.php" class="submenu-link <?= ($page_title === 'Material Inward') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -209,6 +240,8 @@ $page_title = $page_title ?? '';
                         <span>Material Inward (GRN)</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('putaway.php')): ?>
                 <li>
                     <a href="putaway.php" class="submenu-link <?= ($page_title === 'Rack Put-away') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -219,6 +252,8 @@ $page_title = $page_title ?? '';
                         <span>Rack Put-away</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('rm_issue.php')): ?>
                 <li>
                     <a href="rm_issue.php" class="submenu-link <?= ($page_title === 'Material Issue') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -228,6 +263,8 @@ $page_title = $page_title ?? '';
                         <span>Material Issue (FIFO)</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('stock_ledger.php')): ?>
                 <li>
                     <a href="stock_ledger.php" class="submenu-link <?= ($page_title === 'Stock Ledger') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -238,6 +275,8 @@ $page_title = $page_title ?? '';
                         <span>Stock Ledger (FIFO)</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('customer_rm_stock.php')): ?>
                 <li>
                     <a href="customer_rm_stock.php" class="submenu-link <?= ($page_title === 'Customer RM Stock') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -247,6 +286,8 @@ $page_title = $page_title ?? '';
                         <span>Customer RM Stock</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('material_return.php')): ?>
                 <li>
                     <a href="material_return.php" class="submenu-link <?= ($page_title === 'Material Return') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -256,6 +297,8 @@ $page_title = $page_title ?? '';
                         <span>Material Return (MRN)</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('rm_rgp.php')): ?>
                 <li>
                     <a href="rm_rgp.php" class="submenu-link <?= ($page_title === 'RM RGP') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -267,6 +310,8 @@ $page_title = $page_title ?? '';
                         <span>RM RGP</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('rm_nrgp.php')): ?>
                 <li>
                     <a href="rm_nrgp.php" class="submenu-link <?= ($page_title === 'RM NRGP') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -276,10 +321,13 @@ $page_title = $page_title ?? '';
                         <span>RM NRGP</span>
                     </a>
                 </li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
 
         <!-- 5. Production & Floor Tracking (MES Integration) -->
+        <?php if (viros_can_access_any(['rm_requisition.php','smt_floor1.php','mi_floor2.php','mes_station.php','rework.php'])): ?>
         <li class="menu-item <?= in_array($page_title, ['RM Requisition', 'SMT Floor 1', 'MI Floor 2', 'Production Station', 'Rework & Rejection']) ? 'open' : '' ?>" id="productionMenu">
             <div class="menu-link" onclick="toggleSubmenu('productionMenu')" title="Production">
                 <div class="menu-link-left">
@@ -295,6 +343,7 @@ $page_title = $page_title ?? '';
             </div>
             <ul class="submenu">
                 <li class="submenu-header"><span>Production</span></li>
+                <?php if (viros_can_access('rm_requisition.php')): ?>
                 <li>
                     <a href="rm_requisition.php" class="submenu-link <?= ($page_title === 'RM Requisition') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -304,6 +353,8 @@ $page_title = $page_title ?? '';
                         <span>RM Requisition</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('smt_floor1.php')): ?>
                 <li>
                     <a href="smt_floor1.php" class="submenu-link <?= ($page_title === 'SMT Floor 1') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -313,6 +364,8 @@ $page_title = $page_title ?? '';
                         <span>SMT Floor 1</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('mi_floor2.php')): ?>
                 <li>
                     <a href="mi_floor2.php" class="submenu-link <?= ($page_title === 'MI Floor 2') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -322,6 +375,8 @@ $page_title = $page_title ?? '';
                         <span>MI Floor 2</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('mes_station.php')): ?>
                 <li>
                     <a href="mes_station.php" class="submenu-link <?= ($page_title === 'Production Station') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -331,6 +386,8 @@ $page_title = $page_title ?? '';
                         <span>Production Station</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('rework.php')): ?>
                 <li>
                     <a href="rework.php" class="submenu-link <?= ($page_title === 'Rework & Rejection') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -341,10 +398,13 @@ $page_title = $page_title ?? '';
                         <span>Rework &amp; Rejections</span>
                     </a>
                 </li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
 
         <!-- 6. Quality Control (BOM QC, IQC & PDI) -->
+        <?php if (viros_can_access_any(['bom_qc.php','iqc.php','batch_barcodes.php','pdi.php'])): ?>
         <li class="menu-item <?= in_array($page_title, ['BOM QC Approval', 'IQC Inspection', 'Batch Barcodes', 'PDI Inspection']) ? 'open' : '' ?>" id="qualityMenu">
             <div class="menu-link" onclick="toggleSubmenu('qualityMenu')" title="Quality Control">
                 <div class="menu-link-left">
@@ -360,6 +420,7 @@ $page_title = $page_title ?? '';
             </div>
             <ul class="submenu">
                 <li class="submenu-header"><span>Quality</span></li>
+                <?php if (viros_can_access('bom_qc.php')): ?>
                 <li>
                     <a href="bom_qc.php" class="submenu-link <?= ($page_title === 'BOM QC Approval') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -369,6 +430,8 @@ $page_title = $page_title ?? '';
                         <span>BOM QC Approval</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('iqc.php')): ?>
                 <li>
                     <a href="iqc.php" class="submenu-link <?= ($page_title === 'IQC Inspection') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -378,6 +441,8 @@ $page_title = $page_title ?? '';
                         <span>IQC Inspection</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('batch_barcodes.php')): ?>
                 <li>
                     <a href="batch_barcodes.php" class="submenu-link <?= ($page_title === 'Batch Barcodes') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -391,6 +456,8 @@ $page_title = $page_title ?? '';
                         <span>Batch Barcodes</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('pdi.php')): ?>
                 <li>
                     <a href="pdi.php" class="submenu-link <?= ($page_title === 'PDI Inspection') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -400,10 +467,13 @@ $page_title = $page_title ?? '';
                         <span>PDI (QC)</span>
                     </a>
                 </li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
 
         <!-- 7. Packing & FG Store -->
+        <?php if (viros_can_access_any(['packing.php','bin_tracking.php','fg_store.php'])): ?>
         <li class="menu-item <?= in_array($page_title, ['Packing Station', 'BIN Tracking', 'FG Store']) ? 'open' : '' ?>" id="packingMenu">
             <div class="menu-link" onclick="toggleSubmenu('packingMenu')" title="Packing &amp; FG Store">
                 <div class="menu-link-left">
@@ -423,6 +493,7 @@ $page_title = $page_title ?? '';
             </div>
             <ul class="submenu">
                 <li class="submenu-header"><span>Packing &amp; FG</span></li>
+                <?php if (viros_can_access('packing.php')): ?>
                 <li>
                     <a href="packing.php" class="submenu-link <?= ($page_title === 'Packing Station') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -432,6 +503,8 @@ $page_title = $page_title ?? '';
                         <span>Packing Station</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('bin_tracking.php')): ?>
                 <li>
                     <a href="bin_tracking.php" class="submenu-link <?= ($page_title === 'BIN Tracking') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -443,6 +516,8 @@ $page_title = $page_title ?? '';
                         <span>BIN Tracking</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('fg_store.php')): ?>
                 <li>
                     <a href="fg_store.php" class="submenu-link <?= ($page_title === 'FG Store') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -453,10 +528,13 @@ $page_title = $page_title ?? '';
                         <span>FG Store</span>
                     </a>
                 </li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
 
         <!-- 7. Dispatch & Gate Pass -->
+        <?php if (viros_can_access_any(['delivery_challan.php','rgp.php','nrgp.php'])): ?>
         <li class="menu-item <?= in_array($page_title, ['Delivery Challan', 'Returnable Gate Pass', 'Non-Returnable Gate Pass']) ? 'open' : '' ?>" id="dispatchMenu">
             <div class="menu-link" onclick="toggleSubmenu('dispatchMenu')" title="Dispatch &amp; Gate Pass">
                 <div class="menu-link-left">
@@ -474,6 +552,7 @@ $page_title = $page_title ?? '';
             </div>
             <ul class="submenu">
                 <li class="submenu-header"><span>Dispatch &amp; Gate Pass</span></li>
+                <?php if (viros_can_access('delivery_challan.php')): ?>
                 <li>
                     <a href="delivery_challan.php" class="submenu-link <?= ($page_title === 'Delivery Challan') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -484,6 +563,8 @@ $page_title = $page_title ?? '';
                         <span>Delivery Challan</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('rgp.php')): ?>
                 <li>
                     <a href="rgp.php" class="submenu-link <?= ($page_title === 'Returnable Gate Pass') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -495,6 +576,8 @@ $page_title = $page_title ?? '';
                         <span>RGP</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('nrgp.php')): ?>
                 <li>
                     <a href="nrgp.php" class="submenu-link <?= ($page_title === 'Non-Returnable Gate Pass') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -504,10 +587,13 @@ $page_title = $page_title ?? '';
                         <span>NRGP</span>
                     </a>
                 </li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
 
         <!-- 8. Reports & Analytics -->
+        <?php if (viros_can_access_any(['customer_stock_report.php','production_yield.php','process_loss_report.php','rgp_register.php'])): ?>
         <li class="menu-item <?= in_array($page_title, ['Customer Stock Report', 'Production Yield', 'Process Loss', 'RGP Register']) ? 'open' : '' ?>" id="reportsMenu">
             <div class="menu-link" onclick="toggleSubmenu('reportsMenu')" title="Reports &amp; MIS">
                 <div class="menu-link-left">
@@ -524,6 +610,7 @@ $page_title = $page_title ?? '';
             </div>
             <ul class="submenu">
                 <li class="submenu-header"><span>Reports &amp; MIS</span></li>
+                <?php if (viros_can_access('customer_stock_report.php')): ?>
                 <li>
                     <a href="customer_stock_report.php" class="submenu-link <?= ($page_title === 'Customer Stock Report') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -532,6 +619,8 @@ $page_title = $page_title ?? '';
                         <span>Customer Stock Ledger</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('production_yield.php')): ?>
                 <li>
                     <a href="production_yield.php" class="submenu-link <?= ($page_title === 'Production Yield') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -541,6 +630,8 @@ $page_title = $page_title ?? '';
                         <span>Daily Production Yield</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('process_loss_report.php')): ?>
                 <li>
                     <a href="process_loss_report.php" class="submenu-link <?= ($page_title === 'Process Loss') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -551,6 +642,8 @@ $page_title = $page_title ?? '';
                         <span>Process Loss &amp; Scrap</span>
                     </a>
                 </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('rgp_register.php')): ?>
                 <li>
                     <a href="rgp_register.php" class="submenu-link <?= ($page_title === 'RGP Register') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -560,10 +653,13 @@ $page_title = $page_title ?? '';
                         <span>RGP Overdue Register</span>
                     </a>
                 </li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
 
         <!-- 9. Settings & Administration -->
+        <?php if (viros_can_access_any(['users.php'])): ?>
         <li class="menu-item <?= in_array($page_title, ['Users & Roles']) ? 'open' : '' ?>" id="adminMenu">
             <div class="menu-link" onclick="toggleSubmenu('adminMenu')" title="Settings &amp; Administration">
                 <div class="menu-link-left">
@@ -579,17 +675,20 @@ $page_title = $page_title ?? '';
             </div>
             <ul class="submenu">
                 <li class="submenu-header"><span>Settings</span></li>
+                <?php if (viros_can_access('users.php')): ?>
                 <li>
                     <a href="users.php" class="submenu-link <?= ($page_title === 'Users & Roles') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                             <circle cx="9" cy="7" r="4"></circle>
                         </svg>
-                        <span>Users &amp; Roles (RBAC)</span>
+                        <span>Users &amp; Roles</span>
                     </a>
                 </li>
+                <?php endif; ?>
             </ul>
         </li>
+        <?php endif; ?>
     </ul>
 
     <!-- Collapse / Expand Toggle Button at Bottom of Sidebar -->

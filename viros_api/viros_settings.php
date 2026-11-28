@@ -25,18 +25,31 @@ BEGIN
 END
 ");
 
+sqlsrv_query($conn, "
+IF COL_LENGTH('dbo.ve_users', 'allowed_pages') IS NULL
+    ALTER TABLE dbo.ve_users ADD [allowed_pages] NVARCHAR(MAX) NULL;
+");
+
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
 // 1. POST: Save / Update User
 if ($action === 'save_user') {
-    $id       = intval($_POST['id'] ?? 0);
-    $username = trim($_POST['username'] ?? '');
-    $name     = trim($_POST['name'] ?? '');
-    $email    = trim($_POST['email'] ?? '');
-    $dept     = trim($_POST['department'] ?? '');
-    $desig    = trim($_POST['designation'] ?? '');
-    $role     = trim($_POST['role'] ?? 'Operator');
-    $password = trim($_POST['password'] ?? '');
+    $id           = intval($_POST['id'] ?? 0);
+    $username     = trim($_POST['username'] ?? '');
+    $name         = trim($_POST['name'] ?? '');
+    $email        = trim($_POST['email'] ?? '');
+    $dept         = trim($_POST['department'] ?? '');
+    $desig        = trim($_POST['designation'] ?? '');
+    $role         = trim($_POST['role'] ?? 'Operator');
+    $password     = trim($_POST['password'] ?? '');
+    $allowedRaw   = $_POST['allowed_pages'] ?? '[]';
+    $allowedArr   = json_decode($allowedRaw, true);
+    if (stripos($role, 'admin') !== false) {
+        $allowedArr = ['*'];
+    } elseif (!is_array($allowedArr)) {
+        $allowedArr = ['dashboard.php'];
+    }
+    $allowedJson  = json_encode(array_values(array_unique($allowedArr)));
 
     if ($username === '' || $name === '') {
         http_response_code(400);
@@ -49,15 +62,19 @@ if ($action === 'save_user') {
             $hash = password_hash($password, PASSWORD_DEFAULT);
             $ok = sqlsrv_query($conn, "
                 UPDATE dbo.ve_users
-                SET username = ?, name = ?, email = ?, department = ?, designation = ?, role = ?, password = ?, confirm_password = ?, updated_date = GETDATE()
+                SET username = ?, name = ?, email = ?, department = ?, designation = ?, role = ?, allowed_pages = ?, password = ?, confirm_password = ?, updated_date = GETDATE()
                 WHERE id = ?
-            ", [$username, $name, $email, $dept, $desig, $role, $hash, $hash, $id]);
+            ", [$username, $name, $email, $dept, $desig, $role, $allowedJson, $hash, $hash, $id]);
         } else {
             $ok = sqlsrv_query($conn, "
                 UPDATE dbo.ve_users
-                SET username = ?, name = ?, email = ?, department = ?, designation = ?, role = ?, updated_date = GETDATE()
+                SET username = ?, name = ?, email = ?, department = ?, designation = ?, role = ?, allowed_pages = ?, updated_date = GETDATE()
                 WHERE id = ?
-            ", [$username, $name, $email, $dept, $desig, $role, $id]);
+            ", [$username, $name, $email, $dept, $desig, $role, $allowedJson, $id]);
+        }
+        if ($ok && $id === intval($_SESSION['user_id'] ?? 0)) {
+            $_SESSION['user_role']     = $role;
+            $_SESSION['allowed_pages'] = $allowedArr;
         }
         echo json_encode(['status' => (bool)$ok, 'message' => $ok ? 'User updated successfully.' : 'Failed to update user.']);
     } else {
@@ -74,9 +91,9 @@ if ($action === 'save_user') {
         }
         $hash = password_hash($password, PASSWORD_DEFAULT);
         $ok = sqlsrv_query($conn, "
-            INSERT INTO dbo.ve_users (username, email, name, department, designation, role, password, confirm_password, login_count, logout_count, created_date)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, GETDATE())
-        ", [$username, $email, $name, $dept, $desig, $role, $hash, $hash]);
+            INSERT INTO dbo.ve_users (username, email, name, department, designation, role, allowed_pages, password, confirm_password, login_count, logout_count, created_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, GETDATE())
+        ", [$username, $email, $name, $dept, $desig, $role, $allowedJson, $hash, $hash]);
         echo json_encode(['status' => (bool)$ok, 'message' => $ok ? 'User created successfully.' : 'Failed to create user.']);
     }
     exit;
