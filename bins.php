@@ -34,7 +34,7 @@ $itemsSql = "
     SELECT 
         b.id, b.bin_code, b.bin_name, b.bin_type, b.customer_code,
         b.capacity_pcs, b.current_status, b.current_location,
-        b.current_part_number, b.current_qty, b.qr_code_val,
+        b.current_part_number, b.current_qty,
         b.status, b.remarks,
         CONVERT(VARCHAR(10), b.created_at, 120) AS created_date,
         CASE WHEN b.customer_code = 'ALL' THEN 'Company Owned / General' ELSE cust.customer_name END AS customer_display
@@ -306,7 +306,7 @@ include_once 'viros_includes/viros_header.php';
                                         <td style="text-align: center; color: #64748b; font-size: 11px; font-weight: 500;"><?= $index + 1 ?></td>
                                         <td>
                                             <a href="#view" class="bin-item-code" style="font-family: monospace; font-weight: 700; color: #0f172a; text-decoration: none; font-size: 11.5px;"><?= htmlspecialchars($item['bin_code']) ?></a>
-                                            <div style="font-size: 9.5px; color: #64748b; font-family: monospace;">QR: <?= htmlspecialchars($item['qr_code_val'] ?: $item['bin_code']) ?></div>
+                                            <div style="font-size: 9.5px; color: #64748b; font-family: monospace;">BIN: <?= htmlspecialchars($item['bin_code']) ?></div>
                                         </td>
                                         <td>
                                             <span style="font-weight: 600; color: #0f172a; font-size: 11px;"><?= htmlspecialchars($item['bin_name']) ?></span>
@@ -437,30 +437,13 @@ include_once 'viros_includes/viros_header.php';
                     </div>
                 </div>
 
-                <!-- 2. Operational Placement & Tracking -->
+                <!-- 2. Additional Details -->
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Operational Status &amp; Location</div>
-                    <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="binCurrentStatus">Operational Status</label>
-                            <select class="cust-form-select" id="binCurrentStatus" name="current_status">
-                                <option value="Available">Available (Empty &amp; Cleaned)</option>
-                                <option value="Occupied">Occupied (Loaded with WIP / FG)</option>
-                                <option value="In-Transit">In-Transit / Customer Premises</option>
-                                <option value="Maintenance">Maintenance / Cleaning Required</option>
-                            </select>
-                        </div>
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="binCurrentLocation">Current Location</label>
-                            <input type="text" class="cust-form-input" id="binCurrentLocation" name="current_location" value="FG Store Bay 1" placeholder="e.g. SMT Floor 1, FG Store, Dispatch Bay">
-                        </div>
-                    </div>
+                    <div class="cust-form-block-header">Additional Details</div>
+                    <input type="hidden" id="binCurrentStatus" name="current_status" value="Available">
+                    <input type="hidden" id="binCurrentLocation" name="current_location" value="FG Store">
 
                     <div class="cust-form-row">
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="binQrVal">Physical QR / Barcode String</label>
-                            <input type="text" class="cust-form-input" id="binQrVal" name="qr_code_val" placeholder="Barcode scanned from physical sticker">
-                        </div>
                         <div class="cust-form-group" id="binStatusGroup" style="display: none;">
                             <label class="cust-form-label" for="binStatus">Status</label>
                             <select class="cust-form-select" id="binStatus" name="status">

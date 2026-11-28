@@ -143,7 +143,6 @@ document.addEventListener('DOMContentLoaded', function () {
         setVal('binCapacity', data.capacity_pcs || 50);
         setVal('binCurrentStatus', data.current_status || 'Available');
         setVal('binCurrentLocation', data.current_location || 'FG Store Bay 1');
-        setVal('binQrVal', data.qr_code_val || ('QR-' + data.bin_code));
         setVal('binStatus', (data.status || 'active').toLowerCase());
         setVal('binRemarks', data.remarks || '');
     }
@@ -177,7 +176,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setTxt('prevCapacity', (data.capacity_pcs || '50') + ' Pcs');
         setTxt('prevLocation', data.current_location + (data.current_part_number ? ` (Loaded: ${data.current_part_number} - ${data.current_qty} pcs)` : ''));
         setTxt('prevOwnership', data.customer_code === 'ALL' ? 'Company Owned / General' : (data.customer_display || data.customer_code));
-        setTxt('prevQrVal', data.qr_code_val || ('QR-' + data.bin_code));
+        setTxt('prevQrVal', data.bin_code);
         setTxt('prevRemarks', data.remarks || 'Standard PCB plant container.');
 
         const opStateEl = document.getElementById('prevOperationalState');
@@ -477,7 +476,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     d.current_location || '',
                     d.current_part_number || '',
                     d.current_qty || '0',
-                    d.qr_code_val || '',
+                    d.bin_code || '',
                     d.status || ''
                 ]);
             } catch (err) {}

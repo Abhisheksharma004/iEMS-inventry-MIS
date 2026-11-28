@@ -50,12 +50,25 @@ $totalPacked = (float)($stats['total_packed'] ?? 0);
 $totalDisp   = (float)($stats['total_disp'] ?? 0);
 $activeFg    = max(0, $totalPacked - $totalDisp);
 
-// 2. Fetch Packing Lots
+// 2. Fetch Packing Lots Grouped by PDI (1 Row per PDI)
 $pkSql = "
-    SELECT pk.*, CONVERT(VARCHAR(10), pk.pack_date, 120) AS pack_date_str, c.customer_name
+    SELECT
+        pk.pdi_id,
+        MAX(pk.pdi_no) AS pdi_no,
+        MAX(pk.req_no) AS req_no,
+        MAX(pk.po_number) AS po_number,
+        MAX(pk.part_number) AS part_number,
+        MAX(pk.customer_code) AS customer_code,
+        MAX(c.customer_name) AS customer_name,
+        CONVERT(VARCHAR(10), MAX(pk.pack_date), 120) AS pack_date_str,
+        COUNT(*) AS bin_count,
+        SUM(pk.packed_qty) AS total_packed,
+        SUM(pk.dispatched_qty) AS total_dispatched,
+        STRING_AGG(pk.bin_code, ', ') AS bin_codes
     FROM [dbo].[ve_packing_lots] pk
     LEFT JOIN [dbo].[ve_customers] c ON pk.customer_code = c.customer_code
-    ORDER BY pk.id DESC
+    GROUP BY pk.pdi_id
+    ORDER BY MAX(pk.id) DESC
 ";
 $pkStmt = sqlsrv_query($conn, $pkSql);
 $pkList = [];
@@ -189,52 +202,53 @@ include_once 'viros_includes/viros_header.php';
                     <table class="cust-table" id="packTable">
                         <thead>
                             <tr>
-                                <th>Pack No &amp; Date</th>
                                 <th>PDI &amp; Job Card</th>
                                 <th>Part &amp; Customer</th>
-                                <th>BIN &amp; FG Rack</th>
-                                <th>Packed Qty</th>
+                                <th>BINs Used</th>
+                                <th>Total Packed</th>
                                 <th>Status</th>
-                                <th class="col-actions">Actions</th>
+                                <th class="col-actions">Action</th>
                             </tr>
                         </thead>
                         <tbody id="packTableBody">
                             <?php if (empty($pkList)): ?>
                                 <tr class="empty-state-row">
-                                    <td colspan="7" style="text-align:center;padding:36px;color:#64748b;">
+                                    <td colspan="6" style="text-align:center;padding:36px;color:#64748b;">
                                         No FG Packing Lots yet. Click <strong>"Scan PDI &amp; Pack FG"</strong> above after PDI Inspection passes.
                                     </td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($pkList as $pk):
-                                    $st = strtolower($pk['fg_status'] ?? 'in_fg_store');
+                                    $totPk = (float)($pk['total_packed'] ?? 0);
+                                    $totDp = (float)($pk['total_dispatched'] ?? 0);
+                                    $st = ($totDp >= $totPk - 0.0001 && $totPk > 0) ? 'dispatched' : ($totDp > 0 ? 'partial_dispatched' : 'in_fg_store');
                                     $stBadge = $st === 'dispatched' ? 'badge-neutral' : 'badge-active';
                                     $stLabel = $st === 'dispatched' ? 'Dispatched' : ($st === 'partial_dispatched' ? 'Partial Disp' : 'In FG Store');
                                 ?>
                                 <tr data-customer="<?= strtolower(htmlspecialchars($pk['customer_code'])) ?>">
                                     <td>
-                                        <span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10.5px;padding:1px 6px;font-weight:700;"><?= htmlspecialchars($pk['pack_no']) ?></span>
-                                        <div style="font-size:10px;color:#64748b;margin-top:2px;"><?= htmlspecialchars($pk['pack_date_str']) ?></div>
-                                    </td>
-                                    <td>
-                                        <div style="font-family:monospace;font-weight:600;"><?= htmlspecialchars($pk['pdi_no']) ?></div>
-                                        <div style="font-size:10px;color:#64748b;font-family:monospace;"><?= htmlspecialchars($pk['req_no']) ?><?= $pk['po_number'] ? ' &bull; ' . htmlspecialchars($pk['po_number']) : '' ?></div>
+                                        <span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10.5px;padding:1px 6px;font-weight:700;"><?= htmlspecialchars($pk['pdi_no']) ?></span>
+                                        <div style="font-size:10px;color:#64748b;margin-top:2px;font-family:monospace;"><?= htmlspecialchars($pk['req_no']) ?><?= $pk['po_number'] ? ' &bull; ' . htmlspecialchars($pk['po_number']) : '' ?> &bull; <?= htmlspecialchars($pk['pack_date_str']) ?></div>
                                     </td>
                                     <td>
                                         <div style="font-family:monospace;font-weight:600;"><?= htmlspecialchars($pk['part_number']) ?></div>
                                         <div style="font-size:10px;color:#64748b;"><?= htmlspecialchars($pk['customer_name'] ?? $pk['customer_code']) ?></div>
                                     </td>
                                     <td>
-                                        <span class="cust-badge" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-family:monospace;font-size:10px;padding:1px 6px;font-weight:700;"><?= htmlspecialchars($pk['bin_code']) ?></span>
-                                        <?php if (!empty($pk['rack_code'])): ?>
-                                            <div style="font-size:10px;color:#64748b;margin-top:2px;">Rack: <?= htmlspecialchars($pk['rack_code']) ?></div>
-                                        <?php endif; ?>
+                                        <span class="cust-badge" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-size:10px;padding:1px 6px;font-weight:700;"><?= (int)$pk['bin_count'] ?> BIN(s)</span>
+                                        <div style="font-size:10px;color:#64748b;font-family:monospace;margin-top:2px;"><?= htmlspecialchars($pk['bin_codes']) ?></div>
                                     </td>
-                                    <td><strong><?= rtrim(rtrim(number_format((float)$pk['packed_qty'], 4, '.', ''), '0'), '.') ?></strong> PCBs</td>
+                                    <td><strong><?= rtrim(rtrim(number_format($totPk, 4, '.', ''), '0'), '.') ?></strong> PCBs</td>
                                     <td><span class="cust-badge <?= $stBadge ?>"><span class="cust-badge-dot"></span> <?= $stLabel ?></span></td>
                                     <td style="text-align:right;">
                                         <div class="cust-actions-cell" style="justify-content:flex-end;">
-                                            <button type="button" class="cust-row-btn btn-print-pack" data-id="<?= (int)$pk['id'] ?>" title="Print FG Packing Slip &amp; Label">
+                                            <button type="button" class="cust-row-btn btn-view-pack-group" data-pdi-id="<?= (int)$pk['pdi_id'] ?>" title="View All Packed BINs &amp; Print Labels">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                                    <circle cx="12" cy="12" r="3"></circle>
+                                                </svg>
+                                            </button>
+                                            <button type="button" class="cust-row-btn btn-print-pack-group" data-pdi-id="<?= (int)$pk['pdi_id'] ?>" title="Print Full A4 Packing List">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                                     <polyline points="6 9 6 2 18 2 18 9"></polyline>
                                                     <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
@@ -328,6 +342,30 @@ include_once 'viros_includes/viros_header.php';
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="cancelPackDrawerBtn">Cancel</button>
                 <button type="submit" form="packForm" class="cust-btn cust-btn-primary" id="savePackBtn" style="display:none;">Confirm &amp; Pack FG</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Drawer 2: View Packed BINs & Lots Details -->
+    <div class="cust-drawer-overlay" id="viewPackDrawerOverlay">
+        <div class="cust-drawer" style="max-width: 860px; width: 96%;">
+            <div class="cust-drawer-header">
+                <div class="cust-drawer-title-group">
+                    <span class="cust-drawer-title" id="viewPackTitle">Packing Lot Details</span>
+                </div>
+                <button type="button" class="cust-drawer-close" id="closeViewPackBtn">&times;</button>
+            </div>
+            <div class="cust-drawer-body cust-view-simple-body" id="viewPackBody"></div>
+            <div class="cust-drawer-footer">
+                <button type="button" class="cust-btn cust-btn-secondary" id="printPackGroupFromViewBtn">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                        <rect x="6" y="14" width="12" height="8"></rect>
+                    </svg>
+                    <span>Print A4 Packing List</span>
+                </button>
+                <button type="button" class="cust-btn cust-btn-secondary" id="closeViewPackFooterBtn">Close</button>
             </div>
         </div>
     </div>

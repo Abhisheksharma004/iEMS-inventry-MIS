@@ -154,6 +154,45 @@ if ($action === 'get') {
     exit;
 }
 
+// 3B. GET: All Packing Lots for a PDI (for grouped View Drawer)
+if ($action === 'get_by_pdi') {
+    $pdiId = intval($_GET['pdi_id'] ?? 0);
+    if ($pdiId <= 0) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'PDI ID required.']);
+        exit;
+    }
+    $pStmt = sqlsrv_query($conn, "
+        SELECT q.*, CONVERT(VARCHAR(10), q.pdi_date, 120) AS pdi_date_str, c.customer_name, p.part_name
+        FROM [dbo].[ve_pdi_inspections] q
+        LEFT JOIN [dbo].[ve_customers] c ON q.customer_code = c.customer_code
+        LEFT JOIN [dbo].[ve_rm_requisitions] r ON q.req_id = r.id
+        LEFT JOIN [dbo].[ve_boms] b ON r.bom_id = b.id
+        LEFT JOIN [dbo].[ve_parts] p ON b.part_id = p.id
+        WHERE q.id = ?
+    ", [$pdiId]);
+    $pdi = $pStmt ? sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC) : null;
+    if (!$pdi) {
+        http_response_code(404);
+        echo json_encode(['status' => false, 'message' => 'PDI record not found.']);
+        exit;
+    }
+
+    $lStmt = sqlsrv_query($conn, "
+        SELECT pk.*, CONVERT(VARCHAR(10), pk.pack_date, 120) AS pack_date_str, bn.bin_type
+        FROM [dbo].[ve_packing_lots] pk
+        LEFT JOIN [dbo].[ve_bins] bn ON pk.bin_code = bn.bin_code
+        WHERE pk.pdi_id = ?
+        ORDER BY pk.id ASC
+    ", [$pdiId]);
+    $lots = [];
+    while ($lStmt && $lr = sqlsrv_fetch_array($lStmt, SQLSRV_FETCH_ASSOC)) {
+        $lots[] = $lr;
+    }
+    echo json_encode(['status' => true, 'data' => ['pdi' => $pdi, 'lots' => $lots]]);
+    exit;
+}
+
 // 4. POST: Save FG Packing Lot(s) (Single or Multi-BIN Split) + Update BIN Occupancy
 if ($action === 'save') {
     $packNo   = trim($_POST['packNo'] ?? '');

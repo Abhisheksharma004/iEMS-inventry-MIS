@@ -47,7 +47,7 @@ if ($action === 'list') {
         SELECT 
             b.id, b.bin_code, b.bin_name, b.bin_type, b.customer_code,
             b.capacity_pcs, b.current_status, b.current_location,
-            b.current_part_number, b.current_qty, b.qr_code_val,
+            b.current_part_number, b.current_qty,
             b.status, b.remarks,
             CONVERT(VARCHAR(19), b.created_at, 120) AS created_at,
             CONVERT(VARCHAR(19), b.updated_at, 120) AS updated_at,
@@ -127,7 +127,6 @@ if ($action === 'save') {
     $location       = trim($_POST['current_location'] ?? 'FG Store Bay 1');
     $partNumber     = trim($_POST['current_part_number'] ?? '');
     $currentQty     = intval($_POST['current_qty'] ?? 0);
-    $qrVal          = trim($_POST['qr_code_val'] ?? ('QR-' . $code));
     $status         = strtolower(trim($_POST['status'] ?? 'active'));
     $remarks        = trim($_POST['remarks'] ?? '');
 
@@ -141,13 +140,13 @@ if ($action === 'save') {
             UPDATE [dbo].[ve_bins] SET
                 bin_name = ?, bin_type = ?, customer_code = ?,
                 capacity_pcs = ?, current_status = ?, current_location = ?,
-                current_part_number = ?, current_qty = ?, qr_code_val = ?,
+                current_part_number = ?, current_qty = ?,
                 status = ?, remarks = ?, updated_at = GETDATE()
             WHERE bin_code = ?
         ";
         $upParams = [
             $name, $type, $customerCode, $capacity, $currentStatus,
-            $location, $partNumber ?: null, $currentQty, $qrVal, $status, $remarks, $code
+            $location, $partNumber ?: null, $currentQty, $status, $remarks, $code
         ];
         $stmt = sqlsrv_query($conn, $upSql, $upParams);
         if ($stmt === false) {
@@ -159,13 +158,13 @@ if ($action === 'save') {
     } else {
         $inSql = "
             INSERT INTO [dbo].[ve_bins]
-                (bin_code, bin_name, bin_type, customer_code, capacity_pcs, current_status, current_location, current_part_number, current_qty, qr_code_val, status, remarks, created_at, updated_at)
+                (bin_code, bin_name, bin_type, customer_code, capacity_pcs, current_status, current_location, current_part_number, current_qty, status, remarks, created_at, updated_at)
             VALUES
-                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())
+                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())
         ";
         $inParams = [
             $code, $name, $type, $customerCode, $capacity, $currentStatus,
-            $location, $partNumber ?: null, $currentQty, $qrVal, $status, $remarks
+            $location, $partNumber ?: null, $currentQty, $status, $remarks
         ];
         $stmt = sqlsrv_query($conn, $inSql, $inParams);
         if ($stmt === false) {
@@ -343,7 +342,6 @@ if ($action === 'import') {
         $loc  = isset($map['location']) ? trim($row[$map['location']]) : 'FG Store Bay 1';
         $stat = isset($map['status']) ? strtolower(trim($row[$map['status']])) : 'active';
         $rem  = isset($map['remarks']) ? trim($row[$map['remarks']]) : '';
-        $qr   = 'QR-' . $code;
 
         $chSql = "SELECT id FROM [dbo].[ve_bins] WHERE bin_code = ?";
         $chStmt = sqlsrv_query($conn, $chSql, [$code]);
@@ -352,8 +350,8 @@ if ($action === 'import') {
             sqlsrv_query($conn, $up, [$name, $type, $cust, $cap, $cst, $loc, $stat, $rem, $code]);
             $updated++;
         } else {
-            $in = "INSERT INTO [dbo].[ve_bins] (bin_code, bin_name, bin_type, customer_code, capacity_pcs, current_status, current_location, qr_code_val, status, remarks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())";
-            sqlsrv_query($conn, $in, [$code, $name, $type, $cust, $cap, $cst, $loc, $qr, $stat, $rem]);
+            $in = "INSERT INTO [dbo].[ve_bins] (bin_code, bin_name, bin_type, customer_code, capacity_pcs, current_status, current_location, status, remarks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())";
+            sqlsrv_query($conn, $in, [$code, $name, $type, $cust, $cap, $cst, $loc, $stat, $rem]);
             $imported++;
         }
     }

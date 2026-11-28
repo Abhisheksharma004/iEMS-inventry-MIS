@@ -315,9 +315,230 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
-    tableBody?.addEventListener('click', function (e) {
+    const viewOverlay   = document.getElementById('viewPackDrawerOverlay');
+    const viewBody      = document.getElementById('viewPackBody');
+    let currentViewPdiId = 0;
+
+    function openViewPackGroup(pdiId) {
+        if (!viewOverlay || !pdiId) return;
+        currentViewPdiId = pdiId;
+        fetch(`viros_api/viros_packing.php?action=get_by_pdi&pdi_id=${pdiId}`)
+            .then(r => r.json())
+            .then(res => {
+                if (!res.status || !res.data) { toast('Failed to load packing details.', 'error'); return; }
+                const pdi = res.data.pdi;
+                const lots = res.data.lots || [];
+                const totPacked = lots.reduce((s, l) => s + parseFloat(l.packed_qty || 0), 0);
+                const totDisp   = lots.reduce((s, l) => s + parseFloat(l.dispatched_qty || 0), 0);
+
+                document.getElementById('viewPackTitle').textContent = `FG Packing Details — ${pdi.pdi_no} (${pdi.req_no})`;
+                const lotRows = lots.map(l => {
+                    const st = (l.fg_status || 'in_fg_store').toLowerCase();
+                    const stLabel = st === 'dispatched' ? 'Dispatched' : (st === 'partial_dispatched' ? 'Partial Disp' : 'In FG Store');
+                    return `
+                        <tr>
+                            <td style="font-family:monospace;font-weight:700;">${escHtml(l.pack_no)}</td>
+                            <td>${escHtml(l.pack_date_str)}</td>
+                            <td>
+                                <span class="cust-badge" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-family:monospace;font-size:10px;padding:1px 5px;">${escHtml(l.bin_code)}</span>
+                                <div style="font-size:9.5px;color:#64748b;">${escHtml(l.bin_type || '')}</div>
+                            </td>
+                            <td style="font-family:monospace;">${escHtml(l.rack_code || '-')}</td>
+                            <td style="font-weight:700;">${parseFloat(l.packed_qty)}</td>
+                            <td>${parseFloat(l.dispatched_qty || 0)}</td>
+                            <td>${stLabel}</td>
+                            <td>${escHtml(l.packed_by || '-')}</td>
+                            <td>${escHtml(l.remarks || '-')}</td>
+                            <td style="text-align:right;">
+                                <button type="button" class="cust-row-btn btn-print-pack" data-id="${l.id}" title="Print Packing Slip">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                                        <rect x="6" y="14" width="12" height="8"></rect>
+                                    </svg>
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                viewBody.innerHTML = `
+                    <div class="cust-view-block">
+                        <div class="cust-view-block-header">PDI &amp; Order Summary</div>
+                        <div class="cust-view-grid">
+                            <div class="cust-view-cell"><span class="cust-view-lbl">PDI No</span><span class="cust-view-txt" style="font-family:monospace;font-weight:700;">${escHtml(pdi.pdi_no)}</span></div>
+                            <div class="cust-view-cell"><span class="cust-view-lbl">Job Card / PO</span><span class="cust-view-txt" style="font-family:monospace;">${escHtml(pdi.req_no)} / ${escHtml(pdi.po_number || 'Direct')}</span></div>
+                            <div class="cust-view-cell"><span class="cust-view-lbl">Part Number</span><span class="cust-view-txt" style="font-family:monospace;font-weight:600;">${escHtml(pdi.part_number)}${pdi.part_name ? ' &mdash; ' + escHtml(pdi.part_name) : ''}</span></div>
+                            <div class="cust-view-cell"><span class="cust-view-lbl">Customer</span><span class="cust-view-txt">${escHtml(pdi.customer_name || pdi.customer_code)}</span></div>
+                            <div class="cust-view-cell"><span class="cust-view-lbl">PDI Passed / Packed</span><span class="cust-view-txt" style="color:#16a34a;font-weight:700;">${parseFloat(pdi.passed_qty)} / ${totPacked} PCBs</span></div>
+                            <div class="cust-view-cell"><span class="cust-view-lbl">Dispatched</span><span class="cust-view-txt"><strong>${totDisp}</strong> PCBs</span></div>
+                        </div>
+                    </div>
+                    <div class="cust-view-block">
+                        <div class="cust-view-block-header">Packed BINs &amp; FG Racks (${lots.length} Lot(s))</div>
+                        <div class="cust-table-wrap">
+                            <table class="cust-table" style="font-size:10.5px;">
+                                <thead>
+                                    <tr style="background:#f8fafc;">
+                                        <th>Pack No</th>
+                                        <th>Date</th>
+                                        <th>BIN</th>
+                                        <th>FG Rack</th>
+                                        <th>Packed</th>
+                                        <th>Disp</th>
+                                        <th>Status</th>
+                                        <th>Packed By</th>
+                                        <th>Remarks</th>
+                                        <th style="text-align:right;">Print</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${lotRows}</tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+                viewOverlay.classList.add('open');
+                document.body.style.overflow = 'hidden';
+            });
+    }
+
+    function closeViewPack() {
+        if (viewOverlay) viewOverlay.classList.remove('open');
+        document.body.style.overflow = '';
+    }
+    document.getElementById('closeViewPackBtn')?.addEventListener('click', closeViewPack);
+    document.getElementById('closeViewPackFooterBtn')?.addEventListener('click', closeViewPack);
+    viewOverlay?.addEventListener('click', e => { if (e.target === viewOverlay) closeViewPack(); });
+    viewBody?.addEventListener('click', e => {
         const btn = e.target.closest('.btn-print-pack');
         if (btn) printPackingSlip(btn.dataset.id);
+    });
+
+    function printPackingGroupA4(pdiId) {
+        if (!pdiId) return;
+        fetch(`viros_api/viros_packing.php?action=get_by_pdi&pdi_id=${pdiId}`)
+            .then(r => r.json())
+            .then(res => {
+                if (!res.status || !res.data) { toast('Unable to load Packing List.', 'error'); return; }
+                const pdi = res.data.pdi;
+                const lots = res.data.lots || [];
+                const barcodeSvg = renderCode128Svg(pdi.pdi_no, 28);
+                const totPacked = lots.reduce((s, l) => s + parseFloat(l.packed_qty || 0), 0);
+
+                const lotRows = lots.map((l, idx) => {
+                    const st = (l.fg_status || 'in_fg_store').toLowerCase();
+                    const stLabel = st === 'dispatched' ? 'Dispatched' : (st === 'partial_dispatched' ? 'Partial Disp' : 'In FG Store');
+                    return `
+                        <tr>
+                            <td style="text-align:center;">${idx + 1}</td>
+                            <td style="font-family:monospace;font-weight:bold;">${escHtml(l.pack_no)}</td>
+                            <td>${escHtml(l.pack_date_str)}</td>
+                            <td style="font-family:monospace;font-weight:bold;">${escHtml(l.bin_code)}</td>
+                            <td>${escHtml(l.bin_type || '-')}</td>
+                            <td style="font-family:monospace;">${escHtml(l.rack_code || '-')}</td>
+                            <td style="text-align:right;font-weight:bold;">${parseFloat(l.packed_qty)}</td>
+                            <td style="text-align:center;">${stLabel}</td>
+                            <td>${escHtml(l.remarks || '-')}</td>
+                        </tr>
+                    `;
+                }).join('');
+
+                const w = window.open('', '_blank', 'width=940,height=720');
+                if (!w) { toast('Popup blocked. Allow popups to print.', 'error'); return; }
+                w.document.write(`
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <title>FG Packing List - ${escHtml(pdi.pdi_no)}</title>
+                        <style>
+                            @page { size: A4 portrait; margin: 13mm; }
+                            body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 10.5px; margin: 0; padding: 10px; }
+                            .cert-header { text-align: center; border-bottom: 2px solid #111827; padding-bottom: 8px; margin-bottom: 14px; }
+                            .cert-header h1 { font-size: 16px; margin: 0 0 3px 0; text-transform: uppercase; }
+                            .cert-header p { font-size: 10.5px; margin: 0; color: #4b5563; }
+                            table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+                            th, td { border: 1px solid #374151; padding: 5px 7px; text-align: left; vertical-align: middle; }
+                            th { background: #f3f4f6; font-weight: bold; font-size: 10px; }
+                            .section-title { font-size: 11px; font-weight: bold; text-transform: uppercase; margin: 12px 0 6px 0; }
+                            .sign-table td { height: 55px; vertical-align: bottom; text-align: center; font-weight: bold; width: 33.33%; }
+                            @media print { body { padding: 0; } }
+                        </style>
+                    </head>
+                    <body>
+                        <div class="cert-header">
+                            <h1>FINISHED GOODS (FG) PACKING LIST &amp; BIN MANIFEST</h1>
+                            <p>VIROS iEMS &bull; FG Store &amp; Dispatch Readiness</p>
+                        </div>
+
+                        <div class="section-title">1. PDI &amp; Order Details</div>
+                        <table>
+                            <tr>
+                                <th style="width:18%;">PDI No</th>
+                                <td style="width:32%;">${barcodeSvg}</td>
+                                <th style="width:18%;">Job Card / Req No</th>
+                                <td style="width:32%;font-family:monospace;font-weight:bold;">${escHtml(pdi.req_no)}</td>
+                            </tr>
+                            <tr>
+                                <th>Customer</th>
+                                <td>${escHtml(pdi.customer_name || pdi.customer_code)} (${escHtml(pdi.customer_code)})</td>
+                                <th>Customer PO</th>
+                                <td style="font-family:monospace;">${escHtml(pdi.po_number || 'Direct BOM')}</td>
+                            </tr>
+                            <tr>
+                                <th>Part Number</th>
+                                <td style="font-family:monospace;font-weight:bold;">${escHtml(pdi.part_number)}${pdi.part_name ? ' &mdash; ' + escHtml(pdi.part_name) : ''}</td>
+                                <th>Total Packed / BINs</th>
+                                <td><strong style="color:#166534;">${totPacked} PCBs</strong> (${lots.length} BIN(s))</td>
+                            </tr>
+                        </table>
+
+                        <div class="section-title">2. Packed BINs &amp; FG Rack Locations (${lots.length} Lot(s))</div>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width:24px;text-align:center;">#</th>
+                                    <th style="width:72px;">Pack Lot</th>
+                                    <th style="width:72px;">Date</th>
+                                    <th style="width:85px;">BIN Code</th>
+                                    <th style="width:80px;">BIN Type</th>
+                                    <th style="width:65px;">FG Rack</th>
+                                    <th style="width:55px;text-align:right;">Qty</th>
+                                    <th style="width:70px;text-align:center;">Status</th>
+                                    <th>Remarks</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${lotRows || '<tr><td colspan="9" style="text-align:center;">No packing lots.</td></tr>'}
+                            </tbody>
+                        </table>
+
+                        <div class="section-title">3. Packing &amp; FG Store Sign-Off</div>
+                        <table class="sign-table">
+                            <tr>
+                                <td>Packed By (Packing Station)</td>
+                                <td>PDI / QA Verified</td>
+                                <td>FG Store / Dispatch Ack</td>
+                            </tr>
+                        </table>
+                        <script>window.onload = function(){ window.print(); };<\/script>
+                    </body>
+                    </html>
+                `);
+                w.document.close();
+            });
+    }
+
+    document.getElementById('printPackGroupFromViewBtn')?.addEventListener('click', () => {
+        if (currentViewPdiId) printPackingGroupA4(currentViewPdiId);
+    });
+
+    tableBody?.addEventListener('click', function (e) {
+        const viewBtn = e.target.closest('.btn-view-pack-group');
+        const printGrpBtn = e.target.closest('.btn-print-pack-group');
+        const printBtn = e.target.closest('.btn-print-pack');
+        if (viewBtn) openViewPackGroup(viewBtn.dataset.pdiId);
+        else if (printGrpBtn) printPackingGroupA4(printGrpBtn.dataset.pdiId);
+        else if (printBtn) printPackingSlip(printBtn.dataset.id);
     });
 
     function filterRows() {
