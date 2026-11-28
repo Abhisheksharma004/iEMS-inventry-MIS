@@ -251,7 +251,7 @@ $page_title = $page_title ?? '';
         </li>
 
         <!-- 5. Production & Floor Tracking (MES Integration) -->
-        <li class="menu-item <?= in_array($page_title, ['RM Requisition', 'SMT Floor 1', 'MI Floor 2', 'MES Station', 'Rework & Rejection']) ? 'open' : '' ?>" id="productionMenu">
+        <li class="menu-item <?= in_array($page_title, ['RM Requisition', 'SMT Floor 1', 'MI Floor 2', 'Production Station', 'Rework & Rejection']) ? 'open' : '' ?>" id="productionMenu">
             <div class="menu-link" onclick="toggleSubmenu('productionMenu')" title="Production">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -275,13 +275,13 @@ $page_title = $page_title ?? '';
                         <span>RM Requisition</span>
                     </a>
                 </li>
-                <li>
+                <!-- <li>
                     <a href="#smt-floor1" class="submenu-link <?= ($page_title === 'SMT Floor 1') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="4" y="4" width="16" height="16" rx="2"></rect>
                             <line x1="4" y1="12" x2="20" y2="12"></line>
                         </svg>
-                        <span>SMT Line (Floor 1)</span>
+                        <span>SMT Line</span>
                     </a>
                 </li>
                 <li>
@@ -290,16 +290,16 @@ $page_title = $page_title ?? '';
                             <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
                             <polyline points="2 17 12 22 22 17"></polyline>
                         </svg>
-                        <span>MI Assembly (Floor 2)</span>
+                        <span>MI Assembly</span>
                     </a>
-                </li>
+                </li> -->
                 <li>
-                    <a href="mes_station.php" class="submenu-link <?= ($page_title === 'MES Station') ? 'active' : '' ?>">
+                    <a href="mes_station.php" class="submenu-link <?= ($page_title === 'Production Station') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
                             <circle cx="12" cy="12" r="3"></circle>
                         </svg>
-                        <span>MI Barcode Station</span>
+                        <span>Production Station</span>
                     </a>
                 </li>
                 <li>
@@ -368,7 +368,7 @@ $page_title = $page_title ?? '';
                             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                             <polyline points="9 12 11 14 15 10"></polyline>
                         </svg>
-                        <span>PDI Inspection (QC)</span>
+                        <span>PDI (QC)</span>
                     </a>
                 </li>
             </ul>
@@ -421,7 +421,7 @@ $page_title = $page_title ?? '';
                             <line x1="8" y1="21" x2="16" y2="21"></line>
                             <line x1="12" y1="17" x2="12" y2="21"></line>
                         </svg>
-                        <span>FG Store (Racks)</span>
+                        <span>FG Store</span>
                     </a>
                 </li>
             </ul>
@@ -446,33 +446,33 @@ $page_title = $page_title ?? '';
             <ul class="submenu">
                 <li class="submenu-header"><span>Dispatch &amp; Gate Pass</span></li>
                 <li>
-                    <a href="#delivery-challan" class="submenu-link <?= ($page_title === 'Delivery Challan') ? 'active' : '' ?>">
+                    <a href="delivery_challan.php" class="submenu-link <?= ($page_title === 'Delivery Challan') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                             <polyline points="14 2 14 8 20 8"></polyline>
                             <line x1="16" y1="13" x2="8" y2="13"></line>
                         </svg>
-                        <span>Delivery Challan (DC)</span>
+                        <span>Delivery Challan</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#rgp" class="submenu-link <?= ($page_title === 'Returnable Gate Pass') ? 'active' : '' ?>">
+                    <a href="rgp.php" class="submenu-link <?= ($page_title === 'Returnable Gate Pass') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="17 1 21 5 17 9"></polyline>
                             <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
                             <polyline points="7 23 3 19 7 15"></polyline>
                             <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
                         </svg>
-                        <span>RGP (Returnable)</span>
+                        <span>RGP</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#nrgp" class="submenu-link <?= ($page_title === 'Non-Returnable Gate Pass') ? 'active' : '' ?>">
+                    <a href="nrgp.php" class="submenu-link <?= ($page_title === 'Non-Returnable Gate Pass') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <line x1="5" y1="12" x2="19" y2="12"></line>
                             <polyline points="12 5 19 12 12 19"></polyline>
                         </svg>
-                        <span>NRGP (Non-Returnable)</span>
+                        <span>NRGP</span>
                     </a>
                 </li>
             </ul>

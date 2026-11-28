@@ -1,5 +1,5 @@
 <?php
-$page_title = "MES Station";
+$page_title = "Production Station";
 $extra_css  = ['viros_css/viros_customers.css'];
 $extra_js   = ['viros_js/viros_mes.js'];
 
@@ -156,7 +156,7 @@ include_once 'viros_includes/viros_header.php';
                     <span class="cust-breadcrumb-separator">/</span>
                     <span class="cust-breadcrumb-link">Production (MES)</span>
                     <span class="cust-breadcrumb-separator">/</span>
-                    <span class="cust-breadcrumb-current">MES Barcode Station</span>
+                    <span class="cust-breadcrumb-current">Production Station</span>
                     <span class="cust-badge-count"><?= number_format($totalLogs) ?> Stage Logs</span>
                 </div>
 
@@ -359,7 +359,7 @@ include_once 'viros_includes/viros_header.php';
         <div class="cust-drawer" style="max-width: 860px; width: 96%;">
             <div class="cust-drawer-header">
                 <div class="cust-drawer-title-group">
-                    <span class="cust-drawer-title" id="mesDrawerTitle">MES Barcode Station — Scan Job Card</span>
+                    <span class="cust-drawer-title" id="mesDrawerTitle">Production Station — Scan Job Card</span>
                 </div>
                 <button type="button" class="cust-drawer-close" id="closeMesDrawerBtn">&times;</button>
             </div>
