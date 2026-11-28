@@ -284,7 +284,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#mes-scan" class="submenu-link <?= ($page_title === 'MES Station') ? 'active' : '' ?>">
+                    <a href="mes_station.php" class="submenu-link <?= ($page_title === 'MES Station') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
                             <circle cx="12" cy="12" r="3"></circle>
@@ -293,7 +293,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#rejections" class="submenu-link <?= ($page_title === 'Rework & Rejection') ? 'active' : '' ?>">
+                    <a href="rework.php" class="submenu-link <?= ($page_title === 'Rework & Rejection') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <circle cx="12" cy="12" r="10"></circle>
                             <line x1="15" y1="9" x2="9" y2="15"></line>
