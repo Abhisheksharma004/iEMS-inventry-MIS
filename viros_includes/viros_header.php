@@ -39,19 +39,15 @@ if (!empty($_SESSION['user_id']) && isset($conn) && $conn) {
     }
 }
 $currentPageFile = basename($_SERVER['PHP_SELF'] ?? 'dashboard.php');
-if (!viros_can_access($currentPageFile)) {
+if ($currentPageFile !== 'dashboard.php' && !viros_can_access($currentPageFile)) {
     $fallbackPage = viros_first_allowed_page();
-    if ($currentPageFile === 'dashboard.php' && $fallbackPage !== 'dashboard.php') {
-        header('Location: ' . $fallbackPage);
-        exit;
-    }
     http_response_code(403);
     echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Access Denied — IntegralEMS</title>'
        . '<style>body{font-family:Arial,sans-serif;background:#f8fafc;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;}'
        . '.card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:32px;max-width:420px;text-align:center;box-shadow:0 4px 16px rgba(15,23,42,.06);}'
        . 'h2{margin:0 0 8px;color:#b91c1c;font-size:20px;}p{color:#475569;font-size:13px;margin:0 0 20px;}'
        . 'a{display:inline-block;padding:8px 16px;background:#0f172a;color:#fff;text-decoration:none;border-radius:6px;font-size:12.5px;font-weight:600;margin:0 4px;}</style></head><body>'
-       . '<div class="card"><h2>Access Denied (403)</h2><p>Aapke account ko <strong>' . htmlspecialchars($currentPageFile) . '</strong> page ka access nahi diya gaya hai.</p>'
+       . '<div class="card"><h2>Access Denied (403)</h2><p>Your account does not have permission to access <strong>' . htmlspecialchars($currentPageFile) . '</strong>.</p>'
        . '<a href="' . htmlspecialchars($fallbackPage) . '">Open Allowed Page</a><a href="?action=logout" style="background:#64748b;">Logout</a></div></body></html>';
     exit;
 }
@@ -118,14 +114,6 @@ if (!viros_can_access($currentPageFile)) {
                                 <div class="dropdown-user-name"><?= htmlspecialchars($user_display_name) ?></div>
                                 <div class="dropdown-user-role"><?= htmlspecialchars($current_user) ?></div>
                             </div>
-                            <div class="user-dropdown-divider"></div>
-                            <a href="#profile" class="user-dropdown-item">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                                    <circle cx="12" cy="7" r="4"></circle>
-                                </svg>
-                                <span>Profile</span>
-                            </a>
                             <div class="user-dropdown-divider"></div>
                             <a href="logout.php" class="user-dropdown-item logout-action">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

@@ -53,11 +53,11 @@ if (empty($username) || empty($password)) {
 }
 
 try {
-    // Ensure allowed_pages column exists
-    sqlsrv_query($conn, "IF COL_LENGTH('dbo.ve_users', 'allowed_pages') IS NULL ALTER TABLE dbo.ve_users ADD [allowed_pages] NVARCHAR(MAX) NULL;");
+    // Ensure allowed_pages and user_status columns exist
+    sqlsrv_query($conn, "IF COL_LENGTH('dbo.ve_users', 'allowed_pages') IS NULL ALTER TABLE dbo.ve_users ADD [allowed_pages] NVARCHAR(MAX) NULL; IF COL_LENGTH('dbo.ve_users', 'user_status') IS NULL ALTER TABLE dbo.ve_users ADD [user_status] VARCHAR(20) NOT NULL DEFAULT 'active';");
 
     // Query user by username or email from ve_users
-    $sql = "SELECT id, username, email, name, department, designation, role, password, confirm_password, login_count, allowed_pages 
+    $sql = "SELECT id, username, email, name, department, designation, role, password, confirm_password, login_count, allowed_pages, ISNULL(user_status, 'active') AS user_status 
             FROM dbo.ve_users 
             WHERE username = ? OR email = ?";
     $params = [$username, $username];
@@ -95,6 +95,15 @@ try {
         echo json_encode([
             'status'  => false,
             'message' => 'Incorrect password. Please try again.'
+        ]);
+        exit;
+    }
+
+    if (strtolower($user['user_status'] ?? 'active') === 'inactive') {
+        http_response_code(403);
+        echo json_encode([
+            'status'  => false,
+            'message' => 'Your account is inactive. Please contact Administrator.'
         ]);
         exit;
     }

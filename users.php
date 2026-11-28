@@ -5,9 +5,9 @@ $extra_css  = ['viros_css/viros_customers.css'];
 require_once 'viros_config/viros_db.php';
 require_once 'viros_includes/viros_rbac.php';
 
-sqlsrv_query($conn, "IF COL_LENGTH('dbo.ve_users', 'allowed_pages') IS NULL ALTER TABLE dbo.ve_users ADD [allowed_pages] NVARCHAR(MAX) NULL;");
+sqlsrv_query($conn, "IF COL_LENGTH('dbo.ve_users', 'allowed_pages') IS NULL ALTER TABLE dbo.ve_users ADD [allowed_pages] NVARCHAR(MAX) NULL; IF COL_LENGTH('dbo.ve_users', 'user_status') IS NULL ALTER TABLE dbo.ve_users ADD [user_status] VARCHAR(20) NOT NULL DEFAULT 'active';");
 
-$uStmt = sqlsrv_query($conn, "SELECT id, username, email, name, department, designation, role, allowed_pages, ISNULL(login_count, 0) AS login_count FROM dbo.ve_users ORDER BY id ASC");
+$uStmt = sqlsrv_query($conn, "SELECT id, username, email, name, department, designation, role, ISNULL(user_status, 'active') AS user_status, allowed_pages, ISNULL(login_count, 0) AS login_count FROM dbo.ve_users ORDER BY id ASC");
 $users = [];
 $totUsers = 0; $adminCnt = 0; $staffCnt = 0; $totLogins = 0;
 while ($uStmt && $r = sqlsrv_fetch_array($uStmt, SQLSRV_FETCH_ASSOC)) {
@@ -68,6 +68,7 @@ include_once 'viros_includes/viros_header.php';
                                 <th>Designation</th>
                                 <th>Role</th>
                                 <th>Page Access</th>
+                                <th>Status</th>
                                 <th>Logins</th>
                                 <th class="col-actions">Action</th>
                             </tr>
@@ -75,6 +76,8 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="usersTableBody">
                             <?php foreach ($users as $u):
                                 $isAdm = stripos($u['role'] ?? '', 'admin') !== false;
+                                $ust   = strtolower($u['user_status'] ?? 'active');
+                                $isSelf = ((int)$u['id'] === intval($_SESSION['user_id'] ?? 0));
                                 $ap = !empty($u['allowed_pages']) ? json_decode($u['allowed_pages'], true) : null;
                                 $accessText = $isAdm || (is_array($ap) && in_array('*', $ap, true)) ? 'Full Access' : (is_array($ap) ? count($ap) . ' Pages' : 'Dashboard Only');
                             ?>
@@ -86,12 +89,28 @@ include_once 'viros_includes/viros_header.php';
                                 <td style="white-space:nowrap;color:#475569;"><?= htmlspecialchars($u['designation'] ?: '-') ?></td>
                                 <td style="white-space:nowrap;"><span class="cust-badge <?= $isAdm ? 'badge-active' : 'badge-neutral' ?>"><?= htmlspecialchars($u['role'] ?: 'Operator') ?></span></td>
                                 <td style="white-space:nowrap;font-weight:600;color:<?= $isAdm ? '#16a34a' : '#1e40af' ?>;"><?= htmlspecialchars($accessText) ?></td>
+                                <td style="white-space:nowrap;"><span class="cust-badge <?= $ust === 'active' ? 'badge-active' : 'badge-on-hold' ?>"><span class="cust-badge-dot"></span> <?= ucfirst($ust) ?></span></td>
                                 <td style="white-space:nowrap;"><?= (int)$u['login_count'] ?></td>
                                 <td style="text-align:right;white-space:nowrap;">
                                     <button type="button" class="cust-row-btn btn-edit-user"
                                             data-user='<?= htmlspecialchars(json_encode($u), ENT_QUOTES) ?>' title="Edit User">
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                                     </button>
+                                    <?php if (!$isSelf): ?>
+                                    <button type="button" class="cust-row-btn btn-toggle-user"
+                                            data-id="<?= (int)$u['id'] ?>"
+                                            data-next="<?= $ust === 'active' ? 'inactive' : 'active' ?>"
+                                            data-name="<?= htmlspecialchars($u['username']) ?>"
+                                            title="<?= $ust === 'active' ? 'Deactivate User' : 'Activate User' ?>">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>
+                                    </button>
+                                    <button type="button" class="cust-row-btn btn-delete-user"
+                                            data-id="<?= (int)$u['id'] ?>"
+                                            data-name="<?= htmlspecialchars($u['username']) ?>"
+                                            style="color:#dc2626;" title="Delete User">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                                    </button>
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
@@ -133,6 +152,11 @@ include_once 'viros_includes/viros_header.php';
                                 <option value="Dispatch">Dispatch &amp; Gate Pass</option>
                                 <option value="Operator">Line Operator</option>
                                 <option value="Viewer">MIS / Viewer</option>
+                                <option value="smt_apk">smt_apk</option>
+                                <option value="mi_apk">mi_apk</option>
+                                <option value="rm_apk">rm_apk</option>
+                                <option value="iqc_apk">iqc_apk</option>
+                                <option value="fg_apk">fg_apk</option>
                             </select>
                         </div>
                     </div>
@@ -140,9 +164,22 @@ include_once 'viros_includes/viros_header.php';
                         <div class="cust-form-group"><label class="cust-form-label" for="uDept">Department</label><input type="text" class="cust-form-input" id="uDept" placeholder="SMT / MI / QC / Store"></div>
                         <div class="cust-form-group"><label class="cust-form-label" for="uDesig">Designation</label><input type="text" class="cust-form-input" id="uDesig" placeholder="Engineer / Lead"></div>
                     </div>
-                    <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="uPass">Password <span id="uPassHint" style="font-weight:400;color:#64748b;">(required for new user)</span></label>
-                        <input type="password" class="cust-form-input" id="uPass" placeholder="Enter password...">
+                    <div class="cust-form-row">
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="uPass">Password <span id="uPassHint" style="font-weight:400;color:#64748b;">(required)</span></label>
+                            <input type="password" class="cust-form-input" id="uPass" placeholder="Enter password...">
+                        </div>
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="uConfirmPass">Confirm Password</label>
+                            <input type="password" class="cust-form-input" id="uConfirmPass" placeholder="Re-enter password...">
+                        </div>
+                    </div>
+                    <div class="cust-form-group" style="margin-top:10px;">
+                        <label class="cust-form-label" for="uStatus">Account Status</label>
+                        <select class="cust-form-select" id="uStatus">
+                            <option value="active">Active (Login Allowed)</option>
+                            <option value="inactive">Inactive (Login Blocked)</option>
+                        </select>
                     </div>
                 </div>
 
@@ -237,8 +274,10 @@ include_once 'viros_includes/viros_header.php';
             document.getElementById('uRole').value = u ? (u.role || 'Operator') : 'Operator';
             document.getElementById('uDept').value = u ? (u.department || '') : '';
             document.getElementById('uDesig').value = u ? (u.designation || '') : '';
+            document.getElementById('uStatus').value = u ? (u.user_status || 'active') : 'active';
             document.getElementById('uPass').value = '';
-            document.getElementById('uPassHint').textContent = u ? '(leave blank to keep existing)' : '(required for new user)';
+            document.getElementById('uConfirmPass').value = '';
+            document.getElementById('uPassHint').textContent = u ? '(leave blank to keep)' : '(required)';
 
             let allowed = ['dashboard.php'];
             if (u && u.allowed_pages) {
@@ -262,22 +301,58 @@ include_once 'viros_includes/viros_header.php';
         document.querySelectorAll('.btn-edit-user').forEach(b => b.addEventListener('click', () => openUserDrawer(JSON.parse(b.dataset.user))));
 
         document.getElementById('saveUserBtn')?.addEventListener('click', () => {
+            const uid = parseInt(document.getElementById('uId').value || '0', 10);
+            const pass = document.getElementById('uPass').value;
+            const cpass = document.getElementById('uConfirmPass').value;
+            if (uid === 0 && !pass) { toast('Password is required for new user.', 'error'); return; }
+            if ((pass || cpass) && pass !== cpass) { toast('Password and Confirm Password do not match.', 'error'); return; }
+
             const pages = Array.from(pageGrid.querySelectorAll('.rbac-page-chk:checked')).map(c => c.value);
             const fd = new FormData();
-            fd.append('id', document.getElementById('uId').value);
+            fd.append('id', uid);
             fd.append('username', document.getElementById('uUsername').value);
             fd.append('name', document.getElementById('uName').value);
             fd.append('email', document.getElementById('uEmail').value);
             fd.append('role', document.getElementById('uRole').value);
             fd.append('department', document.getElementById('uDept').value);
             fd.append('designation', document.getElementById('uDesig').value);
-            fd.append('password', document.getElementById('uPass').value);
+            fd.append('user_status', document.getElementById('uStatus').value);
+            fd.append('password', pass);
+            fd.append('confirm_password', cpass);
             fd.append('allowed_pages', JSON.stringify(pages));
             fetch('viros_api/viros_settings.php?action=save_user', { method: 'POST', body: fd })
                 .then(r => r.json()).then(res => {
                     if (res.status) { toast(res.message, 'success'); closeUserDrawer(); setTimeout(() => location.reload(), 500); }
                     else toast(res.message || 'Save failed.', 'error');
                 });
+        });
+
+        document.querySelectorAll('.btn-toggle-user').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const next = this.dataset.next;
+                if (!confirm(`Mark user "${this.dataset.name}" as ${next.toUpperCase()}?`)) return;
+                const fd = new FormData();
+                fd.append('id', this.dataset.id);
+                fd.append('user_status', next);
+                fetch('viros_api/viros_settings.php?action=toggle_user_status', { method: 'POST', body: fd })
+                    .then(r => r.json()).then(res => {
+                        if (res.status) { toast(res.message, 'success'); setTimeout(() => location.reload(), 450); }
+                        else toast(res.message || 'Update failed.', 'error');
+                    });
+            });
+        });
+
+        document.querySelectorAll('.btn-delete-user').forEach(btn => {
+            btn.addEventListener('click', function () {
+                if (!confirm(`Permanently delete user "${this.dataset.name}"?`)) return;
+                const fd = new FormData();
+                fd.append('id', this.dataset.id);
+                fetch('viros_api/viros_settings.php?action=delete_user', { method: 'POST', body: fd })
+                    .then(r => r.json()).then(res => {
+                        if (res.status) { toast(res.message, 'success'); setTimeout(() => location.reload(), 450); }
+                        else toast(res.message || 'Delete failed.', 'error');
+                    });
+            });
         });
 
         function filterRows() {

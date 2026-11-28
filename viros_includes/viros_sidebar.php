@@ -19,8 +19,7 @@ $page_title = $page_title ?? '';
 
     <ul class="sidebar-menu">
         <!-- 1. Dashboard -->
-        <?php if (viros_can_access('dashboard.php')): ?>
-<li class="menu-item">
+        <li class="menu-item">
             <a href="dashboard.php" class="menu-link <?= ($page_title === 'Home' || $page_title === 'Dashboard') ? 'active' : '' ?>" title="Dashboard">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -31,7 +30,6 @@ $page_title = $page_title ?? '';
                 </div>
             </a>
         </li>
-        <?php endif; ?>
 
         <!-- 2. Masters (Foundation & Above Inventory) -->
         <?php if (viros_can_access_any(['customers.php','parts.php','consumables.php','processes.php','bins.php','racks.php','fg_racks.php','tools.php'])): ?>

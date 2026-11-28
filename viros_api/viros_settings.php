@@ -28,6 +28,8 @@ END
 sqlsrv_query($conn, "
 IF COL_LENGTH('dbo.ve_users', 'allowed_pages') IS NULL
     ALTER TABLE dbo.ve_users ADD [allowed_pages] NVARCHAR(MAX) NULL;
+IF COL_LENGTH('dbo.ve_users', 'user_status') IS NULL
+    ALTER TABLE dbo.ve_users ADD [user_status] VARCHAR(20) NOT NULL DEFAULT 'active';
 ");
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
@@ -41,7 +43,9 @@ if ($action === 'save_user') {
     $dept         = trim($_POST['department'] ?? '');
     $desig        = trim($_POST['designation'] ?? '');
     $role         = trim($_POST['role'] ?? 'Operator');
+    $userStatus   = strtolower(trim($_POST['user_status'] ?? 'active')) === 'inactive' ? 'inactive' : 'active';
     $password     = trim($_POST['password'] ?? '');
+    $confirmPass  = $_POST['confirm_password'] ?? null;
     $allowedRaw   = $_POST['allowed_pages'] ?? '[]';
     $allowedArr   = json_decode($allowedRaw, true);
     if (stripos($role, 'admin') !== false) {
@@ -56,21 +60,26 @@ if ($action === 'save_user') {
         echo json_encode(['status' => false, 'message' => 'Username and Full Name are required.']);
         exit;
     }
+    if ($password !== '' && $confirmPass !== null && $password !== trim($confirmPass)) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Password and Confirm Password do not match.']);
+        exit;
+    }
 
     if ($id > 0) {
         if ($password !== '') {
             $hash = password_hash($password, PASSWORD_DEFAULT);
             $ok = sqlsrv_query($conn, "
                 UPDATE dbo.ve_users
-                SET username = ?, name = ?, email = ?, department = ?, designation = ?, role = ?, allowed_pages = ?, password = ?, confirm_password = ?, updated_date = GETDATE()
+                SET username = ?, name = ?, email = ?, department = ?, designation = ?, role = ?, user_status = ?, allowed_pages = ?, password = ?, confirm_password = ?, updated_date = GETDATE()
                 WHERE id = ?
-            ", [$username, $name, $email, $dept, $desig, $role, $allowedJson, $hash, $hash, $id]);
+            ", [$username, $name, $email, $dept, $desig, $role, $userStatus, $allowedJson, $hash, $hash, $id]);
         } else {
             $ok = sqlsrv_query($conn, "
                 UPDATE dbo.ve_users
-                SET username = ?, name = ?, email = ?, department = ?, designation = ?, role = ?, allowed_pages = ?, updated_date = GETDATE()
+                SET username = ?, name = ?, email = ?, department = ?, designation = ?, role = ?, user_status = ?, allowed_pages = ?, updated_date = GETDATE()
                 WHERE id = ?
-            ", [$username, $name, $email, $dept, $desig, $role, $allowedJson, $id]);
+            ", [$username, $name, $email, $dept, $desig, $role, $userStatus, $allowedJson, $id]);
         }
         if ($ok && $id === intval($_SESSION['user_id'] ?? 0)) {
             $_SESSION['user_role']     = $role;
@@ -91,15 +100,29 @@ if ($action === 'save_user') {
         }
         $hash = password_hash($password, PASSWORD_DEFAULT);
         $ok = sqlsrv_query($conn, "
-            INSERT INTO dbo.ve_users (username, email, name, department, designation, role, allowed_pages, password, confirm_password, login_count, logout_count, created_date)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, GETDATE())
-        ", [$username, $email, $name, $dept, $desig, $role, $allowedJson, $hash, $hash]);
+            INSERT INTO dbo.ve_users (username, email, name, department, designation, role, user_status, allowed_pages, password, confirm_password, login_count, logout_count, created_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, GETDATE())
+        ", [$username, $email, $name, $dept, $desig, $role, $userStatus, $allowedJson, $hash, $hash]);
         echo json_encode(['status' => (bool)$ok, 'message' => $ok ? 'User created successfully.' : 'Failed to create user.']);
     }
     exit;
 }
 
-// 2. POST: Delete User
+// 2. POST: Toggle User Active / Inactive
+if ($action === 'toggle_user_status') {
+    $id = intval($_POST['id'] ?? 0);
+    $st = strtolower(trim($_POST['user_status'] ?? 'inactive')) === 'active' ? 'active' : 'inactive';
+    if ($id <= 0 || ($id === intval($_SESSION['user_id'] ?? 0))) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Cannot change status of currently logged-in user.']);
+        exit;
+    }
+    $ok = sqlsrv_query($conn, "UPDATE dbo.ve_users SET user_status = ?, updated_date = GETDATE() WHERE id = ?", [$st, $id]);
+    echo json_encode(['status' => (bool)$ok, 'message' => $ok ? "User marked {$st}." : 'Failed to update status.']);
+    exit;
+}
+
+// 3. POST: Delete User
 if ($action === 'delete_user') {
     $id = intval($_POST['id'] ?? 0);
     if ($id <= 0 || ($id === intval($_SESSION['user_id'] ?? 0))) {
