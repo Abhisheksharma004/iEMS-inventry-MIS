@@ -55,9 +55,9 @@ include_once 'viros_includes/viros_header.php';
                 <div class="cust-breadcrumb-wrap">
                     <a href="dashboard.php" class="cust-breadcrumb-link">Home</a>
                     <span class="cust-breadcrumb-separator">/</span>
-                    <span class="cust-breadcrumb-link">Inventory (RM)</span>
+                    <span class="cust-breadcrumb-link">Masters</span>
                     <span class="cust-breadcrumb-separator">/</span>
-                    <span class="cust-breadcrumb-current">Rack Master</span>
+                    <span class="cust-breadcrumb-current">RM Rack Master</span>
                     <span class="cust-badge-count"><?= number_format($totalRacks) ?> Racks</span>
                 </div>
 

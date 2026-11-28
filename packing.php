@@ -71,8 +71,8 @@ while ($custStmt && $cr = sqlsrv_fetch_array($custStmt, SQLSRV_FETCH_ASSOC)) {
     $customersList[] = $cr;
 }
 
-$rackSql = "SELECT rack_code, rack_name FROM [dbo].[ve_racks] WHERE status = 'active' ORDER BY rack_code ASC";
-$rackStmt = sqlsrv_query($conn, $rackSql);
+$rackSql = "SELECT rack_code, rack_name FROM [dbo].[ve_fg_racks] WHERE status = 'active' ORDER BY rack_code ASC";
+$rackStmt = @sqlsrv_query($conn, $rackSql);
 $racksList = [];
 while ($rackStmt && $rr = sqlsrv_fetch_array($rackStmt, SQLSRV_FETCH_ASSOC)) {
     $racksList[] = $rr;
