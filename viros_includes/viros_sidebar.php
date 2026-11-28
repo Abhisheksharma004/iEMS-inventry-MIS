@@ -404,18 +404,18 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#bin-tracking" class="submenu-link <?= ($page_title === 'BIN Tracking') ? 'active' : '' ?>">
+                    <a href="bin_tracking.php" class="submenu-link <?= ($page_title === 'BIN Tracking') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="3" y="3" width="7" height="7"></rect>
                             <rect x="14" y="3" width="7" height="7"></rect>
                             <rect x="14" y="14" width="7" height="7"></rect>
                             <rect x="3" y="14" width="7" height="7"></rect>
                         </svg>
-                        <span>BIN Tracking (Own/Cust)</span>
+                        <span>BIN Tracking</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#fg-store" class="submenu-link <?= ($page_title === 'FG Store') ? 'active' : '' ?>">
+                    <a href="fg_store.php" class="submenu-link <?= ($page_title === 'FG Store') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="2" y="3" width="20" height="14" rx="2"></rect>
                             <line x1="8" y1="21" x2="16" y2="21"></line>
