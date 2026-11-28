@@ -1,0 +1,199 @@
+<?php
+$page_title = "Users & Roles";
+$extra_css  = ['viros_css/viros_customers.css'];
+
+require_once 'viros_config/viros_db.php';
+
+$uStmt = sqlsrv_query($conn, "SELECT id, username, email, name, department, designation, role, ISNULL(login_count, 0) AS login_count FROM dbo.ve_users ORDER BY id ASC");
+$users = [];
+$totUsers = 0; $adminCnt = 0; $staffCnt = 0; $totLogins = 0;
+while ($uStmt && $r = sqlsrv_fetch_array($uStmt, SQLSRV_FETCH_ASSOC)) {
+    $users[] = $r;
+    $totUsers++;
+    $totLogins += (int)$r['login_count'];
+    if (stripos($r['role'] ?? '', 'admin') !== false) $adminCnt++;
+    else $staffCnt++;
+}
+
+include_once 'viros_includes/viros_header.php';
+?>
+
+    <main class="erp-body">
+        <div class="cust-page-container">
+
+            <div class="cust-action-bar">
+                <div class="cust-breadcrumb-wrap">
+                    <a href="dashboard.php" class="cust-breadcrumb-link">Home</a>
+                    <span class="cust-breadcrumb-separator">/</span>
+                    <span class="cust-breadcrumb-link">Settings</span>
+                    <span class="cust-breadcrumb-separator">/</span>
+                    <span class="cust-breadcrumb-current">Users &amp; Roles (RBAC)</span>
+                    <span class="cust-badge-count"><?= number_format($totUsers) ?> Users</span>
+                </div>
+                <div class="cust-action-buttons">
+                    <button type="button" class="cust-btn cust-btn-secondary" onclick="location.reload();"><span>Refresh</span></button>
+                    <button type="button" class="cust-btn cust-btn-primary" id="openAddUserBtn"><span>+ Add User</span></button>
+                </div>
+            </div>
+
+            <div class="cust-stats-grid" style="grid-template-columns: repeat(4, 1fr);">
+                <div class="cust-stat-card"><div class="cust-stat-info"><span class="cust-stat-label">Total Users</span><div class="cust-stat-val-row"><span class="cust-stat-value"><?= number_format($totUsers) ?></span><span class="cust-stat-badge badge-neutral">Active</span></div></div></div>
+                <div class="cust-stat-card"><div class="cust-stat-info"><span class="cust-stat-label">Administrators</span><div class="cust-stat-val-row"><span class="cust-stat-value" style="color:#1e40af;"><?= number_format($adminCnt) ?></span><span class="cust-stat-badge badge-up">Full Access</span></div></div></div>
+                <div class="cust-stat-card"><div class="cust-stat-info"><span class="cust-stat-label">Operators &amp; Staff</span><div class="cust-stat-val-row"><span class="cust-stat-value"><?= number_format($staffCnt) ?></span><span class="cust-stat-badge badge-neutral">Floor / QC</span></div></div></div>
+                <div class="cust-stat-card"><div class="cust-stat-info"><span class="cust-stat-label">Total Logins</span><div class="cust-stat-val-row"><span class="cust-stat-value" style="color:#16a34a;"><?= number_format($totLogins) ?></span><span class="cust-stat-badge badge-up">Sessions</span></div></div></div>
+            </div>
+
+            <div class="cust-filter-card">
+                <div class="cust-filter-left">
+                    <div class="cust-search-box">
+                        <span class="cust-search-icon"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></span>
+                        <input type="text" class="cust-search-input" id="userSearchInput" placeholder="Search Username, Name, Department, Role...">
+                    </div>
+                </div>
+                <div class="cust-filter-right"><button type="button" class="cust-btn cust-btn-secondary" id="resetFiltersBtn">Reset</button></div>
+            </div>
+
+            <div class="cust-table-card">
+                <div class="cust-table-wrap">
+                    <table class="cust-table" id="usersTable">
+                        <thead>
+                            <tr>
+                                <th>Username</th>
+                                <th>Full Name</th>
+                                <th>Email</th>
+                                <th>Department</th>
+                                <th>Designation</th>
+                                <th>Role</th>
+                                <th>Logins</th>
+                                <th class="col-actions">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersTableBody">
+                            <?php foreach ($users as $u):
+                                $isAdm = stripos($u['role'] ?? '', 'admin') !== false;
+                            ?>
+                            <tr>
+                                <td style="white-space:nowrap;font-family:monospace;font-weight:700;"><?= htmlspecialchars($u['username']) ?></td>
+                                <td style="white-space:nowrap;font-weight:500;"><?= htmlspecialchars($u['name']) ?></td>
+                                <td style="white-space:nowrap;color:#64748b;"><?= htmlspecialchars($u['email'] ?: '-') ?></td>
+                                <td style="white-space:nowrap;"><?= htmlspecialchars($u['department'] ?: '-') ?></td>
+                                <td style="white-space:nowrap;color:#475569;"><?= htmlspecialchars($u['designation'] ?: '-') ?></td>
+                                <td style="white-space:nowrap;"><span class="cust-badge <?= $isAdm ? 'badge-active' : 'badge-neutral' ?>"><?= htmlspecialchars($u['role'] ?: 'Operator') ?></span></td>
+                                <td style="white-space:nowrap;"><?= (int)$u['login_count'] ?></td>
+                                <td style="text-align:right;white-space:nowrap;">
+                                    <button type="button" class="cust-row-btn btn-edit-user"
+                                            data-user='<?= htmlspecialchars(json_encode($u), ENT_QUOTES) ?>' title="Edit User">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                                    </button>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="cust-pagination-bar"><span class="cust-page-info" id="paginationInfo">Showing <strong><?= count($users) ?></strong> Users</span></div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- User Drawer -->
+    <div class="cust-drawer-overlay" id="userDrawerOverlay">
+        <div class="cust-drawer" style="max-width: 620px; width: 95%;">
+            <div class="cust-drawer-header">
+                <div class="cust-drawer-title-group"><span class="cust-drawer-title" id="userDrawerTitle">Add User</span></div>
+                <button type="button" class="cust-drawer-close" id="closeUserDrawerBtn">&times;</button>
+            </div>
+            <div class="cust-drawer-body cust-form-simple-body">
+                <input type="hidden" id="uId" value="0">
+                <div class="cust-form-block">
+                    <div class="cust-form-block-header">Account &amp; Role Details</div>
+                    <div class="cust-form-row" style="margin-bottom:10px;">
+                        <div class="cust-form-group"><label class="cust-form-label" for="uUsername">Username <span class="req">*</span></label><input type="text" class="cust-form-input" id="uUsername"></div>
+                        <div class="cust-form-group"><label class="cust-form-label" for="uName">Full Name <span class="req">*</span></label><input type="text" class="cust-form-input" id="uName"></div>
+                    </div>
+                    <div class="cust-form-row" style="margin-bottom:10px;">
+                        <div class="cust-form-group"><label class="cust-form-label" for="uEmail">Email</label><input type="email" class="cust-form-input" id="uEmail"></div>
+                        <div class="cust-form-group"><label class="cust-form-label" for="uRole">Role <span class="req">*</span></label>
+                            <select class="cust-form-select" id="uRole">
+                                <option value="Admin">Admin</option>
+                                <option value="Supervisor">Supervisor</option>
+                                <option value="Quality">Quality (IQC / PDI)</option>
+                                <option value="Store">Store / Dispatch</option>
+                                <option value="Operator">Operator</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="cust-form-row" style="margin-bottom:10px;">
+                        <div class="cust-form-group"><label class="cust-form-label" for="uDept">Department</label><input type="text" class="cust-form-input" id="uDept" placeholder="SMT / MI / QC / Store"></div>
+                        <div class="cust-form-group"><label class="cust-form-label" for="uDesig">Designation</label><input type="text" class="cust-form-input" id="uDesig" placeholder="Engineer / Lead"></div>
+                    </div>
+                    <div class="cust-form-group full-width">
+                        <label class="cust-form-label" for="uPass">Password <span id="uPassHint" style="font-weight:400;color:#64748b;">(required for new user)</span></label>
+                        <input type="password" class="cust-form-input" id="uPass" placeholder="Enter password...">
+                    </div>
+                </div>
+            </div>
+            <div class="cust-drawer-footer">
+                <button type="button" class="cust-btn cust-btn-secondary" id="cancelUserDrawerBtn">Cancel</button>
+                <button type="button" class="cust-btn cust-btn-primary" id="saveUserBtn">Save User</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const ov = document.getElementById('userDrawerOverlay');
+        const searchIn = document.getElementById('userSearchInput');
+        const tbody = document.getElementById('usersTableBody');
+        function toast(m, t = 'success') { if (typeof showToast === 'function') showToast(m, t); }
+
+        function openUserDrawer(u = null) {
+            document.getElementById('uId').value = u ? u.id : 0;
+            document.getElementById('userDrawerTitle').textContent = u ? `Edit User — ${u.username}` : 'Add New User';
+            document.getElementById('uUsername').value = u ? u.username : '';
+            document.getElementById('uName').value = u ? u.name : '';
+            document.getElementById('uEmail').value = u ? (u.email || '') : '';
+            document.getElementById('uRole').value = u ? (u.role || 'Operator') : 'Operator';
+            document.getElementById('uDept').value = u ? (u.department || '') : '';
+            document.getElementById('uDesig').value = u ? (u.designation || '') : '';
+            document.getElementById('uPass').value = '';
+            document.getElementById('uPassHint').textContent = u ? '(leave blank to keep existing)' : '(required for new user)';
+            if (window.VirosDropdown) window.VirosDropdown.sync(ov);
+            ov.classList.add('open'); document.body.style.overflow = 'hidden';
+        }
+        function closeUserDrawer() { ov.classList.remove('open'); document.body.style.overflow = ''; }
+
+        document.getElementById('openAddUserBtn')?.addEventListener('click', () => openUserDrawer(null));
+        document.getElementById('closeUserDrawerBtn')?.addEventListener('click', closeUserDrawer);
+        document.getElementById('cancelUserDrawerBtn')?.addEventListener('click', closeUserDrawer);
+        document.querySelectorAll('.btn-edit-user').forEach(b => b.addEventListener('click', () => openUserDrawer(JSON.parse(b.dataset.user))));
+
+        document.getElementById('saveUserBtn')?.addEventListener('click', () => {
+            const fd = new FormData();
+            fd.append('id', document.getElementById('uId').value);
+            fd.append('username', document.getElementById('uUsername').value);
+            fd.append('name', document.getElementById('uName').value);
+            fd.append('email', document.getElementById('uEmail').value);
+            fd.append('role', document.getElementById('uRole').value);
+            fd.append('department', document.getElementById('uDept').value);
+            fd.append('designation', document.getElementById('uDesig').value);
+            fd.append('password', document.getElementById('uPass').value);
+            fetch('viros_api/viros_settings.php?action=save_user', { method: 'POST', body: fd })
+                .then(r => r.json()).then(res => {
+                    if (res.status) { toast(res.message, 'success'); closeUserDrawer(); setTimeout(() => location.reload(), 500); }
+                    else toast(res.message || 'Save failed.', 'error');
+                });
+        });
+
+        function filterRows() {
+            const q = (searchIn?.value || '').trim().toLowerCase();
+            const rows = Array.from(tbody?.querySelectorAll('tr') || []);
+            rows.forEach(tr => tr.style.display = (!q || tr.textContent.toLowerCase().includes(q)) ? '' : 'none');
+        }
+        searchIn?.addEventListener('input', filterRows);
+        document.getElementById('resetFiltersBtn')?.addEventListener('click', () => { if (searchIn) searchIn.value = ''; filterRows(); });
+    });
+    </script>
+
+<?php include_once 'viros_includes/viros_footer.php'; ?>

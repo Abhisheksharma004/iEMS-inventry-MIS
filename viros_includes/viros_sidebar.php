@@ -275,24 +275,24 @@ $page_title = $page_title ?? '';
                         <span>RM Requisition</span>
                     </a>
                 </li>
-                <!-- <li>
-                    <a href="#smt-floor1" class="submenu-link <?= ($page_title === 'SMT Floor 1') ? 'active' : '' ?>">
+                <li>
+                    <a href="smt_floor1.php" class="submenu-link <?= ($page_title === 'SMT Floor 1') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="4" y="4" width="16" height="16" rx="2"></rect>
                             <line x1="4" y1="12" x2="20" y2="12"></line>
                         </svg>
-                        <span>SMT Line</span>
+                        <span>SMT Floor 1</span>
                     </a>
                 </li>
                 <li>
-                    <a href="#mi-floor2" class="submenu-link <?= ($page_title === 'MI Floor 2') ? 'active' : '' ?>">
+                    <a href="mi_floor2.php" class="submenu-link <?= ($page_title === 'MI Floor 2') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
                             <polyline points="2 17 12 22 22 17"></polyline>
                         </svg>
-                        <span>MI Assembly</span>
+                        <span>MI Floor 2</span>
                     </a>
-                </li> -->
+                </li>
                 <li>
                     <a href="mes_station.php" class="submenu-link <?= ($page_title === 'Production Station') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -535,7 +535,7 @@ $page_title = $page_title ?? '';
         </li>
 
         <!-- 9. Settings & Administration -->
-        <li class="menu-item <?= in_array($page_title, ['Users & Roles', 'MES Settings', 'System Setup']) ? 'open' : '' ?>" id="adminMenu">
+        <li class="menu-item <?= in_array($page_title, ['Users & Roles']) ? 'open' : '' ?>" id="adminMenu">
             <div class="menu-link" onclick="toggleSubmenu('adminMenu')" title="Settings &amp; Administration">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -551,31 +551,12 @@ $page_title = $page_title ?? '';
             <ul class="submenu">
                 <li class="submenu-header"><span>Settings</span></li>
                 <li>
-                    <a href="#users" class="submenu-link <?= ($page_title === 'Users & Roles') ? 'active' : '' ?>">
+                    <a href="users.php" class="submenu-link <?= ($page_title === 'Users & Roles') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                             <circle cx="9" cy="7" r="4"></circle>
                         </svg>
                         <span>Users &amp; Roles (RBAC)</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#mes-settings" class="submenu-link <?= ($page_title === 'MES Settings') ? 'active' : '' ?>">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-                            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
-                            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
-                        </svg>
-                        <span>MES SQL Server Config</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="#system-settings" class="submenu-link <?= ($page_title === 'System Setup') ? 'active' : '' ?>">
-                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="12" cy="12" r="3"></circle>
-                            <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"></path>
-                        </svg>
-                        <span>System Setup</span>
                     </a>
                 </li>
             </ul>
