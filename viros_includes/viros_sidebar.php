@@ -353,7 +353,7 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
-                    <a href="#pdi" class="submenu-link <?= ($page_title === 'PDI Inspection') ? 'active' : '' ?>">
+                    <a href="pdi.php" class="submenu-link <?= ($page_title === 'PDI Inspection') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                             <polyline points="9 12 11 14 15 10"></polyline>
