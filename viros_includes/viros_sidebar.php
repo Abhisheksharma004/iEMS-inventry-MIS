@@ -385,7 +385,7 @@ $page_title = $page_title ?? '';
             <ul class="submenu">
                 <li class="submenu-header"><span>Packing &amp; FG</span></li>
                 <li>
-                    <a href="#packing" class="submenu-link <?= ($page_title === 'Packing Station') ? 'active' : '' ?>">
+                    <a href="packing.php" class="submenu-link <?= ($page_title === 'Packing Station') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="1" y="3" width="15" height="13"></rect>
                             <polygon points="16 8 20 8 23 11 23 16 16 16 8"></polygon>
