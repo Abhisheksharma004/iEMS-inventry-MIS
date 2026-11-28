@@ -183,7 +183,7 @@ $page_title = $page_title ?? '';
         </li>
 
         <!-- 4. Inventory & RM Store (Customer-locked & FIFO) -->
-        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'Rack Put-away', 'Material Issue', 'Stock Ledger', 'Material Return']) ? 'open' : '' ?>" id="inventoryMenu">
+        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'Rack Put-away', 'Material Issue', 'Stock Ledger', 'Customer RM Stock', 'Material Return', 'RM RGP', 'RM NRGP']) ? 'open' : '' ?>" id="inventoryMenu">
             <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="RM Store">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -239,12 +239,41 @@ $page_title = $page_title ?? '';
                     </a>
                 </li>
                 <li>
+                    <a href="customer_rm_stock.php" class="submenu-link <?= ($page_title === 'Customer RM Stock') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
+                        <span>Customer RM Stock</span>
+                    </a>
+                </li>
+                <li>
                     <a href="material_return.php" class="submenu-link <?= ($page_title === 'Material Return') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="1 4 1 10 7 10"></polyline>
                             <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
                         </svg>
                         <span>Material Return (MRN)</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="rm_rgp.php" class="submenu-link <?= ($page_title === 'RM RGP') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="17 1 21 5 17 9"></polyline>
+                            <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                            <polyline points="7 23 3 19 7 15"></polyline>
+                            <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                        </svg>
+                        <span>RM RGP</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="rm_nrgp.php" class="submenu-link <?= ($page_title === 'RM NRGP') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                            <polyline points="12 5 19 12 12 19"></polyline>
+                        </svg>
+                        <span>RM NRGP</span>
                     </a>
                 </li>
             </ul>
