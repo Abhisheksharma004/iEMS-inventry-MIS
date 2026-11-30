@@ -159,7 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <input type="checkbox" name="remember" id="remember">
                         <span>Remember me</span>
                     </label>
-                    <a href="#forgot" class="forgot-link">Forgot?</a>
+                    <!-- <a href="#forgot" class="forgot-link">Forgot?</a> -->
                 </div>
 
                 <button type="submit" class="btn-login">Log In</button>
