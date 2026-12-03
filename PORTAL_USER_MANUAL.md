@@ -293,3 +293,136 @@ Configure foundational data before creating BOMs or POs:
 - **"Cannot delete Rack / BIN / PO / Inward"**: Records with live stock, recorded production/dispatch, or completed IQC/GRN are protected from deletion to preserve audit integrity.
 - **CSV Import Skips Rows**: Ensure required columns (`Part Number` for BOMs, `PO Number` + `Part Number` + `Order Qty > 0` for POs, `Customer Code` + `Challan No` for Inward) are filled and match existing Master codes.
 - **Date Filter Hides Older Records**: Pages with dates default to **Today**. Click **All** in the filter bar to view older records.
+
+---
+
+## 8. Field-by-Field Form Reference (Core Screens)
+
+Use this reference when filling out forms in the portal:
+
+### 8.1 Add / Edit Customer (`Masters -> Customers`)
+| Field | Requirement | Notes / Example |
+| :--- | :--- | :--- |
+| **Customer Code** | Auto / Optional | Auto-generated (e.g., `CUST-001`) if left blank. |
+| **Company / Customer Name** | Required | Legal company name (e.g., `Acme Electronics Pvt. Ltd.`). |
+| **Customer Group / Territory** | Optional | Domestic / Export / Region. |
+| **Contact Person / Phone / Email** | Recommended | Primary point of contact for POs & dispatch. |
+| **GSTIN / PAN / Place of Supply** | Optional / Tax | Used on Delivery Challans & Gate Passes. |
+| **Inventory Locked** | Policy | Controls whether customer RM stock is strictly isolated per customer. |
+
+### 8.2 New BOM (`BOM & Orders -> Customer BOM & ECN`)
+| Field | Requirement | Notes / Example |
+| :--- | :--- | :--- |
+| **Part Number** | Required | Select from existing Part Master. |
+| **BOM Code** | Auto / Optional | Auto-generated (e.g., `BOM-001`) if left blank. |
+| **ECN Version** | Required | Default `R01` for initial release; `R02`, `R03` for revisions. |
+| **ECN Reason** | Recommended | Reason for BOM creation or revision. |
+| **Bill of Materials Line Items** | Required (min 1) | Component/Consumable, MPN/Spec, Designators (`R1, R2`), `Qty/PCB`, `UOM`, `Mount Side` (`TOP`/`BOT`). |
+| **Related Items** | Optional | Alternate/substitute components or consumables for the same part. |
+
+### 8.3 New Customer PO (`BOM & Orders -> Customer POs`)
+| Field | Requirement | Notes / Example |
+| :--- | :--- | :--- |
+| **PO Number** | Required | Customer's Purchase Order number (must be unique). |
+| **Customer** | Required | Select the customer placing the order. |
+| **PO Date / Due Date** | Required / Optional | Order date and committed delivery date. |
+| **Priority** | Optional | `Normal`, `High`, or `Urgent`. |
+| **Line Items** | Required (min 1) | Select **Part Number**, linked **BOM Code**, **Order Qty**, and optional **Schedule Date**. |
+
+### 8.4 New Material Inward (`RM Store -> Material Inward`)
+| Field | Requirement | Notes / Example |
+| :--- | :--- | :--- |
+| **Inward No** | Auto / Optional | Auto-generated (e.g., `INW-001`) if left blank. |
+| **Customer** | Required | Customer supplying the raw material. |
+| **Linked PO** | Optional | Link to an open Customer PO if applicable. |
+| **Challan No / Challan Date** | Required | Customer's delivery challan or invoice reference. |
+| **Vehicle No / Transporter** | Optional | Gate entry logistics details. |
+| **Item Rows** | Required (min 1) | Item, Category, MPN, `Lot/Batch No`, `Reels`, `Challan Qty`, `Received Qty`, `UOM`, `Expiry Date`. |
+
+### 8.5 Create RM Requisition (`Production -> RM Requisition`)
+| Field | Requirement | Notes / Example |
+| :--- | :--- | :--- |
+| **Requisition No** | Auto / Optional | Auto-generated (e.g., `REQ-001`) if left blank. |
+| **Customer PO / BOM** | Required | Select PO (auto-fills BOM & Qty) or choose Direct BOM. |
+| **Target Floor** | Required | e.g., `SMT Floor 1` or `MI Floor 2`. |
+| **Target PCB Qty** | Required | Number of PCBs to produce (auto-calculates Required qty). |
+| **Item Checkboxes & Required Qty** | Required (min 1) | Check/uncheck Main vs. Related items; edit **Required** qty directly if needed. |
+
+---
+
+## 9. Additional Operational Screens (Detailed Guide)
+
+### 9.1 BOM ECN (`BOM & Orders -> BOM ECN`)
+1. Open **BOM & Orders -> BOM ECN** when an approved/locked BOM needs a change.
+2. Select the existing BOM and click **Create ECN Revision**.
+3. Update the **ECN Version** (e.g., `R02`), enter the **ECN Reason**, adjust line items or related items, and save.
+4. The new revision goes to **Quality -> BOM QC Approval** for approval and locking.
+
+### 9.2 Floor Operations (`Production -> SMT Floor 1` & `MI Floor 2`)
+1. Open the respective floor screen (**SMT Floor 1** or **MI Floor 2**).
+2. View job cards assigned to that floor and verify issued raw material availability.
+3. Log floor-level production output and pass batches to the next stage in **MES Station**.
+
+### 9.3 Material Return (`RM Store -> Material Return`)
+1. Open **RM Store -> Material Return** when excess or unused components/reels come back from the production floor.
+2. Click **+ New Material Return**, select the **Customer** and **Requisition / Job Card** (or Item & Batch).
+3. Enter the **Returned Qty** and **Condition** (`Good` / `Damaged`), then save to add usable stock back into the RM Store ledger.
+
+### 9.4 RM RGP & RM NRGP (`RM Store -> RM RGP` / `RM NRGP`)
+- Use **RM RGP** when sending raw material or customer-supplied items outside for temporary job work/testing that will return.
+- Use **RM NRGP** when returning rejected/scrap raw material permanently to the customer or vendor.
+
+### 9.5 Dispatch Gate Passes (`Dispatch & Gate Pass -> RGP` / `NRGP`)
+1. **RGP (Returnable Gate Pass)**:
+   - Click **Create RGP**, enter **Party Name**, **Purpose**, **Expected Return Date**, and add items/BINs/tools.
+   - When items return, open the RGP and click **Receive Return** to record returned quantities (`Out` -> `Partial` -> `Returned`).
+2. **NRGP (Non-Returnable Gate Pass)**:
+   - Click **Create NRGP**, enter **Party Name**, **Purpose**, **Vehicle No**, and items, then save and print the A4 NRGP slip.
+
+### 9.6 Reports & MIS (`Reports & MIS` Menu)
+1. **Customer Stock Report**: View a unified balance of **RM Store + Production WIP + FG Store** per customer. Filter by customer and click **Print A4** or **Export**.
+2. **Production Yield**: Track daily and job-card-wise **Target vs. OK vs. Rework vs. Rejected** quantities and yield percentage.
+3. **Process Loss Report**: Analyze scrap and rejection quantities broken down by production stage/process.
+4. **RGP Register**: Monitor all open and overdue returnable gate passes to ensure timely return of BINs, tools, and materials.
+
+---
+
+## 10. Printable Documents & Labels Directory
+
+| Document / Label | Where to Print | Purpose |
+| :--- | :--- | :--- |
+| **Filtered Table A4 Sheet** | Any page with Filter Bar -> **Print A4** | Prints currently filtered table rows with **IntegralEMS** header & applied filters. |
+| **Material Inward Receipt (GRN)** | **Material Inward** -> View -> **Print Receipt (A4)** | Official receiving receipt with barcode and IQC status. |
+| **Batch Barcode Labels** | **Batch Barcodes** -> Print Label | Barcode/QR stickers for incoming reels, boxes, and batches. |
+| **RM Request & Issue Letters** | **RM Requisition** -> Row Print buttons | Material request slip and store issue acknowledgement slip. |
+| **MES Production Report** | **MES Station** -> Row Print icon | Stage-wise OK/Rework/Scrap history for a job card. |
+| **PDI Inspection Report** | **PDI Inspection** -> Row Print icon | Final Pre-Dispatch Quality Assurance report. |
+| **BIN Labels & Packing List** | **Packing Station** -> View -> Print Label / A4 List | Individual BIN stickers and complete A4 packing list. |
+| **Delivery Challan & Loading Receipt** | **Delivery Challan** -> Row Print icons | Official Consignee Delivery Challan and Gate Security Loading Copy. |
+| **RGP / NRGP Gate Pass** | **RGP** / **NRGP** -> Row Print icon | Gate security pass for outbound returnable/non-returnable goods. |
+
+---
+
+## 11. Daily Role Checklists
+
+### Storekeeper Daily Checklist
+1. Record all incoming customer challans in **Material Inward** (or bulk **Import**).
+2. Hand over pending lots to Quality for **IQC Inspection**.
+3. Print **Batch Barcodes** and complete **Rack Put-away** for all IQC-passed batches.
+4. Process pending **RM Requisitions** in **Material Issue** and record any unused floor returns in **Material Return**.
+
+### Quality Inspector Daily Checklist
+1. Review and **Approve & Lock** pending BOMs in **BOM QC Approval**.
+2. Complete **IQC Inspection** for newly arrived inwards.
+3. Perform **PDI Inspection** for completed production job cards before packing.
+
+### Production Supervisor Daily Checklist
+1. Raise **RM Requisitions** for scheduled Customer POs (verifying **In Store**, **In Prod**, and substituting **Related Items** when needed).
+2. Ensure operators log stage-wise **OK / Rework / Reject** counts in **MES Station**.
+3. Clear pending rework items in **Rework & Rejection** before PDI.
+
+### Dispatch Coordinator Daily Checklist
+1. Pack PDI-passed PCBs into BINs at **Packing Station** and verify **FG Store** rack placement.
+2. Generate **Delivery Challans** and print both **Delivery Challan** and **Loading Receipt (A4)**.
+3. Track empty BIN returns in **BIN Tracking** and overdue gate passes in **RGP Register**.
+
