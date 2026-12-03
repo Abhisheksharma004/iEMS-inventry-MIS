@@ -514,4 +514,35 @@ document.addEventListener('DOMContentLoaded', function () {
         if (window.VirosDropdown) window.VirosDropdown.sync(document);
         filterRows();
     });
+
+    // Export CSV
+    document.getElementById('exportBtn')?.addEventListener('click', () => {
+        if (!tableBody) return;
+        const rows = Array.from(tableBody.querySelectorAll('tr:not(.empty-state-row)'));
+        const csv = [['Job / Req No', 'Date', 'Floor', 'Part Number', 'Customer', 'PO Number', 'Target PCB Qty', 'Stages Summary', 'Final OK', 'In Rework', 'Rejected', 'Status']];
+        rows.forEach(tr => {
+            if (tr.style.display === 'none') return;
+            const d = JSON.parse(tr.dataset.job || '{}');
+            csv.push([
+                d.req_no || '',
+                d.req_date_str || '',
+                d.target_floor || '',
+                d.part_number || '',
+                d.customer || '',
+                d.po_number || '',
+                d.target_pcb_qty || 0,
+                d.stages_summary || '',
+                d.final_ok || 0,
+                d.pending_rw || 0,
+                d.total_scrap || 0,
+                d.status || ''
+            ]);
+        });
+        const content = '\uFEFF' + csv.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+        const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `viros_mes_production_${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+    });
 });

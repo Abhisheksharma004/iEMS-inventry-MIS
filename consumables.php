@@ -1,5 +1,5 @@
 <?php
-$page_title = "Consumables / Components";
+$page_title = "Items";
 $extra_css  = ['viros_css/viros_customers.css'];
 $extra_js   = ['viros_js/viros_consumables.js'];
 

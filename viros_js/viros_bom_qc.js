@@ -410,5 +410,32 @@ document.addEventListener('DOMContentLoaded', function () {
         filterRows();
     });
 
+    // Export CSV
+    document.getElementById('exportBtn')?.addEventListener('click', () => {
+        if (!tableBody) return;
+        const rows = Array.from(tableBody.querySelectorAll('tr:not(.empty-state-row)'));
+        const csv = [['BOM Code', 'Part Number', 'Part Name', 'Customer', 'ECN Version', 'Line Items', 'QC Status', 'Locked']];
+        rows.forEach(tr => {
+            if (tr.style.display === 'none') return;
+            const d = JSON.parse(tr.dataset.bom || '{}');
+            csv.push([
+                d.bom_code || '',
+                d.part_number || '',
+                d.part_name || '',
+                d.customer_name || d.customer_code || '',
+                d.ecn_version || '',
+                d.item_count || 0,
+                d.qc_status || '',
+                parseInt(d.is_locked) === 1 ? 'Locked' : 'Unlocked'
+            ]);
+        });
+        const content = '\uFEFF' + csv.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+        const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `viros_bom_qc_${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+    });
+
     filterRows();
 });

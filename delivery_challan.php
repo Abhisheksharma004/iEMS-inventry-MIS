@@ -124,6 +124,14 @@ include_once 'viros_includes/viros_header.php';
                         </svg>
                         <span>Refresh</span>
                     </button>
+                    <button type="button" class="cust-btn cust-btn-secondary" id="exportBtn" title="Export Delivery Challans to CSV">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        <span>Export CSV</span>
+                    </button>
                     <button type="button" class="cust-btn cust-btn-primary" id="openCreateDcBtn">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                             <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -224,8 +232,21 @@ include_once 'viros_includes/viros_header.php';
                                     </td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($dcList as $dc): ?>
-                                <tr data-customer="<?= strtolower(htmlspecialchars($dc['customer_code'])) ?>">
+                                <?php foreach ($dcList as $dc):
+                                    $dcJson = htmlspecialchars(json_encode([
+                                        'dc_no'            => $dc['dc_no'],
+                                        'dc_date_str'      => $dc['dc_date_str'],
+                                        'invoice_no'       => $dc['invoice_no'] ?: '',
+                                        'customer'         => $dc['customer_name'] ?? $dc['customer_code'],
+                                        'parts_summary'    => $dc['parts_summary'] ?: '',
+                                        'bins_summary'     => $dc['bins_summary'] ?: '',
+                                        'total_qty'        => (float)$dc['total_qty'],
+                                        'vehicle_no'       => $dc['vehicle_no'] ?: '',
+                                        'transporter_name' => $dc['transporter_name'] ?: '',
+                                        'status'           => 'Dispatched'
+                                    ]), ENT_QUOTES, 'UTF-8');
+                                ?>
+                                <tr data-customer="<?= strtolower(htmlspecialchars($dc['customer_code'])) ?>" data-dc='<?= $dcJson ?>'>
                                     <td style="white-space:nowrap;font-family:monospace;font-weight:700;"><?= htmlspecialchars($dc['dc_no']) ?></td>
                                     <td style="white-space:nowrap;color:#64748b;"><?= htmlspecialchars($dc['dc_date_str']) ?></td>
                                     <td style="white-space:nowrap;font-family:monospace;font-weight:600;"><?= htmlspecialchars($dc['invoice_no'] ?: '-') ?></td>
@@ -701,6 +722,33 @@ include_once 'viros_includes/viros_header.php';
             if (custFilter) custFilter.value = '';
             if (window.VirosDropdown) window.VirosDropdown.sync(document);
             filterRows();
+        });
+
+        document.getElementById('exportBtn')?.addEventListener('click', () => {
+            const rows = Array.from(tableBody?.querySelectorAll('tr:not(.empty-state-row)') || []);
+            const csv = [['DC No', 'DC Date', 'Invoice No', 'Customer', 'Parts Summary', 'BINs Summary', 'Total Qty', 'Vehicle No', 'Transporter', 'Status']];
+            rows.forEach(tr => {
+                if (tr.style.display === 'none') return;
+                const d = JSON.parse(tr.dataset.dc || '{}');
+                csv.push([
+                    d.dc_no || '',
+                    d.dc_date_str || '',
+                    d.invoice_no || '',
+                    d.customer || '',
+                    d.parts_summary || '',
+                    d.bins_summary || '',
+                    d.total_qty || 0,
+                    d.vehicle_no || '',
+                    d.transporter_name || '',
+                    d.status || ''
+                ]);
+            });
+            const content = '\uFEFF' + csv.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+            const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `viros_delivery_challans_${new Date().toISOString().slice(0, 10)}.csv`;
+            link.click();
         });
     });
     </script>

@@ -65,6 +65,15 @@ include_once 'viros_includes/viros_header.php';
                         <span>Refresh</span>
                     </button>
 
+                    <button type="button" class="cust-btn cust-btn-secondary" id="exportBtn" title="Export BIN Tracking to CSV">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        <span>Export CSV</span>
+                    </button>
+
                     <button type="button" class="cust-btn cust-btn-primary" id="scanBinReturnBtn">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                             <polyline points="1 4 1 10 7 10"></polyline>
@@ -172,8 +181,19 @@ include_once 'viros_includes/viros_header.php';
                                     $cst = $b['current_status'] ?? 'Available';
                                     $cstLow = strtolower($cst);
                                     $badgeCls = $cstLow === 'available' ? 'badge-active' : ($cstLow === 'occupied' ? 'badge-neutral' : 'badge-on-hold');
+                                    $binJson = htmlspecialchars(json_encode([
+                                        'bin_code'    => $b['bin_code'],
+                                        'bin_name'    => $b['bin_name'],
+                                        'bin_type'    => $b['bin_type'],
+                                        'customer'    => $b['customer_display'],
+                                        'part_number' => $b['current_part_number'] ?: '',
+                                        'current_qty' => (int)$b['current_qty'],
+                                        'capacity'    => (int)$b['capacity_pcs'],
+                                        'location'    => $b['current_location'] ?: '',
+                                        'status'      => $cst
+                                    ]), ENT_QUOTES, 'UTF-8');
                                 ?>
-                                <tr data-type="<?= strtolower(htmlspecialchars($b['bin_type'] ?? '')) ?>" data-status="<?= htmlspecialchars($cstLow) ?>">
+                                <tr data-type="<?= strtolower(htmlspecialchars($b['bin_type'] ?? '')) ?>" data-status="<?= htmlspecialchars($cstLow) ?>" data-bin='<?= $binJson ?>'>
                                     <td style="white-space:nowrap;">
                                         <span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-weight:700;"><?= htmlspecialchars($b['bin_code']) ?></span>
                                     </td>
@@ -321,6 +341,32 @@ include_once 'viros_includes/viros_header.php';
             if (stFlt) stFlt.value = '';
             if (window.VirosDropdown) window.VirosDropdown.sync(document);
             filterRows();
+        });
+
+        document.getElementById('exportBtn')?.addEventListener('click', () => {
+            const rows = Array.from(tableBody?.querySelectorAll('tr:not(.empty-state-row)') || []);
+            const csv = [['BIN Code', 'BIN Name', 'BIN Type', 'Customer', 'Current Part Number', 'Current Qty', 'Capacity', 'Location', 'Status']];
+            rows.forEach(tr => {
+                if (tr.style.display === 'none') return;
+                const d = JSON.parse(tr.dataset.bin || '{}');
+                csv.push([
+                    d.bin_code || '',
+                    d.bin_name || '',
+                    d.bin_type || '',
+                    d.customer || '',
+                    d.part_number || '',
+                    d.current_qty ?? 0,
+                    d.capacity ?? 0,
+                    d.location || '',
+                    d.status || ''
+                ]);
+            });
+            const content = '\uFEFF' + csv.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+            const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `viros_bin_tracking_${new Date().toISOString().slice(0, 10)}.csv`;
+            link.click();
         });
     });
     </script>

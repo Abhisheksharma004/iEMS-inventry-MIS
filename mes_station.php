@@ -170,6 +170,15 @@ include_once 'viros_includes/viros_header.php';
                         <span>Refresh</span>
                     </button>
 
+                    <button type="button" class="cust-btn cust-btn-secondary" id="exportBtn" title="Export MES Jobs to CSV">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        <span>Export CSV</span>
+                    </button>
+
                     <button type="button" class="cust-btn cust-btn-primary" id="scanJobCardBtn">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                             <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
@@ -282,8 +291,28 @@ include_once 'viros_includes/viros_header.php';
                                     $pst = $jb['prod_status'];
                                     $pstBadge = $pst === 'completed' ? 'badge-active' : ($pst === 'in_progress' ? 'badge-on-hold' : 'badge-inactive');
                                     $pstLabel = $pst === 'completed' ? 'Completed' : ($pst === 'in_progress' ? 'In Progress' : 'Not Started');
+                                    $stageSummary = implode(' -> ', array_map(function($s) {
+                                        $txt = $s['process_code'] . ': ' . $s['ok'] . ' OK';
+                                        if ($s['pending_rw'] > 0) $txt .= ' / ' . $s['pending_rw'] . ' Rw';
+                                        if ($s['scrap'] > 0) $txt .= ' / ' . $s['scrap'] . ' Rej';
+                                        return $txt;
+                                    }, $jb['stages']));
+                                    $jobJson = htmlspecialchars(json_encode([
+                                        'req_no'         => $jb['req_no'],
+                                        'req_date_str'   => $jb['req_date_str'],
+                                        'target_floor'   => $jb['target_floor'],
+                                        'part_number'    => $jb['part_number'],
+                                        'customer'       => $jb['customer_name'] ?? $jb['customer_code'],
+                                        'po_number'      => $jb['po_number'] ?: '',
+                                        'target_pcb_qty' => $jb['target_pcb_qty'],
+                                        'stages_summary' => $stageSummary,
+                                        'final_ok'       => $jb['final_ok'],
+                                        'pending_rw'     => $jb['pending_rw'],
+                                        'total_scrap'    => $jb['total_scrap'],
+                                        'status'         => $pstLabel
+                                    ]), ENT_QUOTES, 'UTF-8');
                                 ?>
-                                <tr data-customer="<?= strtolower(htmlspecialchars($jb['customer_code'])) ?>" data-stage="<?= htmlspecialchars($pst) ?>">
+                                <tr data-customer="<?= strtolower(htmlspecialchars($jb['customer_code'])) ?>" data-stage="<?= htmlspecialchars($pst) ?>" data-job='<?= $jobJson ?>'>
                                     <td>
                                         <span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10.5px;padding:1px 6px;font-weight:700;"><?= htmlspecialchars($jb['req_no']) ?></span>
                                         <div style="font-size:10px;color:#64748b;margin-top:2px;"><?= htmlspecialchars($jb['target_floor']) ?> &bull; <?= htmlspecialchars($jb['req_date_str']) ?></div>

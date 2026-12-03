@@ -33,7 +33,7 @@ $page_title = $page_title ?? '';
 
         <!-- 2. Masters (Foundation & Above Inventory) -->
         <?php if (viros_can_access_any(['customers.php','parts.php','consumables.php','processes.php','bins.php','racks.php','fg_racks.php','tools.php'])): ?>
-        <li class="menu-item <?= in_array($page_title, ['Customers', 'Part Master', 'Consumables', 'Process Library', 'BIN Master', 'Rack Master', 'FG Rack Master', 'Tools & Jigs']) ? 'open' : '' ?>" id="mastersMenu">
+        <li class="menu-item <?= in_array($page_title, ['Customers', 'Part Master', 'Items', 'Process Library', 'BIN Master', 'Rack Master', 'FG Rack Master', 'Tools & Jigs']) ? 'open' : '' ?>" id="mastersMenu">
             <div class="menu-link" onclick="toggleSubmenu('mastersMenu')" title="Masters">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -75,14 +75,14 @@ $page_title = $page_title ?? '';
                 <?php endif; ?>
                 <?php if (viros_can_access('consumables.php')): ?>
                 <li>
-                    <a href="consumables.php" class="submenu-link <?= ($page_title === 'Consumables') ? 'active' : '' ?>">
+                    <a href="consumables.php" class="submenu-link <?= ($page_title === 'Items') ? 'active' : '' ?>">
                         <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M10 2v7.31"></path>
                             <path d="M14 9.3V2"></path>
                             <path d="M8.5 2h7"></path>
                             <path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path>
                         </svg>
-                        <span>Consumables</span>
+                        <span>Items</span>
                     </a>
                 </li>
                 <?php endif; ?>

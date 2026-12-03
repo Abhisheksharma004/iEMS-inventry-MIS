@@ -565,4 +565,33 @@ document.addEventListener('DOMContentLoaded', function () {
         if (window.VirosDropdown) window.VirosDropdown.sync(document);
         filterRows();
     });
+
+    // Export CSV
+    document.getElementById('exportBtn')?.addEventListener('click', () => {
+        if (!tableBody) return;
+        const rows = Array.from(tableBody.querySelectorAll('tr:not(.empty-state-row)'));
+        const csv = [['PDI No', 'Job / Req No', 'PO Number', 'Pack Date', 'Part Number', 'Customer', 'BIN Count', 'BIN Codes', 'Total Packed Qty', 'Status']];
+        rows.forEach(tr => {
+            if (tr.style.display === 'none') return;
+            const d = JSON.parse(tr.dataset.pack || '{}');
+            csv.push([
+                d.pdi_no || '',
+                d.req_no || '',
+                d.po_number || '',
+                d.pack_date_str || '',
+                d.part_number || '',
+                d.customer || '',
+                d.bin_count || 0,
+                d.bin_codes || '',
+                d.total_packed || 0,
+                d.status || ''
+            ]);
+        });
+        const content = '\uFEFF' + csv.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+        const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `viros_packing_${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+    });
 });

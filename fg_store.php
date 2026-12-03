@@ -75,6 +75,15 @@ include_once 'viros_includes/viros_header.php';
                         </svg>
                         <span>Refresh</span>
                     </button>
+
+                    <button type="button" class="cust-btn cust-btn-secondary" id="exportBtn" title="Export FG Store Stock to CSV">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        <span>Export CSV</span>
+                    </button>
                 </div>
             </div>
 
@@ -179,8 +188,23 @@ include_once 'viros_includes/viros_header.php';
                                     </td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($fgList as $fg): ?>
-                                <tr data-customer="<?= strtolower(htmlspecialchars($fg['customer_code'])) ?>" data-rack="<?= strtolower(htmlspecialchars($fg['rack_code'] ?? '')) ?>">
+                                <?php foreach ($fgList as $fg):
+                                    $fgJson = htmlspecialchars(json_encode([
+                                        'rack_code'     => $fg['rack_code'] ?: 'Unassigned',
+                                        'rack_name'     => $fg['rack_name'] ?: '',
+                                        'pack_no'       => $fg['pack_no'],
+                                        'pack_date_str' => $fg['pack_date_str'],
+                                        'bin_code'      => $fg['bin_code'],
+                                        'bin_type'      => $fg['bin_type'] ?: '',
+                                        'pdi_no'        => $fg['pdi_no'],
+                                        'req_no'        => $fg['req_no'],
+                                        'po_number'     => $fg['po_number'] ?: 'Direct BOM',
+                                        'part_number'   => $fg['part_number'],
+                                        'customer'      => $fg['customer_name'] ?? $fg['customer_code'],
+                                        'avail_qty'     => (float)$fg['avail_qty']
+                                    ]), ENT_QUOTES, 'UTF-8');
+                                ?>
+                                <tr data-customer="<?= strtolower(htmlspecialchars($fg['customer_code'])) ?>" data-rack="<?= strtolower(htmlspecialchars($fg['rack_code'] ?? '')) ?>" data-fg='<?= $fgJson ?>'>
                                     <td style="white-space:nowrap;">
                                         <?php if (!empty($fg['rack_code'])): ?>
                                             <span class="cust-badge" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-family:monospace;font-weight:700;"><?= htmlspecialchars($fg['rack_code']) ?></span>
@@ -316,6 +340,35 @@ include_once 'viros_includes/viros_header.php';
             if (custFlt) custFlt.value = '';
             if (window.VirosDropdown) window.VirosDropdown.sync(document);
             filterRows();
+        });
+
+        document.getElementById('exportBtn')?.addEventListener('click', () => {
+            const rows = Array.from(tableBody?.querySelectorAll('tr:not(.empty-state-row)') || []);
+            const csv = [['Rack Code', 'Rack Name', 'Pack No', 'Pack Date', 'BIN Code', 'BIN Type', 'PDI No', 'Job / Req No', 'PO Number', 'Part Number', 'Customer', 'Available Qty']];
+            rows.forEach(tr => {
+                if (tr.style.display === 'none') return;
+                const d = JSON.parse(tr.dataset.fg || '{}');
+                csv.push([
+                    d.rack_code || '',
+                    d.rack_name || '',
+                    d.pack_no || '',
+                    d.pack_date_str || '',
+                    d.bin_code || '',
+                    d.bin_type || '',
+                    d.pdi_no || '',
+                    d.req_no || '',
+                    d.po_number || '',
+                    d.part_number || '',
+                    d.customer || '',
+                    d.avail_qty || 0
+                ]);
+            });
+            const content = '\uFEFF' + csv.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+            const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `viros_fg_store_${new Date().toISOString().slice(0, 10)}.csv`;
+            link.click();
         });
     });
     </script>

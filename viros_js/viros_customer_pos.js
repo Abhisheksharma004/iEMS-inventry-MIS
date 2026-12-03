@@ -443,5 +443,130 @@ document.addEventListener('DOMContentLoaded', function () {
         link.click();
     });
 
+    // Import Customer POs Drawer
+    const importDrawerOverlay   = document.getElementById('importDrawerOverlay');
+    const openImportBtn         = document.getElementById('openImportBtn');
+    const closeImportDrawerBtn  = document.getElementById('closeImportDrawerBtn');
+    const cancelImportDrawerBtn = document.getElementById('cancelImportDrawerBtn');
+    const submitImportDrawerBtn = document.getElementById('submitImportDrawerBtn');
+    const importDropzone        = document.getElementById('importDropzone');
+    const importFileInput       = document.getElementById('poImportFileInput');
+    const importFileNameText    = document.getElementById('importFileNameText');
+    const importStatusBox       = document.getElementById('importStatusBox');
+
+    function openImportDrawer() {
+        if (!importDrawerOverlay) return;
+        importDrawerOverlay.classList.add('open');
+        document.body.style.overflow = 'hidden';
+        if (importStatusBox) {
+            importStatusBox.style.display = 'none';
+            importStatusBox.textContent = '';
+        }
+        if (importFileNameText) {
+            importFileNameText.textContent = 'Click or Drag CSV file here to upload';
+        }
+        if (importFileInput) importFileInput.value = '';
+    }
+
+    function closeImportDrawer() {
+        if (!importDrawerOverlay) return;
+        importDrawerOverlay.classList.remove('open');
+        document.body.style.overflow = '';
+    }
+
+    openImportBtn?.addEventListener('click', openImportDrawer);
+    closeImportDrawerBtn?.addEventListener('click', closeImportDrawer);
+    cancelImportDrawerBtn?.addEventListener('click', closeImportDrawer);
+    importDrawerOverlay?.addEventListener('click', (e) => {
+        if (e.target === importDrawerOverlay) closeImportDrawer();
+    });
+
+    function handleImportFileSelect(file) {
+        if (!file || !importFileNameText) return;
+        importFileNameText.textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+    }
+
+    if (importDropzone && importFileInput) {
+        importDropzone.addEventListener('click', () => importFileInput.click());
+        importDropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            importDropzone.style.borderColor = '#0f172a';
+            importDropzone.style.background = '#f1f5f9';
+        });
+        importDropzone.addEventListener('dragleave', () => {
+            importDropzone.style.borderColor = '#cbd5e1';
+            importDropzone.style.background = '';
+        });
+        importDropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            importDropzone.style.borderColor = '#cbd5e1';
+            importDropzone.style.background = '';
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                importFileInput.files = e.dataTransfer.files;
+                handleImportFileSelect(e.dataTransfer.files[0]);
+            }
+        });
+        importFileInput.addEventListener('change', function () {
+            if (this.files && this.files.length > 0) handleImportFileSelect(this.files[0]);
+        });
+    }
+
+    submitImportDrawerBtn?.addEventListener('click', function () {
+        if (!importFileInput || !importFileInput.files || importFileInput.files.length === 0) {
+            toast('Please select a CSV file first.', 'error');
+            return;
+        }
+        const fd = new FormData();
+        fd.append('csv_file', importFileInput.files[0]);
+
+        submitImportDrawerBtn.disabled = true;
+        submitImportDrawerBtn.innerHTML = 'Importing...';
+
+        if (importStatusBox) {
+            importStatusBox.style.display = 'block';
+            importStatusBox.style.background = '#f8fafc';
+            importStatusBox.style.color = '#334155';
+            importStatusBox.style.border = '1px solid #e2e8f0';
+            importStatusBox.innerHTML = 'Uploading and processing CSV rows...';
+        }
+
+        fetch('viros_api/viros_customer_pos.php?action=import', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(res => {
+                if (res.status) {
+                    if (importStatusBox) {
+                        importStatusBox.style.background = '#ecfdf5';
+                        importStatusBox.style.color = '#065f46';
+                        importStatusBox.style.border = '1px solid #a7f3d0';
+                        const errNote = res.errors && res.errors.length ? `<br><small>${res.errors.join('<br>')}</small>` : '';
+                        importStatusBox.innerHTML = `<strong>Import Successful!</strong><br>${res.imported} PO(s) created, ${res.updated} updated, ${res.skipped} skipped.${errNote}`;
+                    }
+                    toast(res.message || 'Import completed!', 'success');
+                    setTimeout(() => location.reload(), 1200);
+                } else {
+                    if (importStatusBox) {
+                        importStatusBox.style.background = '#fef2f2';
+                        importStatusBox.style.color = '#991b1b';
+                        importStatusBox.style.border = '1px solid #fecaca';
+                        importStatusBox.innerHTML = `<strong>Import Failed:</strong> ${res.message || 'Unknown error'}`;
+                    }
+                    toast(res.message || 'Import error.', 'error');
+                }
+            })
+            .catch(() => {
+                if (importStatusBox) {
+                    importStatusBox.style.background = '#fef2f2';
+                    importStatusBox.style.color = '#991b1b';
+                    importStatusBox.style.border = '1px solid #fecaca';
+                    importStatusBox.innerHTML = 'Network or server error while importing file.';
+                }
+                toast('Network error during import.', 'error');
+            })
+            .finally(() => {
+                submitImportDrawerBtn.disabled = false;
+                submitImportDrawerBtn.innerHTML = 'Upload &amp; Import';
+            });
+    });
+
     filterRows();
 });

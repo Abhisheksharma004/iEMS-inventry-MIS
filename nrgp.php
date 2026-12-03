@@ -117,6 +117,14 @@ include_once 'viros_includes/viros_header.php';
                         </svg>
                         <span>Refresh</span>
                     </button>
+                    <button type="button" class="cust-btn cust-btn-secondary" id="exportBtn" title="Export NRGPs to CSV">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        <span>Export CSV</span>
+                    </button>
                     <button type="button" class="cust-btn cust-btn-primary" id="openCreateNrgpBtn">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                             <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -209,8 +217,19 @@ include_once 'viros_includes/viros_header.php';
                                     </td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($nrgpList as $g): ?>
-                                <tr>
+                                <?php foreach ($nrgpList as $g):
+                                    $nrgpJson = htmlspecialchars(json_encode([
+                                        'gp_no'       => $g['gp_no'],
+                                        'gp_date_str' => $g['gp_date_str'],
+                                        'party_name'  => $g['party_name'],
+                                        'purpose'     => $g['purpose'] ?: '',
+                                        'item_count'  => (int)$g['item_count'],
+                                        'total_out'   => (float)$g['total_out'],
+                                        'vehicle_no'  => $g['vehicle_no'] ?: '',
+                                        'status'      => 'Issued'
+                                    ]), ENT_QUOTES, 'UTF-8');
+                                ?>
+                                <tr data-nrgp='<?= $nrgpJson ?>'>
                                     <td style="white-space:nowrap;font-family:monospace;font-weight:700;"><?= htmlspecialchars($g['gp_no']) ?></td>
                                     <td style="white-space:nowrap;color:#64748b;"><?= htmlspecialchars($g['gp_date_str']) ?></td>
                                     <td style="white-space:nowrap;font-weight:500;"><?= htmlspecialchars($g['party_name']) ?></td>
@@ -591,6 +610,31 @@ include_once 'viros_includes/viros_header.php';
         }
         searchIn?.addEventListener('input', filterRows);
         document.getElementById('resetFiltersBtn')?.addEventListener('click', () => { if (searchIn) searchIn.value = ''; filterRows(); });
+
+        document.getElementById('exportBtn')?.addEventListener('click', () => {
+            const rows = Array.from(tableBody?.querySelectorAll('tr:not(.empty-state-row)') || []);
+            const csv = [['NRGP No', 'Date', 'Party Name', 'Purpose', 'Items', 'Out Qty', 'Vehicle No', 'Status']];
+            rows.forEach(tr => {
+                if (tr.style.display === 'none') return;
+                const d = JSON.parse(tr.dataset.nrgp || '{}');
+                csv.push([
+                    d.gp_no || '',
+                    d.gp_date_str || '',
+                    d.party_name || '',
+                    d.purpose || '',
+                    d.item_count || 0,
+                    d.total_out || 0,
+                    d.vehicle_no || '',
+                    d.status || ''
+                ]);
+            });
+            const content = '\uFEFF' + csv.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+            const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `viros_nrgp_${new Date().toISOString().slice(0, 10)}.csv`;
+            link.click();
+        });
     });
     </script>
 

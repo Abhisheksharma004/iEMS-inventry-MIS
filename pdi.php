@@ -99,6 +99,15 @@ include_once 'viros_includes/viros_header.php';
                         <span>Refresh</span>
                     </button>
 
+                    <button type="button" class="cust-btn cust-btn-secondary" id="exportBtn" title="Export PDI Records to CSV">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        <span>Export CSV</span>
+                    </button>
+
                     <button type="button" class="cust-btn cust-btn-primary" id="newPdiBtn">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                             <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
@@ -200,8 +209,20 @@ include_once 'viros_includes/viros_header.php';
                                     </td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($pdiList as $p): ?>
-                                <tr data-customer="<?= strtolower(htmlspecialchars($p['customer_code'])) ?>">
+                                <?php foreach ($pdiList as $p):
+                                    $pdiJson = htmlspecialchars(json_encode([
+                                        'pdi_no'       => $p['pdi_no'],
+                                        'pdi_date_str' => $p['pdi_date_str'],
+                                        'req_no'       => $p['req_no'],
+                                        'po_number'    => $p['po_number'] ?: 'Direct BOM',
+                                        'part_number'  => $p['part_number'],
+                                        'customer'     => $p['customer_name'] ?? $p['customer_code'],
+                                        'passed_qty'   => (float)$p['passed_qty'],
+                                        'rejected_qty' => (float)$p['rejected_qty'],
+                                        'inspector'    => $p['inspector_name'] ?: ($p['created_by'] ?: '-')
+                                    ]), ENT_QUOTES, 'UTF-8');
+                                ?>
+                                <tr data-customer="<?= strtolower(htmlspecialchars($p['customer_code'])) ?>" data-pdi='<?= $pdiJson ?>'>
                                     <td>
                                         <span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10.5px;padding:1px 6px;font-weight:700;"><?= htmlspecialchars($p['pdi_no']) ?></span>
                                         <div style="font-size:10px;color:#64748b;margin-top:2px;"><?= htmlspecialchars($p['pdi_date_str']) ?></div>

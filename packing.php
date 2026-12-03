@@ -118,6 +118,15 @@ include_once 'viros_includes/viros_header.php';
                         <span>Refresh</span>
                     </button>
 
+                    <button type="button" class="cust-btn cust-btn-secondary" id="exportBtn" title="Export Packing List to CSV">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        <span>Export CSV</span>
+                    </button>
+
                     <button type="button" class="cust-btn cust-btn-primary" id="newPackBtn">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                             <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
@@ -224,8 +233,20 @@ include_once 'viros_includes/viros_header.php';
                                     $st = ($totDp >= $totPk - 0.0001 && $totPk > 0) ? 'dispatched' : ($totDp > 0 ? 'partial_dispatched' : 'in_fg_store');
                                     $stBadge = $st === 'dispatched' ? 'badge-neutral' : 'badge-active';
                                     $stLabel = $st === 'dispatched' ? 'Dispatched' : ($st === 'partial_dispatched' ? 'Partial Disp' : 'In FG Store');
+                                    $packJson = htmlspecialchars(json_encode([
+                                        'pdi_no'        => $pk['pdi_no'],
+                                        'req_no'        => $pk['req_no'],
+                                        'po_number'     => $pk['po_number'] ?: '',
+                                        'pack_date_str' => $pk['pack_date_str'],
+                                        'part_number'   => $pk['part_number'],
+                                        'customer'      => $pk['customer_name'] ?? $pk['customer_code'],
+                                        'bin_count'     => (int)$pk['bin_count'],
+                                        'bin_codes'     => $pk['bin_codes'],
+                                        'total_packed'  => $totPk,
+                                        'status'        => $stLabel
+                                    ]), ENT_QUOTES, 'UTF-8');
                                 ?>
-                                <tr data-customer="<?= strtolower(htmlspecialchars($pk['customer_code'])) ?>">
+                                <tr data-customer="<?= strtolower(htmlspecialchars($pk['customer_code'])) ?>" data-pack='<?= $packJson ?>'>
                                     <td>
                                         <span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10.5px;padding:1px 6px;font-weight:700;"><?= htmlspecialchars($pk['pdi_no']) ?></span>
                                         <div style="font-size:10px;color:#64748b;margin-top:2px;font-family:monospace;"><?= htmlspecialchars($pk['req_no']) ?><?= $pk['po_number'] ? ' &bull; ' . htmlspecialchars($pk['po_number']) : '' ?> &bull; <?= htmlspecialchars($pk['pack_date_str']) ?></div>
