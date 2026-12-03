@@ -83,27 +83,54 @@ document.addEventListener('DOMContentLoaded', function () {
                     hintBanner.style.display = 'block';
                 }
 
-                if (items.length === 0) {
-                    previewBody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">${mode === 'ecn_delta' ? 'No extra or newly added components required for this ECN.' : 'No BOM items found.'}</td></tr>`;
-                    return;
-                }
-                previewBody.innerHTML = items.map(it => {
+                const relBlock = document.getElementById('reqRelatedPreviewBlock');
+                const relBody  = document.getElementById('reqRelatedPreviewBody');
+                const mainItems = items.filter(it => (it.item_kind || 'bom') !== 'related');
+                const relItems  = items.filter(it => it.item_kind === 'related');
+
+                const renderPreviewRows = (list, defaultChecked) => list.map(it => {
                     const ok = it.avail_qty >= it.required_qty;
+                    const inProd = parseFloat(it.in_prod_qty || 0);
                     const tagHtml = it.delta_tag
                         ? ` <span class="cust-badge" style="background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:9px;padding:0 4px;">+${escHtml(it.delta_tag)}</span>`
                         : '';
                     return `
                         <tr>
+                            <td style="text-align:center;">
+                                <input type="checkbox" class="req-item-chk" data-code="${escHtml(it.item_code)}" data-kind="${escHtml(it.item_kind || 'bom')}" ${defaultChecked ? 'checked' : ''}>
+                            </td>
                             <td>
                                 <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}${tagHtml}</div>
                                 <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)}</div>
                             </td>
                             <td>${it.qty_per_pcb}</td>
-                            <td><strong>${it.required_qty}</strong> ${escHtml(it.uom)}</td>
                             <td style="font-weight:700;color:${ok ? '#16a34a' : '#dc2626'};">${it.avail_qty} ${escHtml(it.uom)}</td>
+                            <td style="font-weight:700;color:${inProd > 0 ? '#1e40af' : '#94a3b8'};">${inProd} ${escHtml(it.uom)}</td>
+                            <td>
+                                <div style="display:flex;align-items:center;gap:4px;">
+                                    <input type="number" step="0.0001" min="0.0001" class="cust-form-input req-qty-in" value="${it.required_qty}" style="width:72px;height:25px;font-size:10.5px;padding:2px 5px;font-weight:700;">
+                                    <span style="font-size:10px;color:#64748b;">${escHtml(it.uom)}</span>
+                                </div>
+                            </td>
                         </tr>
                     `;
                 }).join('');
+
+                if (mainItems.length === 0) {
+                    previewBody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:18px;">${mode === 'ecn_delta' ? 'No extra or newly added components required for this ECN.' : 'No main BOM items found.'}</td></tr>`;
+                } else {
+                    previewBody.innerHTML = renderPreviewRows(mainItems, true);
+                }
+
+                if (relBlock && relBody) {
+                    if (relItems.length > 0) {
+                        relBlock.style.display = 'block';
+                        relBody.innerHTML = renderPreviewRows(relItems, false);
+                    } else {
+                        relBlock.style.display = 'none';
+                        relBody.innerHTML = '';
+                    }
+                }
             });
     }
 
@@ -152,7 +179,11 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('targetPcbQty').value = '10';
             if (window.VirosDropdown) window.VirosDropdown.sync(reqForm);
         }
-        previewBody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">Select an Approved BOM above to calculate component requirements.</td></tr>';
+        previewBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:18px;">Select an Approved BOM above to calculate component requirements.</td></tr>';
+        const relBlock = document.getElementById('reqRelatedPreviewBlock');
+        const relBody  = document.getElementById('reqRelatedPreviewBody');
+        if (relBlock) relBlock.style.display = 'none';
+        if (relBody) relBody.innerHTML = '';
         fetchNextReqNo();
     }
 
@@ -169,12 +200,32 @@ document.addEventListener('DOMContentLoaded', function () {
     if (reqForm) {
         reqForm.addEventListener('submit', function (e) {
             e.preventDefault();
+            const allChks = reqForm.querySelectorAll('.req-item-chk');
+            const selected = Array.from(reqForm.querySelectorAll('.req-item-chk:checked')).map(c => {
+                const tr = c.closest('tr');
+                const rq = parseFloat(tr?.querySelector('.req-qty-in')?.value || 0);
+                return {
+                    item_code: c.dataset.code,
+                    item_kind: c.dataset.kind || 'bom',
+                    required_qty: rq > 0 ? rq : 0
+                };
+            }).filter(x => x.required_qty > 0);
+            if (allChks.length > 0 && selected.length === 0) {
+                toast('Please select at least one component or related item with valid quantity.', 'error');
+                return;
+            }
+
             const btn = document.getElementById('saveReqBtn');
             if (btn) { btn.disabled = true; btn.textContent = 'Creating...'; }
 
+            const fd = new FormData(reqForm);
+            if (allChks.length > 0) {
+                fd.append('selected_items', JSON.stringify(selected));
+            }
+
             fetch('viros_api/viros_rm_requisition.php?action=save', {
                 method: 'POST',
-                body: new FormData(reqForm)
+                body: fd
             })
                 .then(r => r.json())
                 .then(res => {
@@ -240,7 +291,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (issueScanInput) issueScanInput.value = '';
 
         const items = d.items || [];
-        issueItemsBody.innerHTML = items.map(it => {
+        const mainItems = items.filter(it => (it.item_kind || 'bom') !== 'related');
+        const relItems  = items.filter(it => it.item_kind === 'related');
+
+        const renderIssueRows = (list) => list.map(it => {
             const reqQ = parseFloat(it.required_qty || 0);
             const issQ = parseFloat(it.issued_qty || 0);
             const remQ = Math.max(0, reqQ - issQ);
@@ -262,6 +316,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 </tr>
             `;
         }).join('');
+
+        issueItemsBody.innerHTML = mainItems.length ? renderIssueRows(mainItems) : '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:12px;">No main BOM items.</td></tr>';
+        const relIssueBlock = document.getElementById('issueRelatedItemsBlock');
+        const relIssueBody  = document.getElementById('issueRelatedItemsBody');
+        if (relIssueBlock && relIssueBody) {
+            if (relItems.length > 0) {
+                relIssueBlock.style.display = 'block';
+                relIssueBody.innerHTML = renderIssueRows(relItems);
+            } else {
+                relIssueBlock.style.display = 'none';
+                relIssueBody.innerHTML = '';
+            }
+        }
 
         issueDrawerOverlay.classList.add('open');
         document.body.style.overflow = 'hidden';

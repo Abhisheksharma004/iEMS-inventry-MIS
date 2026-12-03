@@ -402,15 +402,36 @@ include_once 'viros_includes/viros_header.php';
                         <table class="cust-table" style="font-size: 10.5px;">
                             <thead>
                                 <tr style="background: #f8fafc;">
+                                    <th style="width: 28px; text-align: center;"></th>
                                     <th>Item Code &amp; Name</th>
-                                    <th style="width: 75px;">Qty/PCB</th>
-                                    <th style="width: 90px;">Required</th>
-                                    <th style="width: 95px;">In Store</th>
+                                    <th style="width: 65px;">Qty/PCB</th>
+                                    <th style="width: 85px;">In Store</th>
+                                    <th style="width: 85px;">In Prod</th>
+                                    <th style="width: 105px;">Required</th>
                                 </tr>
                             </thead>
                             <tbody id="reqPreviewBody">
-                                <tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">Select an Approved BOM above to calculate component requirements.</td></tr>
+                                <tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:18px;">Select an Approved BOM above to calculate component requirements.</td></tr>
                             </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="cust-form-block" id="reqRelatedPreviewBlock" style="display: none;">
+                    <div class="cust-form-block-header">Related Items (Components / Consumables)</div>
+                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: hidden;">
+                        <table class="cust-table" style="font-size: 10.5px;">
+                            <thead>
+                                <tr style="background: #f8fafc;">
+                                    <th style="width: 28px; text-align: center;"></th>
+                                    <th>Item Code &amp; Name</th>
+                                    <th style="width: 65px;">Qty/PCB</th>
+                                    <th style="width: 85px;">In Store</th>
+                                    <th style="width: 85px;">In Prod</th>
+                                    <th style="width: 105px;">Required</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reqRelatedPreviewBody"></tbody>
                         </table>
                     </div>
                 </div>
@@ -461,6 +482,24 @@ include_once 'viros_includes/viros_header.php';
                                 </tr>
                             </thead>
                             <tbody id="issueItemsBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="cust-view-block" id="issueRelatedItemsBlock" style="display: none;">
+                    <div class="cust-view-block-header">Related Items (Components / Consumables)</div>
+                    <div class="cust-table-wrap" style="max-height: 240px; overflow-y: auto;">
+                        <table class="cust-table" style="font-size: 10.5px;">
+                            <thead>
+                                <tr style="background: #f8fafc;">
+                                    <th>Item Code &amp; Name</th>
+                                    <th>Required</th>
+                                    <th>Issued</th>
+                                    <th>Remaining</th>
+                                    <th>Suggested FIFO Batch (Rack)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="issueRelatedItemsBody"></tbody>
                         </table>
                     </div>
                 </div>

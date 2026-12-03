@@ -121,6 +121,15 @@ include_once 'viros_includes/viros_header.php';
                         <span>Export CSV</span>
                     </button>
 
+                    <button type="button" class="cust-btn cust-btn-secondary" id="openImportBtn" title="Import BOMs from CSV">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                        <span>Import</span>
+                    </button>
+
                     <button type="button" class="cust-btn cust-btn-primary" id="addBomBtn">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                             <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -411,13 +420,6 @@ include_once 'viros_includes/viros_header.php';
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
                         <div class="cust-form-block-header" style="margin-bottom: 0;">Bill of Materials Line Items</div>
                         <div style="display: flex; align-items: center; gap: 6px;">
-                            <a href="viros_api/viros_bom.php?action=sample_csv" class="cust-btn cust-btn-secondary" style="font-size: 10px; padding: 2px 8px; height: 24px; text-decoration: none;">
-                                Sample CSV
-                            </a>
-                            <label class="cust-btn cust-btn-secondary" style="font-size: 10px; padding: 2px 8px; height: 24px; cursor: pointer; margin: 0;">
-                                Import CSV
-                                <input type="file" id="bomCsvInput" accept=".csv" style="display: none;">
-                            </label>
                             <button type="button" class="cust-btn cust-btn-primary" id="addBomRowBtn" style="font-size: 10.5px; padding: 2px 10px; height: 24px;">
                                 + Add Item Row
                             </button>
@@ -440,6 +442,36 @@ include_once 'viros_includes/viros_header.php';
                             </thead>
                             <tbody id="bomItemsTableBody">
                                 <!-- Dynamic rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Block 2B: Related Items (Components / Consumables) -->
+                <div class="cust-form-block">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+                        <div class="cust-form-block-header" style="margin-bottom: 0;">Related Items (Components / Consumables)</div>
+                        <button type="button" class="cust-btn cust-btn-primary" id="addRelatedRowBtn" style="font-size: 10.5px; padding: 2px 10px; height: 24px;">
+                            + Add Related Item
+                        </button>
+                    </div>
+
+                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
+                        <table class="cust-table" style="font-size: 10.5px;">
+                            <thead>
+                                <tr style="background: #f8fafc;">
+                                    <th style="width: 34px;">#</th>
+                                    <th style="min-width: 190px;">Related Component / Consumable</th>
+                                    <th style="width: 120px;">MPN / Spec</th>
+                                    <th style="width: 130px;">Designators</th>
+                                    <th style="width: 72px;">Qty/PCB</th>
+                                    <th style="width: 58px;">UOM</th>
+                                    <th style="width: 82px;">Mount Side</th>
+                                    <th style="width: 30px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="relatedItemsTableBody">
+                                <!-- Dynamic related part rows -->
                             </tbody>
                         </table>
                     </div>
@@ -552,6 +584,26 @@ include_once 'viros_includes/viros_header.php';
                     </div>
                 </div>
 
+                <!-- Related Items View -->
+                <div class="cust-view-block" id="prevRelatedBlock" style="display: none;">
+                    <div class="cust-view-block-header">Related Items (<span id="prevRelatedCount">0</span>)</div>
+                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow-x: auto;">
+                        <table class="cust-table" style="font-size: 11px;">
+                            <thead>
+                                <tr style="background: #f8fafc;">
+                                    <th>#</th>
+                                    <th>Item Code &amp; Name</th>
+                                    <th>MPN / Spec</th>
+                                    <th>Designators</th>
+                                    <th>Qty/PCB</th>
+                                    <th>Side</th>
+                                </tr>
+                            </thead>
+                            <tbody id="prevRelatedTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
                 <!-- ECN History -->
                 <div class="cust-view-block">
                     <div class="cust-view-block-header">ECN Audit &amp; Revision History</div>
@@ -566,8 +618,63 @@ include_once 'viros_includes/viros_header.php';
         </div>
     </div>
 
+    <!-- ========================================================================
+         10. Slide-over Drawer (Import BOMs Modal)
+         ======================================================================== -->
+    <div class="cust-drawer-overlay" id="importDrawerOverlay">
+        <div class="cust-drawer">
+            <div class="cust-drawer-header">
+                <div class="cust-drawer-title-group">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <span class="cust-drawer-title">Import BOMs from CSV</span>
+                </div>
+                <button type="button" class="cust-drawer-close" id="closeImportDrawerBtn" aria-label="Close Drawer">&times;</button>
+            </div>
+
+            <div class="cust-drawer-body cust-form-simple-body">
+                <div class="cust-form-block">
+                    <div class="cust-form-block-header">Upload CSV File</div>
+                    <div class="cust-import-dropzone" id="importDropzone">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                        <div style="font-weight: 500; font-size: 11.5px; color: #0f172a;" id="importFileNameText">Click or Drag CSV file here to upload</div>
+                        <div style="font-size: 10px; color: #64748b; margin-top: 4px;">Supports standard comma-separated .csv files (Max 10MB)</div>
+                        <input type="file" id="bomImportFileInput" accept=".csv, text/csv" style="display: none;">
+                    </div>
+                    <div id="importStatusBox" style="display: none; margin-top: 12px; padding: 10px 12px; border-radius: 4px; font-size: 11.5px; line-height: 1.4;"></div>
+                </div>
+
+                <div class="cust-form-block">
+                    <div class="cust-form-block-header">Template &amp; Instructions</div>
+                    <div style="font-size: 11px; color: #475569; line-height: 1.4;">
+                        Download sample CSV template to ensure column headers match system expectations (Part Number, BOM Code, ECN Version, Item Type [bom/related], Item Code, Item Name, Category, MPN / Spec, Designators, Qty Per PCB, UOM, Mount Side, Remarks).
+                    </div>
+                    <div style="margin-top: 8px;">
+                        <a href="viros_api/viros_bom.php?action=import_sample_csv" class="cust-btn cust-btn-secondary" id="downloadSampleCsvBtn" download="bom_import_sample.csv">
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                            <span>Download Sample CSV Template</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="cust-drawer-footer">
+                <button type="button" class="cust-btn cust-btn-secondary" id="cancelImportDrawerBtn">Cancel</button>
+                <button type="button" class="cust-btn cust-btn-primary" id="submitImportDrawerBtn">Upload &amp; Import</button>
+            </div>
+        </div>
+    </div>
+
     <script>
-        window.VIROS_ITEM_LIBRARY = <?= json_encode($itemLibrary) ?>;
+        window.VIROS_ITEM_LIBRARY  = <?= json_encode($itemLibrary) ?>;
+        window.VIROS_PARTS_LIBRARY = <?= json_encode($partsList) ?>;
     </script>
 
 <?php include_once 'viros_includes/viros_footer.php'; ?>

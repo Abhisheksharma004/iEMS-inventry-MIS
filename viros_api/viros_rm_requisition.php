@@ -14,6 +14,13 @@ header('X-Frame-Options: SAMEORIGIN');
 
 require_once __DIR__ . '/../viros_config/viros_db.php';
 
+sqlsrv_query($conn, "
+IF COL_LENGTH('dbo.ve_bom_items', 'item_kind') IS NULL
+    ALTER TABLE [dbo].[ve_bom_items] ADD [item_kind] VARCHAR(20) NOT NULL DEFAULT 'bom';
+IF COL_LENGTH('dbo.ve_rm_requisition_items', 'item_kind') IS NULL
+    ALTER TABLE [dbo].[ve_rm_requisition_items] ADD [item_kind] VARCHAR(20) NOT NULL DEFAULT 'bom';
+");
+
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 $currentUser = $_SESSION['user_name'] ?? $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Store';
 
@@ -38,7 +45,7 @@ function computeBomRequisitionItems($conn, $bom, $pcbQty, $mode = 'full') {
     $mrnHints = [];
     $prevBom = null;
 
-    $iStmt = sqlsrv_query($conn, "SELECT item_code, item_name, qty_per_pcb, uom FROM [dbo].[ve_bom_items] WHERE bom_id = ? ORDER BY line_no ASC, id ASC", [$bomId]);
+    $iStmt = sqlsrv_query($conn, "SELECT item_code, item_name, qty_per_pcb, uom, ISNULL(item_kind, 'bom') AS item_kind FROM [dbo].[ve_bom_items] WHERE bom_id = ? ORDER BY line_no ASC, id ASC", [$bomId]);
     $curItems = [];
     while ($iStmt && $r = sqlsrv_fetch_array($iStmt, SQLSRV_FETCH_ASSOC)) {
         $curItems[] = $r;
@@ -55,7 +62,7 @@ function computeBomRequisitionItems($conn, $bom, $pcbQty, $mode = 'full') {
             return ['error' => 'No previous BOM revision found for ECN Delta. Use Full BOM Kitting mode.'];
         }
 
-        $pStmt = sqlsrv_query($conn, "SELECT item_code, item_name, qty_per_pcb, uom FROM [dbo].[ve_bom_items] WHERE bom_id = ?", [(int)$prevBom['id']]);
+        $pStmt = sqlsrv_query($conn, "SELECT item_code, item_name, qty_per_pcb, uom, ISNULL(item_kind, 'bom') AS item_kind FROM [dbo].[ve_bom_items] WHERE bom_id = ?", [(int)$prevBom['id']]);
         $prevMap = [];
         while ($pStmt && $pr = sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC)) {
             $prevMap[$pr['item_code']] = $pr;
@@ -110,12 +117,23 @@ function computeBomRequisitionItems($conn, $bom, $pcbQty, $mode = 'full') {
         ", [$r['item_code'], $bom['customer_code']]);
         $avail = ($avStmt && $ar = sqlsrv_fetch_array($avStmt, SQLSRV_FETCH_ASSOC)) ? floatval($ar['avail']) : 0;
 
+        $prStmt = sqlsrv_query($conn, "
+            SELECT ISNULL(SUM(ri.issued_qty), 0) AS in_prod
+            FROM [dbo].[ve_rm_requisition_items] ri
+            INNER JOIN [dbo].[ve_rm_requisitions] r2 ON ri.req_id = r2.id
+            WHERE r2.customer_code = ? AND ri.item_code = ? AND ri.issued_qty > 0
+              AND r2.req_status IN ('issued', 'partial_issued')
+        ", [$bom['customer_code'], $r['item_code']]);
+        $inProd = ($prStmt && $prRow = sqlsrv_fetch_array($prStmt, SQLSRV_FETCH_ASSOC)) ? floatval($prRow['in_prod']) : 0;
+
         $result[] = [
             'item_code'    => $r['item_code'],
             'item_name'    => $r['item_name'],
+            'item_kind'    => $r['item_kind'] ?? 'bom',
             'qty_per_pcb'  => floatval($r['qty_per_pcb']),
             'required_qty' => $reqQ,
             'avail_qty'    => $avail,
+            'in_prod_qty'  => $inProd,
             'uom'          => $r['uom'],
             'delta_tag'    => $r['delta_tag'] ?? ''
         ];
@@ -328,11 +346,32 @@ if ($action === 'save') {
         exit;
     }
     $calcItems = $calc['items'] ?? [];
+    if (isset($_POST['selected_items'])) {
+        $selArr = json_decode($_POST['selected_items'], true);
+        if (is_array($selArr)) {
+            $selMap = [];
+            foreach ($selArr as $si) {
+                $k = ($si['item_code'] ?? '') . '|' . ($si['item_kind'] ?? 'bom');
+                $selMap[$k] = isset($si['required_qty']) ? floatval($si['required_qty']) : null;
+            }
+            $filtered = [];
+            foreach ($calcItems as $ci) {
+                $k = ($ci['item_code'] ?? '') . '|' . ($ci['item_kind'] ?? 'bom');
+                if (array_key_exists($k, $selMap)) {
+                    if ($selMap[$k] !== null && $selMap[$k] > 0) {
+                        $ci['required_qty'] = $selMap[$k];
+                    }
+                    $filtered[] = $ci;
+                }
+            }
+            $calcItems = $filtered;
+        }
+    }
     if (empty($calcItems)) {
         http_response_code(400);
         echo json_encode(['status' => false, 'message' => $reqMode === 'ecn_delta'
             ? 'No extra or newly added components required for ECN Delta (use MRN for decreased items).'
-            : 'Selected BOM has no line items.']);
+            : 'Please select at least one component or related item for requisition.']);
         exit;
     }
     if ($reqMode === 'ecn_delta' && !empty($calc['prev_bom'])) {
@@ -368,8 +407,8 @@ if ($action === 'save') {
         foreach ($calcItems as $ci) {
             sqlsrv_query(
                 $conn,
-                "INSERT INTO [dbo].[ve_rm_requisition_items] (req_id, item_code, item_name, uom, qty_per_pcb, required_qty, issued_qty) VALUES (?, ?, ?, ?, ?, ?, 0)",
-                [$reqId, $ci['item_code'], $ci['item_name'], $ci['uom'], $ci['qty_per_pcb'], $ci['required_qty']]
+                "INSERT INTO [dbo].[ve_rm_requisition_items] (req_id, item_code, item_name, item_kind, uom, qty_per_pcb, required_qty, issued_qty) VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+                [$reqId, $ci['item_code'], $ci['item_name'], $ci['item_kind'] ?? 'bom', $ci['uom'], $ci['qty_per_pcb'], $ci['required_qty']]
             );
         }
 

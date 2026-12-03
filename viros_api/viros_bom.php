@@ -14,6 +14,8 @@ header('X-Frame-Options: SAMEORIGIN');
 
 require_once __DIR__ . '/../viros_config/viros_db.php';
 
+sqlsrv_query($conn, "IF COL_LENGTH('dbo.ve_bom_items', 'item_kind') IS NULL ALTER TABLE [dbo].[ve_bom_items] ADD [item_kind] VARCHAR(20) NOT NULL DEFAULT 'bom';");
+
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 $currentUser = $_SESSION['user_name'] ?? $_SESSION['full_name'] ?? $_SESSION['username'] ?? $_SESSION['user'] ?? 'QC / Admin';
 
@@ -282,15 +284,16 @@ if ($action === 'save') {
         // Insert line items
         $itemSql = "
             INSERT INTO [dbo].[ve_bom_items] (
-                bom_id, line_no, item_code, item_name, item_category,
+                bom_id, line_no, item_code, item_name, item_category, item_kind,
                 mpn, designators, qty_per_pcb, uom, mount_side, remarks
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ";
         foreach ($itemsList as $idx => $it) {
             $lineNo   = intval($it['line_no'] ?? ($idx + 1));
             $itemCode = trim($it['item_code'] ?? '');
             $itemName = trim($it['item_name'] ?? '');
             $itemCat  = trim($it['item_category'] ?? 'Component');
+            $itemKind = (trim($it['item_kind'] ?? 'bom') === 'related') ? 'related' : 'bom';
             $mpn      = trim($it['mpn'] ?? '');
             $desig    = trim($it['designators'] ?? '');
             $qty      = floatval($it['qty_per_pcb'] ?? 1);
@@ -302,7 +305,7 @@ if ($action === 'save') {
             if (empty($itemName)) $itemName = $itemCode;
 
             $iStmt = sqlsrv_query($conn, $itemSql, [
-                $bomId, $lineNo, $itemCode, $itemName, $itemCat,
+                $bomId, $lineNo, $itemCode, $itemName, $itemCat, $itemKind,
                 $mpn, $desig, $qty, $uom, $side, $itRem
             ]);
             if ($iStmt === false) throw new Exception('Failed to insert BOM line item #' . $lineNo);
@@ -691,6 +694,216 @@ if ($action === 'parse_csv') {
     fclose($handle);
 
     echo json_encode(['status' => true, 'items' => $parsed, 'count' => count($parsed)]);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 11. GET: Download Sample BOM Master Import CSV
+// --------------------------------------------------------------------------
+if ($action === 'import_sample_csv') {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="bom_import_sample.csv"');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['Part Number', 'BOM Code', 'ECN Version', 'Item Type', 'Item Code', 'Item Name', 'Category', 'MPN / Spec', 'Designators', 'Qty Per PCB', 'UOM', 'Mount Side', 'Remarks']);
+    fputcsv($out, ['PCB-1001', '', 'R01', 'bom', '001', 'SMD Resistor 10K 0603', 'Component', 'RC0603FR-0710KL', 'R1, R2', '2', 'Nos', 'TOP', 'Main item']);
+    fputcsv($out, ['PCB-1001', '', 'R01', 'related', '002', 'SMD Resistor 10K Alternate', 'Component', 'ALT-10K-0603', 'R1, R2', '2', 'Nos', 'TOP', 'Alternate item']);
+    fclose($out);
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 12. POST: Bulk Import BOMs from CSV
+// --------------------------------------------------------------------------
+if ($action === 'import') {
+    if (!isset($_FILES['csv_file']) || $_FILES['csv_file']['error'] !== UPLOAD_ERR_OK) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'Please upload a valid CSV file.']);
+        exit;
+    }
+
+    $handle = fopen($_FILES['csv_file']['tmp_name'], 'r');
+    if (!$handle) {
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => 'Unable to read CSV file.']);
+        exit;
+    }
+
+    $headers = fgetcsv($handle);
+    if (!$headers) {
+        fclose($handle);
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'CSV file is empty.']);
+        exit;
+    }
+
+    $colMap = [];
+    foreach ($headers as $idx => $h) {
+        $clean = strtolower(trim(preg_replace('/[\x{FEFF}]/u', '', $h)));
+        if (in_array($clean, ['part number', 'part no', 'part'])) $colMap['part'] = $idx;
+        elseif (in_array($clean, ['bom code', 'bom'])) $colMap['bom_code'] = $idx;
+        elseif (in_array($clean, ['ecn version', 'ecn', 'version', 'rev'])) $colMap['ecn'] = $idx;
+        elseif (in_array($clean, ['item type', 'kind', 'item kind'])) $colMap['kind'] = $idx;
+        elseif (in_array($clean, ['item code', 'code'])) $colMap['code'] = $idx;
+        elseif (in_array($clean, ['item name', 'name', 'description'])) $colMap['name'] = $idx;
+        elseif (in_array($clean, ['category', 'type'])) $colMap['cat'] = $idx;
+        elseif (in_array($clean, ['mpn', 'mpn / spec', 'spec', 'value'])) $colMap['mpn'] = $idx;
+        elseif (in_array($clean, ['designators', 'ref', 'refdes'])) $colMap['desig'] = $idx;
+        elseif (in_array($clean, ['qty', 'qty per pcb', 'quantity'])) $colMap['qty'] = $idx;
+        elseif (in_array($clean, ['uom', 'unit'])) $colMap['uom'] = $idx;
+        elseif (in_array($clean, ['side', 'mount side'])) $colMap['side'] = $idx;
+        elseif (in_array($clean, ['remarks', 'notes'])) $colMap['rem'] = $idx;
+    }
+
+    if (!isset($colMap['part'])) {
+        fclose($handle);
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'CSV must contain a "Part Number" column.']);
+        exit;
+    }
+
+    $groups = [];
+    while (($row = fgetcsv($handle)) !== false) {
+        if (count(array_filter($row)) === 0) continue;
+        $partNum = trim($row[$colMap['part']] ?? '');
+        $code    = isset($colMap['code']) ? trim($row[$colMap['code']] ?? '') : '';
+        $name    = isset($colMap['name']) ? trim($row[$colMap['name']] ?? '') : '';
+        if ($partNum === '' || ($code === '' && $name === '')) continue;
+
+        $bomCode = isset($colMap['bom_code']) ? trim($row[$colMap['bom_code']] ?? '') : '';
+        $ecn     = isset($colMap['ecn']) && trim($row[$colMap['ecn']] ?? '') !== '' ? trim($row[$colMap['ecn']]) : 'R01';
+        $kindRaw = isset($colMap['kind']) ? strtolower(trim($row[$colMap['kind']] ?? '')) : 'bom';
+        $kind    = ($kindRaw === 'related') ? 'related' : 'bom';
+
+        $gKey = $partNum . '||' . $ecn . '||' . $bomCode;
+        if (!isset($groups[$gKey])) {
+            $groups[$gKey] = [
+                'part_number' => $partNum,
+                'bom_code'    => $bomCode,
+                'ecn_version' => $ecn,
+                'items'       => []
+            ];
+        }
+        $groups[$gKey]['items'][] = [
+            'item_code'     => $code,
+            'item_name'     => $name ?: $code,
+            'item_category' => isset($colMap['cat']) && trim($row[$colMap['cat']] ?? '') !== '' ? trim($row[$colMap['cat']]) : 'Component',
+            'item_kind'     => $kind,
+            'mpn'           => isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '',
+            'designators'   => isset($colMap['desig']) ? trim($row[$colMap['desig']] ?? '') : '',
+            'qty_per_pcb'   => isset($colMap['qty']) && is_numeric($row[$colMap['qty']] ?? '') ? floatval($row[$colMap['qty']]) : 1,
+            'uom'           => isset($colMap['uom']) && trim($row[$colMap['uom']] ?? '') !== '' ? trim($row[$colMap['uom']]) : 'Nos',
+            'mount_side'    => isset($colMap['side']) && trim($row[$colMap['side']] ?? '') !== '' ? trim($row[$colMap['side']]) : 'TOP',
+            'remarks'       => isset($colMap['rem']) ? trim($row[$colMap['rem']] ?? '') : ''
+        ];
+    }
+    fclose($handle);
+
+    if (empty($groups)) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'No valid BOM rows found in CSV.']);
+        exit;
+    }
+
+    $imported = 0;
+    $updated  = 0;
+    $skipped  = 0;
+    $errors   = [];
+
+    sqlsrv_begin_transaction($conn);
+    try {
+        foreach ($groups as $g) {
+            $pStmt = sqlsrv_query($conn, "SELECT TOP 1 id, part_number, customer_code FROM [dbo].[ve_parts] WHERE part_number = ?", [$g['part_number']]);
+            $partRow = $pStmt ? sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC) : null;
+            if (!$partRow) {
+                $skipped++;
+                $errors[] = "Part not found: {$g['part_number']}";
+                continue;
+            }
+            $partId       = (int)$partRow['id'];
+            $partNumber   = $partRow['part_number'];
+            $customerCode = $partRow['customer_code'];
+            $ecnVersion   = $g['ecn_version'];
+            $bomCode      = $g['bom_code'];
+
+            $existing = null;
+            if ($bomCode !== '') {
+                $eStmt = sqlsrv_query($conn, "SELECT id, bom_code, is_locked FROM [dbo].[ve_boms] WHERE bom_code = ?", [$bomCode]);
+                $existing = $eStmt ? sqlsrv_fetch_array($eStmt, SQLSRV_FETCH_ASSOC) : null;
+            } else {
+                $eStmt = sqlsrv_query($conn, "SELECT TOP 1 id, bom_code, is_locked FROM [dbo].[ve_boms] WHERE part_id = ? AND ecn_version = ?", [$partId, $ecnVersion]);
+                $existing = $eStmt ? sqlsrv_fetch_array($eStmt, SQLSRV_FETCH_ASSOC) : null;
+            }
+
+            if ($existing) {
+                if ((int)$existing['is_locked'] === 1) {
+                    $skipped++;
+                    $errors[] = "Locked BOM skipped: {$existing['bom_code']}";
+                    continue;
+                }
+                $bomId   = (int)$existing['id'];
+                $bomCode = $existing['bom_code'];
+                sqlsrv_query($conn, "UPDATE [dbo].[ve_boms] SET qc_status = 'pending', updated_at = GETDATE() WHERE id = ?", [$bomId]);
+                sqlsrv_query($conn, "DELETE FROM [dbo].[ve_bom_items] WHERE bom_id = ?", [$bomId]);
+                $logAction  = 'UPDATED';
+                $logSummary = "BOM updated via CSV import (" . count($g['items']) . " items).";
+                $updated++;
+            } else {
+                if ($bomCode === '') {
+                    $cStmt = sqlsrv_query($conn, "SELECT TOP 1 bom_code FROM [dbo].[ve_boms] WHERE bom_code LIKE 'BOM-%' ORDER BY id DESC");
+                    $nextNum = 1;
+                    if ($cStmt && $cr = sqlsrv_fetch_array($cStmt, SQLSRV_FETCH_ASSOC)) {
+                        if (preg_match('/BOM-(\d+)/', $cr['bom_code'], $m)) $nextNum = intval($m[1]) + 1;
+                    }
+                    $bomCode = sprintf('BOM-%03d', $nextNum);
+                }
+                $insStmt = sqlsrv_query(
+                    $conn,
+                    "INSERT INTO [dbo].[ve_boms] (bom_code, part_id, part_number, customer_code, ecn_version, ecn_reason, qc_status, is_locked, status, remarks) OUTPUT INSERTED.id VALUES (?, ?, ?, ?, ?, 'CSV Import', 'pending', 0, 'active', '')",
+                    [$bomCode, $partId, $partNumber, $customerCode, $ecnVersion]
+                );
+                if ($insStmt === false || !($insRow = sqlsrv_fetch_array($insStmt, SQLSRV_FETCH_ASSOC))) {
+                    throw new Exception("Failed to insert BOM {$bomCode}.");
+                }
+                $bomId      = (int)$insRow['id'];
+                $logAction  = 'CREATED';
+                $logSummary = "BOM created via CSV import (" . count($g['items']) . " items).";
+                $imported++;
+            }
+
+            $itemSql = "INSERT INTO [dbo].[ve_bom_items] (bom_id, line_no, item_code, item_name, item_category, item_kind, mpn, designators, qty_per_pcb, uom, mount_side, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            $lineNo  = 1;
+            foreach ($g['items'] as $it) {
+                $iStmt = sqlsrv_query($conn, $itemSql, [
+                    $bomId, $lineNo++, $it['item_code'], $it['item_name'], $it['item_category'],
+                    $it['item_kind'], $it['mpn'], $it['designators'], $it['qty_per_pcb'],
+                    $it['uom'], $it['mount_side'], $it['remarks']
+                ]);
+                if ($iStmt === false) {
+                    throw new Exception("Failed to insert item {$it['item_code']} for {$bomCode}.");
+                }
+            }
+
+            sqlsrv_query(
+                $conn,
+                "INSERT INTO [dbo].[ve_bom_ecn_logs] (bom_id, bom_code, ecn_version, action_type, change_summary, action_by) VALUES (?, ?, ?, ?, ?, ?)",
+                [$bomId, $bomCode, $ecnVersion, $logAction, $logSummary, $currentUser]
+            );
+        }
+
+        sqlsrv_commit($conn);
+        echo json_encode([
+            'status'   => true,
+            'imported' => $imported,
+            'updated'  => $updated,
+            'skipped'  => $skipped,
+            'errors'   => $errors,
+            'message'  => "Import complete: {$imported} created, {$updated} updated" . ($skipped > 0 ? ", {$skipped} skipped." : ".")
+        ]);
+    } catch (Exception $e) {
+        sqlsrv_rollback($conn);
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => $e->getMessage()]);
+    }
     exit;
 }
 

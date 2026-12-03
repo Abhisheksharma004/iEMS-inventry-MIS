@@ -3,12 +3,14 @@
  * File: viros_js/viros_bom.js
  */
 document.addEventListener('DOMContentLoaded', function () {
-    const itemLib = window.VIROS_ITEM_LIBRARY || [];
+    const itemLib  = window.VIROS_ITEM_LIBRARY || [];
+    const partsLib = window.VIROS_PARTS_LIBRARY || [];
 
     const bomDrawerOverlay = document.getElementById('bomDrawerOverlay');
     const viewDrawerOverlay = document.getElementById('viewBomDrawerOverlay');
     const bomForm = document.getElementById('bomForm');
     const bomItemsTableBody = document.getElementById('bomItemsTableBody');
+    const relatedItemsTableBody = document.getElementById('relatedItemsTableBody');
     const drawerTitle = document.getElementById('drawerTitle');
 
     const searchInput = document.getElementById('bomSearchInput');
@@ -50,11 +52,12 @@ document.addEventListener('DOMContentLoaded', function () {
             }).catch(() => {});
     }
 
-    function renderBomItemRow(data = null) {
-        if (!bomItemsTableBody) return;
+    function renderBomItemRow(data = null, isRelated = false) {
+        const targetBody = isRelated ? relatedItemsTableBody : bomItemsTableBody;
+        if (!targetBody) return;
         const row = document.createElement('tr');
-        row.className = 'bom-item-row';
-        const lineNo = bomItemsTableBody.querySelectorAll('.bom-item-row').length + 1;
+        row.className = isRelated ? 'related-item-row' : 'bom-item-row';
+        const lineNo = targetBody.querySelectorAll('tr').length + 1;
 
         const code = data?.item_code || '';
         const name = data?.item_name || '';
@@ -65,8 +68,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const uom  = data?.uom || 'Nos';
         const side = data?.mount_side || 'TOP';
 
-        let optionsHtml = `<option value="">-- Select Item --</option>`;
+        let optionsHtml = `<option value="">${isRelated ? '-- Select Related Item --' : '-- Select Item --'}</option>`;
         let matched = false;
+
         itemLib.forEach(it => {
             const sel = (it.consumable_code === code) ? 'selected' : '';
             if (sel) matched = true;
@@ -107,25 +111,25 @@ document.addEventListener('DOMContentLoaded', function () {
             const opt = this.options[this.selectedIndex];
             if (opt && opt.value) {
                 row.querySelector('.row-item-name').value = opt.dataset.name || opt.textContent;
-                row.querySelector('.row-item-cat').value = opt.dataset.cat || 'Component';
+                row.querySelector('.row-item-cat').value = opt.dataset.cat || (isRelated ? 'Sub-Assembly' : 'Component');
                 row.querySelector('.row-uom').value = opt.dataset.uom || 'Nos';
             }
         });
 
         row.querySelector('.btn-remove-bom-row').addEventListener('click', function () {
             row.remove();
-            renumberBomRows();
+            renumberBomRows(targetBody);
         });
 
-        bomItemsTableBody.appendChild(row);
+        targetBody.appendChild(row);
         if (window.VirosDropdown) {
             row.querySelectorAll('select:not([data-viros-upgraded="true"])').forEach(s => window.VirosDropdown.upgrade(s));
         }
     }
 
-    function renumberBomRows() {
-        if (!bomItemsTableBody) return;
-        bomItemsTableBody.querySelectorAll('.bom-item-row').forEach((r, idx) => {
+    function renumberBomRows(targetBody = bomItemsTableBody) {
+        if (!targetBody) return;
+        targetBody.querySelectorAll('tr').forEach((r, idx) => {
             const num = r.querySelector('.row-line-no');
             if (num) num.textContent = idx + 1;
         });
@@ -161,11 +165,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (window.VirosDropdown && bomForm) window.VirosDropdown.sync(bomForm);
 
                     if (bomItemsTableBody) bomItemsTableBody.innerHTML = '';
-                    if (d.items && d.items.length > 0) {
-                        d.items.forEach(it => renderBomItemRow(it));
-                    } else {
-                        renderBomItemRow();
-                    }
+                    if (relatedItemsTableBody) relatedItemsTableBody.innerHTML = '';
+                    const allItems = d.items || [];
+                    const mainItems = allItems.filter(it => (it.item_kind || 'bom') !== 'related');
+                    const relItems  = allItems.filter(it => it.item_kind === 'related');
+                    if (mainItems.length > 0) mainItems.forEach(it => renderBomItemRow(it, false));
+                    else renderBomItemRow(null, false);
+                    if (relItems.length > 0) relItems.forEach(it => renderBomItemRow(it, true));
+                    else renderBomItemRow(null, true);
                 });
         } else {
             if (drawerTitle) drawerTitle.textContent = 'New Customer BOM';
@@ -177,7 +184,11 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             if (bomItemsTableBody) {
                 bomItemsTableBody.innerHTML = '';
-                renderBomItemRow();
+                renderBomItemRow(null, false);
+            }
+            if (relatedItemsTableBody) {
+                relatedItemsTableBody.innerHTML = '';
+                renderBomItemRow(null, true);
             }
             fetchNextBomCode();
         }
@@ -233,15 +244,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
 
                 // Line items
-                const items = d.items || [];
-                document.getElementById('prevItemsCount').textContent = items.length;
-                const tbody = document.getElementById('prevItemsTableBody');
-                if (items.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;">No line items.</td></tr>';
-                } else {
-                    tbody.innerHTML = items.map(it => `
+                const allItems = d.items || [];
+                const items    = allItems.filter(it => (it.item_kind || 'bom') !== 'related');
+                const relItems = allItems.filter(it => it.item_kind === 'related');
+
+                const renderPreviewRows = (list) => list.map((it, idx) => `
                         <tr>
-                            <td>${it.line_no}</td>
+                            <td>${idx + 1}</td>
                             <td>
                                 <div style="font-weight:600;color:#0f172a;">${it.item_name}</div>
                                 <div style="font-size:10px;color:#64748b;font-family:monospace;">${it.item_code} (${it.item_category})</div>
@@ -250,8 +259,27 @@ document.addEventListener('DOMContentLoaded', function () {
                             <td style="max-width:160px;word-break:break-word;">${it.designators || '-'}</td>
                             <td><strong>${parseFloat(it.qty_per_pcb)}</strong> ${escHtml(it.uom)}</td>
                             <td><span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10px;padding:1px 5px;">${escHtml(it.mount_side)}</span></td>
-                        </tr>
-                    `).join('');
+                        </tr>`).join('');
+
+                document.getElementById('prevItemsCount').textContent = items.length;
+                const tbody = document.getElementById('prevItemsTableBody');
+                if (items.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;">No line items.</td></tr>';
+                } else {
+                    tbody.innerHTML = renderPreviewRows(items);
+                }
+
+                const relBlock = document.getElementById('prevRelatedBlock');
+                const relTbody = document.getElementById('prevRelatedTableBody');
+                if (relBlock && relTbody) {
+                    document.getElementById('prevRelatedCount').textContent = relItems.length;
+                    if (relItems.length > 0) {
+                        relBlock.style.display = 'block';
+                        relTbody.innerHTML = renderPreviewRows(relItems);
+                    } else {
+                        relBlock.style.display = 'none';
+                        relTbody.innerHTML = '';
+                    }
                 }
 
                 // ECN Diff vs previous revision
@@ -318,7 +346,8 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape') { closeBomDrawer(); closeViewDrawer(); }
     });
-    document.getElementById('addBomRowBtn')?.addEventListener('click', () => renderBomItemRow());
+    document.getElementById('addBomRowBtn')?.addEventListener('click', () => renderBomItemRow(null, false));
+    document.getElementById('addRelatedRowBtn')?.addEventListener('click', () => renderBomItemRow(null, true));
 
     document.getElementById('bomCode')?.addEventListener('input', function () {
         if (this.value.trim()) this.dataset.manual = '1';
@@ -358,24 +387,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            const rows = bomItemsTableBody ? bomItemsTableBody.querySelectorAll('.bom-item-row') : [];
             const items = [];
-            rows.forEach((r, idx) => {
-                const code = r.querySelector('.row-item-select')?.value || '';
-                const name = r.querySelector('.row-item-name')?.value || '';
-                const cat  = r.querySelector('.row-item-cat')?.value || 'Component';
-                const mpn  = r.querySelector('.row-mpn')?.value || '';
-                const desig = r.querySelector('.row-desig')?.value || '';
-                const qty  = r.querySelector('.row-qty')?.value || '1';
-                const uom  = r.querySelector('.row-uom')?.value || 'Nos';
-                const side = r.querySelector('.row-side')?.value || 'TOP';
-                if (code || name) {
-                    items.push({
-                        line_no: idx + 1, item_code: code, item_name: name || code,
-                        item_category: cat, mpn, designators: desig, qty_per_pcb: qty, uom, mount_side: side
-                    });
-                }
-            });
+            const collectRows = (tbodyEl, kind, defaultCat) => {
+                if (!tbodyEl) return;
+                tbodyEl.querySelectorAll('tr').forEach(r => {
+                    const code = r.querySelector('.row-item-select')?.value || '';
+                    const name = r.querySelector('.row-item-name')?.value || '';
+                    const cat  = r.querySelector('.row-item-cat')?.value || defaultCat;
+                    const mpn  = r.querySelector('.row-mpn')?.value || '';
+                    const desig = r.querySelector('.row-desig')?.value || '';
+                    const qty  = r.querySelector('.row-qty')?.value || '1';
+                    const uom  = r.querySelector('.row-uom')?.value || 'Nos';
+                    const side = r.querySelector('.row-side')?.value || 'TOP';
+                    if (code || name) {
+                        items.push({
+                            line_no: items.length + 1, item_code: code, item_name: name || code,
+                            item_category: cat, item_kind: kind, mpn, designators: desig, qty_per_pcb: qty, uom, mount_side: side
+                        });
+                    }
+                });
+            };
+            collectRows(bomItemsTableBody, 'bom', 'Component');
+            collectRows(relatedItemsTableBody, 'related', 'Sub-Assembly');
 
             if (items.length === 0) {
                 toast('Please add at least one valid BOM line item.', 'error');
@@ -570,6 +603,131 @@ document.addEventListener('DOMContentLoaded', function () {
         link.href = URL.createObjectURL(blob);
         link.download = `viros_boms_${new Date().toISOString().slice(0, 10)}.csv`;
         link.click();
+    });
+
+    // Import BOMs Drawer
+    const importDrawerOverlay   = document.getElementById('importDrawerOverlay');
+    const openImportBtn         = document.getElementById('openImportBtn');
+    const closeImportDrawerBtn  = document.getElementById('closeImportDrawerBtn');
+    const cancelImportDrawerBtn = document.getElementById('cancelImportDrawerBtn');
+    const submitImportDrawerBtn = document.getElementById('submitImportDrawerBtn');
+    const importDropzone        = document.getElementById('importDropzone');
+    const importFileInput       = document.getElementById('bomImportFileInput');
+    const importFileNameText    = document.getElementById('importFileNameText');
+    const importStatusBox       = document.getElementById('importStatusBox');
+
+    function openImportDrawer() {
+        if (!importDrawerOverlay) return;
+        importDrawerOverlay.classList.add('open');
+        document.body.style.overflow = 'hidden';
+        if (importStatusBox) {
+            importStatusBox.style.display = 'none';
+            importStatusBox.textContent = '';
+        }
+        if (importFileNameText) {
+            importFileNameText.textContent = 'Click or Drag CSV file here to upload';
+        }
+        if (importFileInput) importFileInput.value = '';
+    }
+
+    function closeImportDrawer() {
+        if (!importDrawerOverlay) return;
+        importDrawerOverlay.classList.remove('open');
+        document.body.style.overflow = '';
+    }
+
+    openImportBtn?.addEventListener('click', openImportDrawer);
+    closeImportDrawerBtn?.addEventListener('click', closeImportDrawer);
+    cancelImportDrawerBtn?.addEventListener('click', closeImportDrawer);
+    importDrawerOverlay?.addEventListener('click', (e) => {
+        if (e.target === importDrawerOverlay) closeImportDrawer();
+    });
+
+    function handleImportFileSelect(file) {
+        if (!file || !importFileNameText) return;
+        importFileNameText.textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+    }
+
+    if (importDropzone && importFileInput) {
+        importDropzone.addEventListener('click', () => importFileInput.click());
+        importDropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            importDropzone.style.borderColor = '#0f172a';
+            importDropzone.style.background = '#f1f5f9';
+        });
+        importDropzone.addEventListener('dragleave', () => {
+            importDropzone.style.borderColor = '#cbd5e1';
+            importDropzone.style.background = '';
+        });
+        importDropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            importDropzone.style.borderColor = '#cbd5e1';
+            importDropzone.style.background = '';
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                importFileInput.files = e.dataTransfer.files;
+                handleImportFileSelect(e.dataTransfer.files[0]);
+            }
+        });
+        importFileInput.addEventListener('change', function () {
+            if (this.files && this.files.length > 0) handleImportFileSelect(this.files[0]);
+        });
+    }
+
+    submitImportDrawerBtn?.addEventListener('click', function () {
+        if (!importFileInput || !importFileInput.files || importFileInput.files.length === 0) {
+            toast('Please select a CSV file first.', 'error');
+            return;
+        }
+        const fd = new FormData();
+        fd.append('csv_file', importFileInput.files[0]);
+
+        submitImportDrawerBtn.disabled = true;
+        submitImportDrawerBtn.innerHTML = 'Importing...';
+
+        if (importStatusBox) {
+            importStatusBox.style.display = 'block';
+            importStatusBox.style.background = '#f8fafc';
+            importStatusBox.style.color = '#334155';
+            importStatusBox.style.border = '1px solid #e2e8f0';
+            importStatusBox.innerHTML = 'Uploading and processing CSV rows...';
+        }
+
+        fetch('viros_api/viros_bom.php?action=import', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(res => {
+                if (res.status) {
+                    if (importStatusBox) {
+                        importStatusBox.style.background = '#ecfdf5';
+                        importStatusBox.style.color = '#065f46';
+                        importStatusBox.style.border = '1px solid #a7f3d0';
+                        const errNote = res.errors && res.errors.length ? `<br><small>${res.errors.join('<br>')}</small>` : '';
+                        importStatusBox.innerHTML = `<strong>Import Successful!</strong><br>${res.imported} BOM(s) created, ${res.updated} updated, ${res.skipped} skipped.${errNote}`;
+                    }
+                    toast(res.message || 'Import completed!', 'success');
+                    setTimeout(() => location.reload(), 1200);
+                } else {
+                    if (importStatusBox) {
+                        importStatusBox.style.background = '#fef2f2';
+                        importStatusBox.style.color = '#991b1b';
+                        importStatusBox.style.border = '1px solid #fecaca';
+                        importStatusBox.innerHTML = `<strong>Import Failed:</strong> ${res.message || 'Unknown error'}`;
+                    }
+                    toast(res.message || 'Import error.', 'error');
+                }
+            })
+            .catch(() => {
+                if (importStatusBox) {
+                    importStatusBox.style.background = '#fef2f2';
+                    importStatusBox.style.color = '#991b1b';
+                    importStatusBox.style.border = '1px solid #fecaca';
+                    importStatusBox.innerHTML = 'Network or server error while importing file.';
+                }
+                toast('Network error during import.', 'error');
+            })
+            .finally(() => {
+                submitImportDrawerBtn.disabled = false;
+                submitImportDrawerBtn.innerHTML = 'Upload &amp; Import';
+            });
     });
 
     filterRows();
