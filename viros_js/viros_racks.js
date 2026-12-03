@@ -136,4 +136,91 @@ document.addEventListener('DOMContentLoaded', function () {
         if (window.VirosDropdown) window.VirosDropdown.sync(document);
         filterRows();
     });
+
+    // Bulk Selection & Actions
+    const selectAllChk      = document.getElementById('selectAllRacks');
+    const bulkActionBar     = document.getElementById('bulkActionBar');
+    const selectedCountEl   = document.getElementById('selectedCount');
+    const clearBulkBtn      = document.getElementById('clearBulkBtn');
+    const bulkMarkActiveBtn = document.getElementById('bulkMarkActiveBtn');
+    const bulkExportBtn     = document.getElementById('bulkExportBtn');
+    const bulkDeleteBtn     = document.getElementById('bulkDeleteBtn');
+
+    function updateBulkBar() {
+        const checked = Array.from(document.querySelectorAll('.rack-row-checkbox:checked'));
+        if (selectedCountEl) selectedCountEl.textContent = checked.length;
+        if (bulkActionBar) bulkActionBar.classList.toggle('active', checked.length > 0);
+        const allVisible = Array.from(document.querySelectorAll('.rack-row-checkbox')).filter(cb => cb.closest('tr')?.style.display !== 'none');
+        if (selectAllChk) selectAllChk.checked = allVisible.length > 0 && allVisible.every(cb => cb.checked);
+    }
+
+    selectAllChk?.addEventListener('change', function () {
+        document.querySelectorAll('.rack-row-checkbox').forEach(cb => {
+            if (cb.closest('tr')?.style.display !== 'none') cb.checked = this.checked;
+        });
+        updateBulkBar();
+    });
+
+    tableBody?.addEventListener('change', (e) => {
+        if (e.target.classList.contains('rack-row-checkbox')) updateBulkBar();
+    });
+
+    clearBulkBtn?.addEventListener('click', () => {
+        document.querySelectorAll('.rack-row-checkbox').forEach(cb => { cb.checked = false; });
+        if (selectAllChk) selectAllChk.checked = false;
+        updateBulkBar();
+    });
+
+    bulkExportBtn?.addEventListener('click', () => {
+        const checked = Array.from(document.querySelectorAll('.rack-row-checkbox:checked'));
+        if (!checked.length) return;
+        const csv = [['Rack Code', 'Rack Name', 'Zone / Area', 'Shelves', 'Live Batches', 'Stored Qty', 'Status']];
+        checked.forEach(cb => {
+            const d = JSON.parse(cb.closest('tr')?.dataset.rack || '{}');
+            csv.push([d.rack_code || '', d.rack_name || '', d.zone_name || '', d.shelf_count ?? 4, d.live_batches ?? 0, d.live_qty ?? 0, d.status || '']);
+        });
+        const content = '\uFEFF' + csv.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+        const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `viros_racks_selected_${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+    });
+
+    bulkMarkActiveBtn?.addEventListener('click', () => {
+        const ids = Array.from(document.querySelectorAll('.rack-row-checkbox:checked')).map(cb => parseInt(cb.value, 10)).filter(Boolean);
+        if (!ids.length) return;
+        bulkMarkActiveBtn.disabled = true;
+        fetch('viros_api/viros_racks.php?action=bulk_status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids, status: 'active' })
+        })
+            .then(r => r.json())
+            .then(res => {
+                if (res.status) { toast(res.message || 'Updated.', 'success'); setTimeout(() => location.reload(), 500); }
+                else toast(res.message || 'Bulk update failed.', 'error');
+            })
+            .catch(() => toast('Server connection error.', 'error'))
+            .finally(() => { bulkMarkActiveBtn.disabled = false; });
+    });
+
+    bulkDeleteBtn?.addEventListener('click', () => {
+        const ids = Array.from(document.querySelectorAll('.rack-row-checkbox:checked')).map(cb => parseInt(cb.value, 10)).filter(Boolean);
+        if (!ids.length) return;
+        if (!confirm(`Are you sure you want to delete ${ids.length} selected rack(s)?`)) return;
+        bulkDeleteBtn.disabled = true;
+        fetch('viros_api/viros_racks.php?action=bulk_delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids })
+        })
+            .then(r => r.json())
+            .then(res => {
+                if (res.status) { toast(res.message || 'Deleted.', 'success'); setTimeout(() => location.reload(), 500); }
+                else toast(res.message || 'Bulk delete failed.', 'error');
+            })
+            .catch(() => toast('Server connection error.', 'error'))
+            .finally(() => { bulkDeleteBtn.disabled = false; });
+    });
 });

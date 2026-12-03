@@ -152,12 +152,38 @@ include_once 'viros_includes/viros_header.php';
                 </div>
             </div>
 
-            <!-- 4. Racks Table -->
+            <!-- 4. Bulk Actions Toolbar -->
+            <div class="cust-bulk-bar" id="bulkActionBar">
+                <div class="cust-bulk-content">
+                    <span class="cust-bulk-count-badge" id="selectedCount">0</span>
+                    <span>rack(s) selected</span>
+                </div>
+                <div class="cust-bulk-actions">
+                    <button type="button" class="cust-bulk-btn" id="bulkMarkActiveBtn" title="Mark selected as active">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                        <span>Mark Active</span>
+                    </button>
+                    <button type="button" class="cust-bulk-btn" id="bulkExportBtn" title="Export selected">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        <span>Export Selected</span>
+                    </button>
+                    <button type="button" class="cust-bulk-btn btn-danger" id="bulkDeleteBtn" title="Delete selected">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                        <span>Delete Selected</span>
+                    </button>
+                    <button type="button" class="cust-bulk-btn" id="clearBulkBtn" title="Clear selection">Clear</button>
+                </div>
+            </div>
+
+            <!-- 5. Racks Table -->
             <div class="cust-table-card">
                 <div class="cust-table-wrap">
                     <table class="cust-table" id="rackTable">
                         <thead>
                             <tr>
+                                <th style="width: 36px; text-align: center;">
+                                    <input type="checkbox" class="cust-checkbox" id="selectAllRacks" aria-label="Select all rows">
+                                </th>
                                 <th>Rack Code</th>
                                 <th>Rack Name &amp; Notes</th>
                                 <th>Zone / Area</th>
@@ -171,7 +197,7 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="rackTableBody">
                             <?php if (empty($racks)): ?>
                                 <tr class="empty-state-row">
-                                    <td colspan="8" style="text-align:center;padding:36px;color:#64748b;">
+                                    <td colspan="9" style="text-align:center;padding:36px;color:#64748b;">
                                         No racks configured yet. Click <strong>"Add Rack / Location"</strong> to create one.
                                     </td>
                                 </tr>
@@ -182,6 +208,9 @@ include_once 'viros_includes/viros_header.php';
                                     $badgeCls = $st === 'active' ? 'badge-active' : 'badge-inactive';
                                 ?>
                                 <tr data-zone="<?= strtolower(htmlspecialchars($rk['zone_name'] ?? '')) ?>" data-status="<?= htmlspecialchars($st) ?>" data-rack='<?= $rowJson ?>'>
+                                    <td style="text-align: center;">
+                                        <input type="checkbox" class="cust-checkbox rack-row-checkbox" value="<?= (int)$rk['id'] ?>" aria-label="Select rack">
+                                    </td>
                                     <td>
                                         <span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10.5px;padding:1px 6px;font-weight:700;"><?= htmlspecialchars($rk['rack_code']) ?></span>
                                     </td>

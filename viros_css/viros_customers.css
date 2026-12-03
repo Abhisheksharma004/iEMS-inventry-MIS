@@ -381,7 +381,8 @@ body::-webkit-scrollbar-button,
     animation: slideUp 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.cust-bulk-bar.active {
+.cust-bulk-bar.active,
+.cust-bulk-bar.visible {
     display: flex;
 }
 

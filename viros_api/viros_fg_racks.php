@@ -127,5 +127,47 @@ if ($action === 'delete') {
     exit;
 }
 
+if ($action === 'bulk_status') {
+    $data = json_decode(file_get_contents('php://input'), true);
+    $ids = array_values(array_filter(array_map('intval', $data['ids'] ?? [])));
+    $status = strtolower(trim($data['status'] ?? 'active'));
+    if (empty($ids)) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'No FG racks selected.']);
+        exit;
+    }
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = sqlsrv_query($conn, "UPDATE [dbo].[ve_fg_racks] SET status = ?, updated_at = GETDATE() WHERE id IN ($ph)", array_merge([$status], $ids));
+    if ($stmt === false) {
+        http_response_code(500);
+        echo json_encode(['status' => false, 'message' => 'Bulk status update failed.']);
+        exit;
+    }
+    echo json_encode(['status' => true, 'message' => count($ids) . " FG rack(s) marked as {$status}."]);
+    exit;
+}
+
+if ($action === 'bulk_delete') {
+    $data = json_decode(file_get_contents('php://input'), true);
+    $ids = array_values(array_filter(array_map('intval', $data['ids'] ?? [])));
+    if (empty($ids)) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'No FG racks selected.']);
+        exit;
+    }
+    $deleted = 0; $skipped = 0;
+    foreach ($ids as $id) {
+        $rStmt = sqlsrv_query($conn, "SELECT rack_code FROM [dbo].[ve_fg_racks] WHERE id = ?", [$id]);
+        $rack = $rStmt ? sqlsrv_fetch_array($rStmt, SQLSRV_FETCH_ASSOC) : null;
+        if (!$rack) continue;
+        $bChk = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_packing_lots] WHERE rack_code = ? AND fg_status IN ('in_fg_store', 'partial_dispatched')", [$rack['rack_code']]);
+        if ($bChk && sqlsrv_has_rows($bChk)) { $skipped++; continue; }
+        sqlsrv_query($conn, "DELETE FROM [dbo].[ve_fg_racks] WHERE id = ?", [$id]);
+        $deleted++;
+    }
+    echo json_encode(['status' => true, 'message' => "{$deleted} FG rack(s) deleted" . ($skipped > 0 ? ", {$skipped} skipped (live FG stock)." : ".")]);
+    exit;
+}
+
 http_response_code(400);
 echo json_encode(['status' => false, 'message' => 'Invalid action.']);
