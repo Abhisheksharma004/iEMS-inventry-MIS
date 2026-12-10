@@ -337,8 +337,27 @@ if ($action === 'sample_csv') {
     header('Content-Type: text/csv; charset=UTF-8');
     header('Content-Disposition: attachment; filename="parts_master_sample.csv"');
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['Customer Code', 'Part Number', 'Part Name', 'Motherboard Name', 'BOM Version', 'Process Count', 'SMT Required', 'MI Required', 'Packing Type', 'Pack Size', 'Status', 'Remarks']);
-    fputcsv($out, ['CUST-001', 'PCB-CTRL-V1', 'Motor Controller Board', 'CTRL_MB_REV1', 'V1.0', '6', 'Yes', 'Yes', 'Customer BIN', '50', 'active', 'Sample board import']);
+    fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+    $headers = ['Customer Code', 'Part Number', 'Part Name', 'Motherboard Name', 'BOM Version', 'Process Count', 'SMT Required', 'MI Required', 'Packing Type', 'Pack Size', 'Status', 'Remarks'];
+    $procFlags = [];
+    $yesCount = 0;
+    $pStmt = sqlsrv_query($conn, "SELECT process_code, process_name, is_mandatory_default FROM [dbo].[ve_processes] WHERE status = 'active' ORDER BY standard_sequence ASC, id ASC");
+    if ($pStmt) {
+        while ($pr = sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC)) {
+            $headers[] = $pr['process_code'] . ' | ' . $pr['process_name'];
+            $isYes = !empty($pr['is_mandatory_default']);
+            $procFlags[] = $isYes ? 'Yes' : 'No';
+            if ($isYes) $yesCount++;
+        }
+    }
+
+    fputcsv($out, $headers);
+    $sampleRow = array_merge(
+        ['CUST-001', 'PCB-CTRL-V1', 'Motor Controller Board', 'CTRL_MB_REV1', 'V1.0', (string)$yesCount, 'Yes', 'Yes', 'Customer BIN', '50', 'active', 'Sample board import'],
+        $procFlags
+    );
+    fputcsv($out, $sampleRow);
     fclose($out);
     exit;
 }
@@ -361,6 +380,9 @@ if ($action === 'import') {
         exit;
     }
 
+    $bom = fread($handle, 3);
+    if ($bom !== "\xEF\xBB\xBF") rewind($handle);
+
     $header = fgetcsv($handle);
     if (!$header) {
         fclose($handle);
@@ -368,21 +390,57 @@ if ($action === 'import') {
         exit;
     }
 
+    // Load active processes for dynamic process column matching
+    $allProcs = [];
+    $procByCode = [];
+    $procByName = [];
+    $prStmt = sqlsrv_query($conn, "SELECT process_code, process_name, stage, standard_sequence, is_mandatory_default, requires_scan FROM [dbo].[ve_processes] WHERE status = 'active' ORDER BY standard_sequence ASC, id ASC");
+    if ($prStmt) {
+        while ($pr = sqlsrv_fetch_array($prStmt, SQLSRV_FETCH_ASSOC)) {
+            $allProcs[] = $pr;
+            $procByCode[strtoupper(trim($pr['process_code']))] = $pr;
+            $procByName[strtolower(trim($pr['process_name']))] = $pr;
+        }
+    }
+
     $map = [];
+    $procColMap = [];
     foreach ($header as $idx => $col) {
-        $clean = strtolower(trim(preg_replace('/[^a-zA-Z0-9]/', '', $col)));
+        $rawCol = trim($col);
+        $clean = strtolower(trim(preg_replace('/[^a-zA-Z0-9]/', '', $rawCol)));
+
         if (strpos($clean, 'cust') !== false) $map['cust'] = $idx;
         elseif (strpos($clean, 'partnum') !== false || (strpos($clean, 'part') !== false && strpos($clean, 'num') !== false)) $map['part_num'] = $idx;
         elseif (strpos($clean, 'partname') !== false || strpos($clean, 'desc') !== false) $map['part_name'] = $idx;
         elseif (strpos($clean, 'mother') !== false || strpos($clean, 'board') !== false) $map['motherboard'] = $idx;
         elseif (strpos($clean, 'bom') !== false || strpos($clean, 'ver') !== false) $map['bom_ver'] = $idx;
-        elseif (strpos($clean, 'process') !== false || strpos($clean, 'count') !== false) $map['proc_count'] = $idx;
-        elseif (strpos($clean, 'smt') !== false) $map['smt'] = $idx;
-        elseif (strpos($clean, 'mi') !== false) $map['mi'] = $idx;
+        elseif (strpos($clean, 'processcount') !== false || $clean === 'count') $map['proc_count'] = $idx;
+        elseif (strpos($clean, 'smtreq') !== false || $clean === 'smt') $map['smt'] = $idx;
+        elseif (strpos($clean, 'mireq') !== false || $clean === 'mi') $map['mi'] = $idx;
         elseif (strpos($clean, 'packtype') !== false) $map['packing_type'] = $idx;
         elseif (strpos($clean, 'packsize') !== false) $map['pack_size'] = $idx;
         elseif (strpos($clean, 'stat') !== false) $map['status'] = $idx;
         elseif (strpos($clean, 'rem') !== false) $map['remarks'] = $idx;
+        else {
+            // Try matching process_code (e.g. "PRC-SMT-001 | SMT QR Sticker - PCB") or exact process_name
+            $matchedProc = null;
+            $upperCol = strtoupper($rawCol);
+            foreach ($procByCode as $pCode => $pRow) {
+                if (strpos($upperCol, $pCode) !== false) {
+                    $matchedProc = $pRow;
+                    break;
+                }
+            }
+            if (!$matchedProc) {
+                $lowCol = strtolower($rawCol);
+                if (isset($procByName[$lowCol])) {
+                    $matchedProc = $procByName[$lowCol];
+                }
+            }
+            if ($matchedProc) {
+                $procColMap[$idx] = $matchedProc;
+            }
+        }
     }
 
     if (!isset($map['part_num'])) {
@@ -393,6 +451,7 @@ if ($action === 'import') {
 
     $imported = 0;
     $updated = 0;
+    $hasProcCols = !empty($procColMap);
 
     while (($row = fgetcsv($handle)) !== false) {
         if (empty(array_filter($row))) continue;
@@ -400,45 +459,82 @@ if ($action === 'import') {
         $pNum = trim($row[$map['part_num']] ?? '');
         if (empty($pNum)) continue;
 
-        $cCode = isset($map['cust']) ? trim($row[$map['cust']]) : 'CUST-001';
-        $pName = isset($map['part_name']) ? trim($row[$map['part_name']]) : $pNum;
-        $pCnt  = isset($map['proc_count']) ? intval($row[$map['proc_count']]) : 6;
-        $smt   = (isset($map['smt']) && in_array(strtolower(trim($row[$map['smt']])), ['0', 'no', 'false', 'n'])) ? 0 : 1;
-        $mi    = (isset($map['mi']) && in_array(strtolower(trim($row[$map['mi']])), ['0', 'no', 'false', 'n'])) ? 0 : 1;
-        $stat  = isset($map['status']) ? strtolower(trim($row[$map['status']])) : 'active';
-        $rem   = isset($map['remarks']) ? trim($row[$map['remarks']]) : '';
+        $cCode = isset($map['cust']) ? trim($row[$map['cust']] ?? 'CUST-001') : 'CUST-001';
+        $pName = isset($map['part_name']) && trim($row[$map['part_name']] ?? '') !== '' ? trim($row[$map['part_name']]) : $pNum;
+        $smt   = (isset($map['smt']) && in_array(strtolower(trim($row[$map['smt']] ?? '')), ['0', 'no', 'false', 'n'])) ? 0 : 1;
+        $mi    = (isset($map['mi']) && in_array(strtolower(trim($row[$map['mi']] ?? '')), ['0', 'no', 'false', 'n'])) ? 0 : 1;
+        $stat  = isset($map['status']) && trim($row[$map['status']] ?? '') !== '' ? strtolower(trim($row[$map['status']])) : 'active';
+        $rem   = isset($map['remarks']) ? trim($row[$map['remarks']] ?? '') : '';
+
+        // Collect linked processes from Yes/No columns
+        $linkedProcs = [];
+        if ($hasProcCols) {
+            foreach ($procColMap as $cIdx => $pRow) {
+                $val = strtolower(trim($row[$cIdx] ?? ''));
+                if (in_array($val, ['yes', 'y', '1', 'true'])) {
+                    $linkedProcs[] = $pRow;
+                }
+            }
+            usort($linkedProcs, fn($a, $b) => intval($a['standard_sequence']) <=> intval($b['standard_sequence']));
+            $pCnt = count($linkedProcs);
+        } else {
+            $pCnt = isset($map['proc_count']) ? intval($row[$map['proc_count']] ?? 0) : 6;
+        }
 
         // Check if exists
         $chSql = "SELECT id FROM [dbo].[ve_parts] WHERE customer_code = ? AND part_number = ?";
         $chStmt = sqlsrv_query($conn, $chSql, [$cCode, $pNum]);
+        $partId = 0;
 
-        if ($chStmt && sqlsrv_has_rows($chStmt)) {
+        if ($chStmt && ($exRow = sqlsrv_fetch_array($chStmt, SQLSRV_FETCH_ASSOC))) {
+            $partId = (int)$exRow['id'];
             $upSql = "
                 UPDATE [dbo].[ve_parts] SET
                     part_name = ?, process_count = ?,
                     smt_required = ?, mi_required = ?,
                     status = ?, remarks = ?, updated_at = GETDATE()
-                WHERE customer_code = ? AND part_number = ?
+                WHERE id = ?
             ";
-            sqlsrv_query($conn, $upSql, [$pName, $pCnt, $smt, $mi, $stat, $rem, $cCode, $pNum]);
+            sqlsrv_query($conn, $upSql, [$pName, $pCnt, $smt, $mi, $stat, $rem, $partId]);
             $updated++;
         } else {
             $inSql = "
                 INSERT INTO [dbo].[ve_parts]
                     (customer_code, part_number, part_name, process_count,
                      approval_required, smt_required, mi_required, status, remarks, created_at, updated_at)
+                OUTPUT INSERTED.id
                 VALUES
                     (?, ?, ?, ?, 1, ?, ?, ?, ?, GETDATE(), GETDATE())
             ";
-            sqlsrv_query($conn, $inSql, [$cCode, $pNum, $pName, $pCnt, $smt, $mi, $stat, $rem]);
+            $inStmt = sqlsrv_query($conn, $inSql, [$cCode, $pNum, $pName, $pCnt, $smt, $mi, $stat, $rem]);
+            if ($inStmt && ($insRow = sqlsrv_fetch_array($inStmt, SQLSRV_FETCH_ASSOC))) {
+                $partId = (int)$insRow['id'];
+            }
             $imported++;
+        }
+
+        // Sync part processes if process columns were provided in CSV
+        if ($partId > 0 && $hasProcCols) {
+            sqlsrv_query($conn, "DELETE FROM [dbo].[ve_part_processes] WHERE part_id = ?", [$partId]);
+            $inProcSql = "INSERT INTO [dbo].[ve_part_processes] (part_id, process_code, sequence_order, stage, process_name, is_mandatory, requires_scan) VALUES (?, ?, ?, ?, ?, ?, ?)";
+            foreach ($linkedProcs as $seqIdx => $lp) {
+                sqlsrv_query($conn, $inProcSql, [
+                    $partId,
+                    $lp['process_code'],
+                    $seqIdx + 1,
+                    $lp['stage'] ?: 'MI',
+                    $lp['process_name'],
+                    !empty($lp['is_mandatory_default']) ? 1 : 0,
+                    !empty($lp['requires_scan']) ? 1 : 0
+                ]);
+            }
         }
     }
     fclose($handle);
 
     echo json_encode([
         'status'   => true,
-        'message'  => "Import completed: {$imported} parts created, {$updated} updated.",
+        'message'  => "Import completed: {$imported} parts created, {$updated} updated" . ($hasProcCols ? " (with Process Routing)." : "."),
         'imported' => $imported,
         'updated'  => $updated
     ]);

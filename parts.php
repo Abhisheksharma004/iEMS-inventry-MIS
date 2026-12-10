@@ -598,7 +598,7 @@ include_once 'viros_includes/viros_header.php';
                 <div class="cust-form-block">
                     <div class="cust-form-block-header">Template &amp; Instructions</div>
                     <div style="font-size: 11px; color: #475569; line-height: 1.4;">
-                        Download sample CSV template with standard columns (Customer Code, Part Number, Part Name, Motherboard Name, BOM Version, Process Count, SMT, MI, Packing).
+                        Download the sample CSV template — it automatically includes a column for every active ERP Process (`Yes` = link process to part, `No` = do not link).
                     </div>
                     <div style="margin-top: 8px;">
                         <a href="viros_api/viros_parts.php?action=sample_csv" class="cust-btn cust-btn-secondary" id="downloadSampleCsvBtn" download="parts_master_sample.csv">

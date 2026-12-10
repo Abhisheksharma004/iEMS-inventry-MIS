@@ -35,7 +35,78 @@ document.addEventListener('DOMContentLoaded', function () {
     const selectedCount = document.getElementById('selectedCount');
     const clearBulkBtn = document.getElementById('clearBulkBtn');
     const bulkMarkActiveBtn = document.getElementById('bulkMarkActiveBtn');
+    const bulkPrintQrBtn = document.getElementById('bulkPrintQrBtn');
     const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
+
+    function escHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function printBinQrLabels(binsList) {
+        if (!binsList || !binsList.length) return;
+        const w = window.open('', '_blank', 'width=900,height=700');
+        if (!w) {
+            toast('Please allow popups to print BIN QR labels.', 'error');
+            return;
+        }
+        const cardsHtml = binsList.map(b => {
+            const qrSvg = typeof window.virosRenderQrSvg === 'function'
+                ? window.virosRenderQrSvg(b.bin_code || '', 76)
+                : '';
+            const owner = b.customer_code === 'ALL' ? 'Company Owned' : (b.customer_display || b.customer_code || '-');
+            return `
+                <div class="lbl-card">
+                    <div class="lbl-qr">${qrSvg}</div>
+                    <div class="lbl-info">
+                        <div class="row"><strong>BIN:</strong> ${escHtml(b.bin_code)}</div>
+                        <div class="row"><strong>Name:</strong> ${escHtml(b.bin_name || '')}</div>
+                        <div class="row"><strong>Type:</strong> ${escHtml(b.bin_type || '')} (${escHtml(b.capacity_pcs || 0)} Pcs)</div>
+                        <div class="row"><strong>Owner:</strong> ${escHtml(owner)}</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        w.document.write(`<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>BIN QR Labels (${binsList.length})</title>
+<style>
+    @page { size: 75mm 38mm; margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; color: #000; }
+    .lbl-card {
+        width: 75mm;
+        height: 38mm;
+        padding: 2.5mm 3mm;
+        display: flex;
+        align-items: center;
+        gap: 2.5mm;
+        border: 1px solid #cbd5e1;
+        page-break-after: always;
+        break-after: page;
+    }
+    .lbl-card:last-child { page-break-after: auto; break-after: auto; }
+    .lbl-qr { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; }
+    .lbl-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.4mm; }
+    .row { font-size: 7.5pt; line-height: 1.25; font-weight: 700; word-break: break-word; }
+    @media print {
+        .lbl-card { border: none; }
+    }
+</style>
+</head>
+<body>
+    ${cardsHtml}
+    <script>window.onload = function () { window.print(); };<\/script>
+</body>
+</html>`);
+        w.document.close();
+    }
 
     // Filter Elements
     const searchInput = document.getElementById('binSearchInput');
@@ -278,6 +349,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
 
+            // Print QR Label Click
+            if (e.target.closest('.btn-print-bin-qr')) {
+                e.preventDefault();
+                if (rowData) printBinQrLabels([rowData]);
+                return;
+            }
+
             // View Click
             if (e.target.closest('.btn-view-bin') || e.target.closest('.bin-item-code')) {
                 e.preventDefault();
@@ -387,6 +465,20 @@ document.addEventListener('DOMContentLoaded', function () {
                 selectAllCheckbox.indeterminate = false;
             }
             updateBulkToolbar();
+        });
+    }
+
+    // Bulk Print QR Labels
+    if (bulkPrintQrBtn) {
+        bulkPrintQrBtn.addEventListener('click', function () {
+            const checked = getSelectedCheckboxes();
+            if (!checked.length) return;
+            const list = Array.from(checked).map(cb => {
+                const tr = cb.closest('tr');
+                if (!tr || !tr.dataset.bin) return null;
+                try { return JSON.parse(tr.dataset.bin); } catch (e) { return null; }
+            }).filter(Boolean);
+            printBinQrLabels(list);
         });
     }
 

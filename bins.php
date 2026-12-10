@@ -1,7 +1,7 @@
 <?php
 $page_title = "BIN Master";
 $extra_css  = ['viros_css/viros_customers.css'];
-$extra_js   = ['viros_js/viros_bins.js'];
+$extra_js   = ['viros_js/viros_qr.js', 'viros_js/viros_bins.js'];
 
 // Include database connection
 require_once 'viros_config/viros_db.php';
@@ -252,6 +252,10 @@ include_once 'viros_includes/viros_header.php';
                     <span id="bulkFilterMsg">bin(s) selected</span>
                 </div>
                 <div class="cust-bulk-actions">
+                    <button type="button" class="cust-bulk-btn" id="bulkPrintQrBtn" title="Print QR Labels for selected BINs">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM18 14h3v7h-7v-3"></path></svg>
+                        <span>Print QR Labels</span>
+                    </button>
                     <button type="button" class="cust-bulk-btn" id="bulkMarkActiveBtn" title="Mark selected as active">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
                         <span>Mark Active</span>
@@ -352,6 +356,9 @@ include_once 'viros_includes/viros_header.php';
                                         </td>
                                         <td style="text-align: right;">
                                             <div class="cust-actions-cell" style="justify-content: flex-end;">
+                                                <button type="button" class="cust-row-btn btn-print-bin-qr" title="Print BIN QR Label">
+                                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM18 14h3v7h-7v-3"></path></svg>
+                                                </button>
                                                 <button type="button" class="cust-row-btn btn-view-bin" title="Quick View">
                                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                                                 </button>
