@@ -65,7 +65,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <div class="row"><strong>BIN:</strong> ${escHtml(b.bin_code)}</div>
                         <div class="row"><strong>Name:</strong> ${escHtml(b.bin_name || '')}</div>
                         <div class="row"><strong>Store:</strong> ${escHtml(b.store_type || 'FG Store')} &bull; ${escHtml(b.bin_type || '')}</div>
-                        <div class="row"><strong>Owner:</strong> ${escHtml(owner)} (${escHtml(b.capacity_pcs || 0)} Pcs)</div>
+                        <div class="row"><strong>Project:</strong> ${escHtml(owner)} (${escHtml(b.capacity_pcs || 0)} Pcs)</div>
                     </div>
                 </div>
             `;
