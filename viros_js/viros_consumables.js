@@ -162,6 +162,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         setVal('cnsCode', data.consumable_code);
         setVal('cnsName', data.consumable_name);
+        setVal('cnsItemCategory', data.item_category || '');
         setVal('cnsCategory', data.category);
         setVal('cnsUom', data.uom);
         setVal('cnsMinLevel', data.min_reorder_level !== undefined && data.min_reorder_level !== null ? data.min_reorder_level : 0);
@@ -197,6 +198,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         setTxt('prevCode', data.consumable_code);
         setTxt('prevName', data.consumable_name);
+        setTxt('prevItemCategory', data.item_category || '-');
         setTxt('prevCategory', data.category);
         setTxt('prevUom', data.uom);
         setTxt('prevMinLevel', data.min_reorder_level !== undefined && data.min_reorder_level !== null ? data.min_reorder_level : '0');
@@ -501,7 +503,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const exportData = [];
 
         // Headers
-        exportData.push(['Item ID', 'Description', 'Category', 'UOM', 'Min Level (reorder point)', 'Supplier', 'Make/Model', 'Customer Ownership', 'Status', 'Remarks']);
+        exportData.push(['Item ID', 'Item Name', 'Item Category', 'Category', 'UOM', 'Min Level (reorder point)', 'Supplier', 'Make/Model', 'Customer Ownership', 'Status', 'Description']);
 
         rows.forEach(tr => {
             if (!tr.dataset.consumable) return;
@@ -512,6 +514,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 exportData.push([
                     d.consumable_code || '',
                     d.consumable_name || '',
+                    d.item_category || '',
                     d.category || '',
                     d.uom || '',
                     d.min_reorder_level ?? 0,

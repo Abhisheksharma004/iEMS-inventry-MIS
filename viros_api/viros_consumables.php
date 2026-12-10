@@ -48,7 +48,7 @@ if ($action === 'next_code') {
 if ($action === 'list') {
     $sql = "
         SELECT 
-            c.id, c.consumable_code, c.consumable_name, c.category, c.uom,
+            c.id, c.consumable_code, c.consumable_name, c.item_category, c.category, c.uom,
             ISNULL(c.min_reorder_level, 0) AS min_reorder_level,
             c.supplier, c.make_model,
             c.customer_code, c.status, c.remarks,
@@ -118,6 +118,7 @@ if ($action === 'save') {
     }
 
     $id           = intval($_POST['id'] ?? $_POST['cnsId'] ?? 0);
+    $itemCategory = trim($_POST['item_category'] ?? $_POST['cnsItemCategory'] ?? '');
     $category     = trim($_POST['category'] ?? $_POST['cnsCategory'] ?? '');
     if (empty($category)) {
         echo json_encode(['status' => false, 'message' => 'Category is required.']);
@@ -142,13 +143,13 @@ if ($action === 'save') {
 
         $upSql = "
             UPDATE [dbo].[ve_consumables] SET
-                consumable_code = ?, consumable_name = ?, category = ?, uom = ?,
+                consumable_code = ?, consumable_name = ?, item_category = ?, category = ?, uom = ?,
                 min_reorder_level = ?, supplier = ?, make_model = ?,
                 customer_code = ?, status = ?, remarks = ?, updated_at = GETDATE()
             WHERE id = ?
         ";
         $upParams = [
-            $code, $name, $category, $uom,
+            $code, $name, $itemCategory, $category, $uom,
             $minLevel, $supplier, $makeModel,
             $customerCode, $status, $remarks, $id
         ];
@@ -171,13 +172,13 @@ if ($action === 'save') {
 
         $insSql = "
             INSERT INTO [dbo].[ve_consumables] (
-                consumable_code, consumable_name, category, uom,
+                consumable_code, consumable_name, item_category, category, uom,
                 min_reorder_level, supplier, make_model,
                 customer_code, status, remarks
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ";
         $insParams = [
-            $code, $name, $category, $uom,
+            $code, $name, $itemCategory, $category, $uom,
             $minLevel, $supplier, $makeModel,
             $customerCode, $status, $remarks
         ];
@@ -284,7 +285,8 @@ if ($action === 'sample_csv') {
 
     fputcsv($output, [
         'Item ID',
-        'Description',
+        'Item Name',
+        'Item Category',
         'Category',
         'UOM',
         'Min Level (reorder point)',
@@ -292,12 +294,13 @@ if ($action === 'sample_csv') {
         'Make/Model',
         'Customer Code',
         'Status',
-        'Remarks'
+        'Description'
     ]);
 
     fputcsv($output, [
         'CNS-001',
         'Solder Paste Sn63/Pb37 Water Washable',
+        'Solder Paste',
         'Consumable',
         'Kg',
         '10',
@@ -311,6 +314,7 @@ if ($action === 'sample_csv') {
     fputcsv($output, [
         'CNS-002',
         'Halide-Free RMA Paste Flux Tacky',
+        'Flux & Activators',
         'Consumable',
         'Tube',
         '20',
@@ -324,6 +328,7 @@ if ($action === 'sample_csv') {
     fputcsv($output, [
         'CMP-001',
         'SMD Resistor 10K Ohm 0603 1%',
+        'Resistor',
         'Component',
         'Nos',
         '500',
@@ -337,6 +342,7 @@ if ($action === 'sample_csv') {
     fputcsv($output, [
         'CMP-002',
         'SMD MLCC Capacitor 100nF 50V X7R 0603',
+        'Capacitor',
         'Component',
         'Reel',
         '5',
@@ -385,7 +391,8 @@ if ($action === 'import') {
     foreach ($rawHeaders as $idx => $header) {
         $clean = strtolower(trim(str_replace([' ', '_', '-', '/', '.', '(', ')'], '', $header)));
         if (in_array($clean, ['itemid', 'consumablecode', 'code', 'cnscode', 'itemcode'])) $colMap['code'] = $idx;
-        elseif (in_array($clean, ['description', 'itemdescription', 'consumablename', 'name', 'itemname', 'chemicalname'])) $colMap['name'] = $idx;
+        elseif (in_array($clean, ['itemname', 'consumablename', 'name', 'chemicalname'])) $colMap['name'] = $idx;
+        elseif (in_array($clean, ['itemcategory', 'subcategory', 'itemtype'])) $colMap['item_category'] = $idx;
         elseif (in_array($clean, ['category', 'type'])) $colMap['category'] = $idx;
         elseif (in_array($clean, ['uom', 'unit', 'measure'])) $colMap['uom'] = $idx;
         elseif (in_array($clean, ['minlevelreorderpoint', 'minlevel', 'minreorderlevel', 'minreorder', 'reorderlevel', 'reorderpoint'])) $colMap['reorder'] = $idx;
@@ -393,13 +400,13 @@ if ($action === 'import') {
         elseif (in_array($clean, ['makemodel', 'make', 'model', 'mpn', 'brand'])) $colMap['makemodel'] = $idx;
         elseif (in_array($clean, ['customercode', 'customer', 'custcode'])) $colMap['customer'] = $idx;
         elseif (in_array($clean, ['status'])) $colMap['status'] = $idx;
-        elseif (in_array($clean, ['remarks', 'notes'])) $colMap['remarks'] = $idx;
+        elseif (in_array($clean, ['description', 'itemdescription', 'remarks', 'notes'])) $colMap['remarks'] = $idx;
     }
 
     if (!isset($colMap['name'])) {
         fclose($handle);
         http_response_code(400);
-        echo json_encode(['status' => false, 'message' => 'Required column "Description" (or "Consumable Name") not found in CSV header.']);
+        echo json_encode(['status' => false, 'message' => 'Required column "Item Name" not found in CSV header.']);
         exit;
     }
 
@@ -420,7 +427,8 @@ if ($action === 'import') {
             $code = 'CNS-' . uniqid();
         }
 
-        $category  = isset($colMap['category']) && trim($row[$colMap['category']] ?? '') !== '' ? trim($row[$colMap['category']]) : 'Consumable';
+        $itemCategory = isset($colMap['item_category']) ? trim($row[$colMap['item_category']] ?? '') : '';
+        $category     = isset($colMap['category']) && trim($row[$colMap['category']] ?? '') !== '' ? trim($row[$colMap['category']]) : 'Consumable';
         $uom       = isset($colMap['uom']) && trim($row[$colMap['uom']] ?? '') !== '' ? trim($row[$colMap['uom']]) : 'Nos';
         $minLevel  = isset($colMap['reorder']) && is_numeric($row[$colMap['reorder']] ?? '') ? floatval($row[$colMap['reorder']]) : 0;
         $supplier  = isset($colMap['supplier']) ? trim($row[$colMap['supplier']] ?? '') : '';
@@ -431,12 +439,12 @@ if ($action === 'import') {
 
         $chk = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_consumables] WHERE consumable_code = ?", [$code]);
         if ($chk && sqlsrv_has_rows($chk)) {
-            $upSql = "UPDATE [dbo].[ve_consumables] SET consumable_name = ?, category = ?, uom = ?, min_reorder_level = ?, supplier = ?, make_model = ?, customer_code = ?, status = ?, remarks = ?, updated_at = GETDATE() WHERE consumable_code = ?";
-            sqlsrv_query($conn, $upSql, [$name, $category, $uom, $minLevel, $supplier, $makeModel, $customer, $status, $remarks, $code]);
+            $upSql = "UPDATE [dbo].[ve_consumables] SET consumable_name = ?, item_category = ?, category = ?, uom = ?, min_reorder_level = ?, supplier = ?, make_model = ?, customer_code = ?, status = ?, remarks = ?, updated_at = GETDATE() WHERE consumable_code = ?";
+            sqlsrv_query($conn, $upSql, [$name, $itemCategory, $category, $uom, $minLevel, $supplier, $makeModel, $customer, $status, $remarks, $code]);
             $updated++;
         } else {
-            $insSql = "INSERT INTO [dbo].[ve_consumables] (consumable_code, consumable_name, category, uom, min_reorder_level, supplier, make_model, customer_code, status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-            sqlsrv_query($conn, $insSql, [$code, $name, $category, $uom, $minLevel, $supplier, $makeModel, $customer, $status, $remarks]);
+            $insSql = "INSERT INTO [dbo].[ve_consumables] (consumable_code, consumable_name, item_category, category, uom, min_reorder_level, supplier, make_model, customer_code, status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            sqlsrv_query($conn, $insSql, [$code, $name, $itemCategory, $category, $uom, $minLevel, $supplier, $makeModel, $customer, $status, $remarks]);
             $inserted++;
         }
     }

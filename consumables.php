@@ -29,7 +29,7 @@ $activePct      = $totalItems > 0 ? round(($activeItems / $totalItems) * 100) : 
 // 2. Fetch all real consumables from MSSQL
 $itemsSql = "
     SELECT 
-        c.id, c.consumable_code, c.consumable_name, c.category, c.uom,
+        c.id, c.consumable_code, c.consumable_name, c.item_category, c.category, c.uom,
         ISNULL(c.min_reorder_level, 0) AS min_reorder_level,
         c.supplier, c.make_model,
         c.customer_code, c.status, c.remarks,
@@ -259,7 +259,8 @@ include_once 'viros_includes/viros_header.php';
                                 </th>
                                 <th style="width: 38px; text-align: center;">#</th>
                                 <th>Item ID</th>
-                                <th>Description</th>
+                                <th>Item Name</th>
+                                <th>Item Category</th>
                                 <th>Category</th>
                                 <th>UOM</th>
                                 <th>Min Level</th>
@@ -273,7 +274,7 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="consumablesTableBody">
                             <?php if (empty($consumables)): ?>
                                 <tr id="emptyConsumableRow">
-                                    <td colspan="12" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
+                                    <td colspan="13" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
                                         No consumable records found. Click <strong>"Add Consumable / Components"</strong> to register consumables, components, solder paste, or flux.
                                     </td>
                                 </tr>
@@ -291,6 +292,9 @@ include_once 'viros_includes/viros_header.php';
                                         <td><span class="cust-code-text" style="font-family: monospace; font-size: 11px;"><?= htmlspecialchars($item['consumable_code']) ?></span></td>
                                         <td>
                                             <a href="#view" class="cns-item-name" style="font-weight: 600; color: #0f172a; text-decoration: none;"><?= htmlspecialchars($item['consumable_name']) ?></a>
+                                        </td>
+                                        <td>
+                                            <span style="font-size: 11px; color: #334155;"><?= htmlspecialchars($item['item_category'] ?? '-') ?: '-' ?></span>
                                         </td>
                                         <td>
                                             <span class="cust-badge" style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; font-size: 10px; padding: 1px 6px;">
@@ -390,8 +394,29 @@ include_once 'viros_includes/viros_header.php';
                     </div>
 
                     <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="cnsName">Description <span class="req">*</span></label>
+                        <label class="cust-form-label" for="cnsName">Item Name <span class="req">*</span></label>
                         <input type="text" class="cust-form-input" id="cnsName" name="cnsName" placeholder="e.g. Solder Paste SAC305 Lead-Free Type 4" required>
+                    </div>
+
+                    <div class="cust-form-group full-width">
+                        <label class="cust-form-label" for="cnsItemCategory">Item Category</label>
+                        <input type="text" class="cust-form-input" id="cnsItemCategory" name="cnsItemCategory" list="cnsItemCategoryList" placeholder="e.g. Resistor, Capacitor, IC, Solder Paste, Flux, IPA">
+                        <datalist id="cnsItemCategoryList">
+                            <option value="Resistor">
+                            <option value="Capacitor">
+                            <option value="Inductor">
+                            <option value="Diode / Transistor">
+                            <option value="IC / Microcontroller">
+                            <option value="Connector">
+                            <option value="PCB">
+                            <option value="Solder Paste">
+                            <option value="Solder Wire / Bar">
+                            <option value="Flux & Activators">
+                            <option value="Adhesive / Epoxy">
+                            <option value="Cleaning / IPA">
+                            <option value="Stencil / Tooling">
+                            <option value="Packaging / ESD">
+                        </datalist>
                     </div>
 
                     <div class="cust-form-row">
@@ -472,8 +497,8 @@ include_once 'viros_includes/viros_header.php';
                     </div>
 
                     <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="cnsRemarks">Internal Instructions / Specifications</label>
-                        <textarea class="cust-form-textarea" id="cnsRemarks" name="cnsRemarks" placeholder="Alloy composition, manufacturer part number, handling guidelines..."></textarea>
+                        <label class="cust-form-label" for="cnsRemarks">Description</label>
+                        <textarea class="cust-form-textarea" id="cnsRemarks" name="cnsRemarks" placeholder="Enter item description, specifications, or handling guidelines..."></textarea>
                     </div>
                 </div>
             </form>
@@ -519,8 +544,12 @@ include_once 'viros_includes/viros_header.php';
                             <span class="cust-view-txt" id="prevStatus">-</span>
                         </div>
                         <div class="cust-view-cell full-span">
-                            <span class="cust-view-lbl">Description</span>
+                            <span class="cust-view-lbl">Item Name</span>
                             <span class="cust-view-txt" id="prevName" style="font-weight: 600;">-</span>
+                        </div>
+                        <div class="cust-view-cell">
+                            <span class="cust-view-lbl">Item Category</span>
+                            <span class="cust-view-txt" id="prevItemCategory">-</span>
                         </div>
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Category</span>
@@ -631,7 +660,8 @@ include_once 'viros_includes/viros_header.php';
                             </thead>
                             <tbody>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Item ID</td><td style="padding: 4px 6px; font-family: monospace;">CNS-001, CMP-001 (Unique; auto-generated if blank)</td></tr>
-                                <tr><td style="padding: 4px 6px; font-weight: 600;">Description *</td><td style="padding: 4px 6px;">e.g. Solder Paste SAC305 / SMD Resistor 10K 0603</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Item Name *</td><td style="padding: 4px 6px;">e.g. Solder Paste SAC305 / SMD Resistor 10K 0603</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Item Category</td><td style="padding: 4px 6px;">e.g. Resistor, Capacitor, IC, Connector, Solder Paste, Flux</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Category *</td><td style="padding: 4px 6px; font-family: monospace;">Consumable | Component</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">UOM *</td><td style="padding: 4px 6px; font-family: monospace;">Nos, Pcs, Set, Pair, Dozen, Kg, Grams, Mg, Ltr, Ml, Mtr, Cm, Mm, Ft, Roll, Reel, Tube, Spool, Bottle, Jar, Can, Drum, Box, Pack, Pouch, Bag, Carton, Tray, Strip, Sheet, Sqm, Sqft</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Min Level (reorder point)</td><td style="padding: 4px 6px; font-family: monospace;">Number (e.g. 10, 500, 2.5)</td></tr>
@@ -639,7 +669,7 @@ include_once 'viros_includes/viros_header.php';
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Make/Model</td><td style="padding: 4px 6px; font-family: monospace;">e.g. OM-338 / RC0603FR-0710KL</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Customer Code</td><td style="padding: 4px 6px; font-family: monospace;">ALL (General) or Customer Code (e.g. CUST-001)</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Status</td><td style="padding: 4px 6px; font-family: monospace;">active | inactive</td></tr>
-                                <tr><td style="padding: 4px 6px; font-weight: 600;">Remarks</td><td style="padding: 4px 6px;">Optional notes / storage instructions</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Description</td><td style="padding: 4px 6px;">Optional item description / storage instructions</td></tr>
                             </tbody>
                         </table>
                     </div>
