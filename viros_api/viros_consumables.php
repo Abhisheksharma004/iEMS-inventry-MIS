@@ -49,6 +49,8 @@ if ($action === 'list') {
     $sql = "
         SELECT 
             c.id, c.consumable_code, c.consumable_name, c.category, c.uom,
+            ISNULL(c.min_reorder_level, 0) AS min_reorder_level,
+            c.supplier, c.make_model,
             c.customer_code, c.status, c.remarks,
             CONVERT(VARCHAR(19), c.created_at, 120) AS created_at,
             CONVERT(VARCHAR(19), c.updated_at, 120) AS updated_at,
@@ -122,6 +124,9 @@ if ($action === 'save') {
         exit;
     }
     $uom          = trim($_POST['uom'] ?? $_POST['cnsUom'] ?? 'Kg');
+    $minLevel     = floatval($_POST['min_reorder_level'] ?? $_POST['cnsMinLevel'] ?? 0);
+    $supplier     = trim($_POST['supplier'] ?? $_POST['cnsSupplier'] ?? '');
+    $makeModel    = trim($_POST['make_model'] ?? $_POST['cnsMakeModel'] ?? '');
     $customerCode = trim($_POST['customer_code'] ?? $_POST['cnsCustomerCode'] ?? 'ALL');
     $status       = strtolower(trim($_POST['status'] ?? $_POST['cnsStatus'] ?? 'active'));
     $remarks      = trim($_POST['remarks'] ?? $_POST['cnsRemarks'] ?? '');
@@ -131,46 +136,50 @@ if ($action === 'save') {
         $dupStmt = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_consumables] WHERE consumable_code = ? AND id <> ?", [$code, $id]);
         if ($dupStmt && sqlsrv_has_rows($dupStmt)) {
             http_response_code(400);
-            echo json_encode(['status' => false, 'message' => "Consumable Code {$code} already exists."]);
+            echo json_encode(['status' => false, 'message' => "Item ID {$code} already exists."]);
             exit;
         }
 
         $upSql = "
             UPDATE [dbo].[ve_consumables] SET
-                consumable_code = ?, consumable_name = ?, category = ?, uom = ?, customer_code = ?,
-                status = ?, remarks = ?, updated_at = GETDATE()
+                consumable_code = ?, consumable_name = ?, category = ?, uom = ?,
+                min_reorder_level = ?, supplier = ?, make_model = ?,
+                customer_code = ?, status = ?, remarks = ?, updated_at = GETDATE()
             WHERE id = ?
         ";
         $upParams = [
-            $code, $name, $category, $uom, $customerCode,
-            $status, $remarks, $id
+            $code, $name, $category, $uom,
+            $minLevel, $supplier, $makeModel,
+            $customerCode, $status, $remarks, $id
         ];
         $stmt = sqlsrv_query($conn, $upSql, $upParams);
         if ($stmt === false) {
             http_response_code(500);
-            echo json_encode(['status' => false, 'message' => 'Failed to update consumable.', 'errors' => sqlsrv_errors()]);
+            echo json_encode(['status' => false, 'message' => 'Failed to update item.', 'errors' => sqlsrv_errors()]);
             exit;
         }
-        echo json_encode(['status' => true, 'action' => 'update', 'message' => "Consumable {$code} updated successfully.", 'consumable_code' => $code]);
+        echo json_encode(['status' => true, 'action' => 'update', 'message' => "Item {$code} updated successfully.", 'consumable_code' => $code]);
     } else {
         // Add mode: duplicate check by code (do NOT update existing record)
         $checkSql = "SELECT id FROM [dbo].[ve_consumables] WHERE consumable_code = ?";
         $checkStmt = sqlsrv_query($conn, $checkSql, [$code]);
         if ($checkStmt && sqlsrv_has_rows($checkStmt)) {
             http_response_code(400);
-            echo json_encode(['status' => false, 'message' => "Duplicate Consumable Code: {$code} already exists."]);
+            echo json_encode(['status' => false, 'message' => "Duplicate Item ID: {$code} already exists."]);
             exit;
         }
 
         $insSql = "
             INSERT INTO [dbo].[ve_consumables] (
-                consumable_code, consumable_name, category, uom, customer_code,
-                status, remarks
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                consumable_code, consumable_name, category, uom,
+                min_reorder_level, supplier, make_model,
+                customer_code, status, remarks
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ";
         $insParams = [
-            $code, $name, $category, $uom, $customerCode,
-            $status, $remarks
+            $code, $name, $category, $uom,
+            $minLevel, $supplier, $makeModel,
+            $customerCode, $status, $remarks
         ];
         $stmt = sqlsrv_query($conn, $insSql, $insParams);
         if ($stmt === false) {
@@ -274,42 +283,68 @@ if ($action === 'sample_csv') {
     fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF));
 
     fputcsv($output, [
-        'Consumable Code',
-        'Consumable Name',
+        'Item ID',
+        'Description',
         'Category',
         'UOM',
+        'Min Level (reorder point)',
+        'Supplier',
+        'Make/Model',
         'Customer Code',
-        'Min Reorder Level',
-        'Storage Condition',
-        'Shelf Life Days',
         'Status',
         'Remarks'
     ]);
 
     fputcsv($output, [
-        'CNS-SLP-010',
+        'CNS-001',
         'Solder Paste Sn63/Pb37 Water Washable',
         'Consumable',
         'Kg',
+        '10',
+        'Alpha Assembly',
+        'OM-338',
         'ALL',
-        '10.00',
-        'Refrigerated (2-8°C)',
-        '180',
         'active',
         'For high speed jet dispensing'
     ]);
 
     fputcsv($output, [
-        'CNS-FLX-010',
+        'CNS-002',
         'Halide-Free RMA Paste Flux Tacky',
-        'Flux & Activators',
+        'Consumable',
         'Tube',
+        '20',
+        'Indium Corp',
+        'TACFlux-020B',
         'ALL',
-        '20.00',
-        'Room Temp',
-        '365',
         'active',
         'For BGA rework and manual soldering'
+    ]);
+
+    fputcsv($output, [
+        'CMP-001',
+        'SMD Resistor 10K Ohm 0603 1%',
+        'Component',
+        'Nos',
+        '500',
+        'Yageo / Mouser',
+        'RC0603FR-0710KL',
+        'ALL',
+        'active',
+        'Standard 0603 resistor'
+    ]);
+
+    fputcsv($output, [
+        'CMP-002',
+        'SMD MLCC Capacitor 100nF 50V X7R 0603',
+        'Component',
+        'Reel',
+        '5',
+        'Murata / DigiKey',
+        'GRM188R71H104KA93D',
+        'ALL',
+        'active',
+        '4000 pcs per reel'
     ]);
 
     fclose($output);
@@ -320,14 +355,14 @@ if ($action === 'sample_csv') {
 // 8. POST: Import Consumables via CSV
 // --------------------------------------------------------------------------
 if ($action === 'import') {
-    if (empty($_FILES['file']['tmp_name'])) {
+    $uploadFile = $_FILES['file'] ?? $_FILES['csv_file'] ?? null;
+    if (empty($uploadFile['tmp_name'])) {
         http_response_code(400);
         echo json_encode(['status' => false, 'message' => 'Please upload a valid CSV file.']);
         exit;
     }
 
-    $file = $_FILES['file'];
-    $tmpName = $file['tmp_name'];
+    $tmpName = $uploadFile['tmp_name'];
     $handle = fopen($tmpName, 'r');
     if ($handle === false) {
         http_response_code(500);
@@ -348,23 +383,23 @@ if ($action === 'import') {
 
     $colMap = [];
     foreach ($rawHeaders as $idx => $header) {
-        $clean = strtolower(trim(str_replace([' ', '_', '-', '/', '.'], '', $header)));
-        if (in_array($clean, ['consumablecode', 'code', 'cnscode', 'itemcode'])) $colMap['code'] = $idx;
-        elseif (in_array($clean, ['consumablename', 'name', 'itemname', 'chemicalname'])) $colMap['name'] = $idx;
+        $clean = strtolower(trim(str_replace([' ', '_', '-', '/', '.', '(', ')'], '', $header)));
+        if (in_array($clean, ['itemid', 'consumablecode', 'code', 'cnscode', 'itemcode'])) $colMap['code'] = $idx;
+        elseif (in_array($clean, ['description', 'itemdescription', 'consumablename', 'name', 'itemname', 'chemicalname'])) $colMap['name'] = $idx;
         elseif (in_array($clean, ['category', 'type'])) $colMap['category'] = $idx;
         elseif (in_array($clean, ['uom', 'unit', 'measure'])) $colMap['uom'] = $idx;
+        elseif (in_array($clean, ['minlevelreorderpoint', 'minlevel', 'minreorderlevel', 'minreorder', 'reorderlevel', 'reorderpoint'])) $colMap['reorder'] = $idx;
+        elseif (in_array($clean, ['supplier', 'vendor', 'suppliername'])) $colMap['supplier'] = $idx;
+        elseif (in_array($clean, ['makemodel', 'make', 'model', 'mpn', 'brand'])) $colMap['makemodel'] = $idx;
         elseif (in_array($clean, ['customercode', 'customer', 'custcode'])) $colMap['customer'] = $idx;
-        elseif (in_array($clean, ['minreorderlevel', 'minreorder', 'reorderlevel'])) $colMap['reorder'] = $idx;
-        elseif (in_array($clean, ['storagecondition', 'storage', 'temp'])) $colMap['storage'] = $idx;
-        elseif (in_array($clean, ['shelflifedays', 'shelflife', 'expiry'])) $colMap['shelflife'] = $idx;
         elseif (in_array($clean, ['status'])) $colMap['status'] = $idx;
-        elseif (in_array($clean, ['remarks', 'notes', 'description'])) $colMap['remarks'] = $idx;
+        elseif (in_array($clean, ['remarks', 'notes'])) $colMap['remarks'] = $idx;
     }
 
     if (!isset($colMap['name'])) {
         fclose($handle);
         http_response_code(400);
-        echo json_encode(['status' => false, 'message' => 'Required column "Consumable Name" not found in CSV header.']);
+        echo json_encode(['status' => false, 'message' => 'Required column "Description" (or "Consumable Name") not found in CSV header.']);
         exit;
     }
 
@@ -385,20 +420,23 @@ if ($action === 'import') {
             $code = 'CNS-' . uniqid();
         }
 
-        $category = isset($colMap['category']) ? trim($row[$colMap['category']] ?? 'Consumable') : 'Consumable';
-        $uom = isset($colMap['uom']) ? trim($row[$colMap['uom']] ?? 'Kg') : 'Kg';
-        $customer = isset($colMap['customer']) ? trim($row[$colMap['customer']] ?? 'ALL') : 'ALL';
-        $status = isset($colMap['status']) ? strtolower(trim($row[$colMap['status']] ?? 'active')) : 'active';
-        $remarks = isset($colMap['remarks']) ? trim($row[$colMap['remarks']] ?? '') : '';
+        $category  = isset($colMap['category']) && trim($row[$colMap['category']] ?? '') !== '' ? trim($row[$colMap['category']]) : 'Consumable';
+        $uom       = isset($colMap['uom']) && trim($row[$colMap['uom']] ?? '') !== '' ? trim($row[$colMap['uom']]) : 'Nos';
+        $minLevel  = isset($colMap['reorder']) && is_numeric($row[$colMap['reorder']] ?? '') ? floatval($row[$colMap['reorder']]) : 0;
+        $supplier  = isset($colMap['supplier']) ? trim($row[$colMap['supplier']] ?? '') : '';
+        $makeModel = isset($colMap['makemodel']) ? trim($row[$colMap['makemodel']] ?? '') : '';
+        $customer  = isset($colMap['customer']) && trim($row[$colMap['customer']] ?? '') !== '' ? trim($row[$colMap['customer']]) : 'ALL';
+        $status    = isset($colMap['status']) && trim($row[$colMap['status']] ?? '') !== '' ? strtolower(trim($row[$colMap['status']])) : 'active';
+        $remarks   = isset($colMap['remarks']) ? trim($row[$colMap['remarks']] ?? '') : '';
 
         $chk = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_consumables] WHERE consumable_code = ?", [$code]);
         if ($chk && sqlsrv_has_rows($chk)) {
-            $upSql = "UPDATE [dbo].[ve_consumables] SET consumable_name = ?, category = ?, uom = ?, customer_code = ?, status = ?, remarks = ?, updated_at = GETDATE() WHERE consumable_code = ?";
-            sqlsrv_query($conn, $upSql, [$name, $category, $uom, $customer, $status, $remarks, $code]);
+            $upSql = "UPDATE [dbo].[ve_consumables] SET consumable_name = ?, category = ?, uom = ?, min_reorder_level = ?, supplier = ?, make_model = ?, customer_code = ?, status = ?, remarks = ?, updated_at = GETDATE() WHERE consumable_code = ?";
+            sqlsrv_query($conn, $upSql, [$name, $category, $uom, $minLevel, $supplier, $makeModel, $customer, $status, $remarks, $code]);
             $updated++;
         } else {
-            $insSql = "INSERT INTO [dbo].[ve_consumables] (consumable_code, consumable_name, category, uom, customer_code, status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?)";
-            sqlsrv_query($conn, $insSql, [$code, $name, $category, $uom, $customer, $status, $remarks]);
+            $insSql = "INSERT INTO [dbo].[ve_consumables] (consumable_code, consumable_name, category, uom, min_reorder_level, supplier, make_model, customer_code, status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            sqlsrv_query($conn, $insSql, [$code, $name, $category, $uom, $minLevel, $supplier, $makeModel, $customer, $status, $remarks]);
             $inserted++;
         }
     }

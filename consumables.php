@@ -30,6 +30,8 @@ $activePct      = $totalItems > 0 ? round(($activeItems / $totalItems) * 100) : 
 $itemsSql = "
     SELECT 
         c.id, c.consumable_code, c.consumable_name, c.category, c.uom,
+        ISNULL(c.min_reorder_level, 0) AS min_reorder_level,
+        c.supplier, c.make_model,
         c.customer_code, c.status, c.remarks,
         CONVERT(VARCHAR(10), c.created_at, 120) AS created_date,
         CASE WHEN c.customer_code = 'ALL' THEN 'Company Owned / General' ELSE cust.customer_name END AS customer_display
@@ -256,10 +258,13 @@ include_once 'viros_includes/viros_header.php';
                                     <input type="checkbox" class="cust-checkbox" id="selectAllConsumables" aria-label="Select all rows">
                                 </th>
                                 <th style="width: 38px; text-align: center;">#</th>
-                                <th>Item Code</th>
-                                <th>Consumable / Components</th>
+                                <th>Item ID</th>
+                                <th>Description</th>
                                 <th>Category</th>
                                 <th>UOM</th>
+                                <th>Min Level</th>
+                                <th>Supplier</th>
+                                <th>Make/Model</th>
                                 <th>Customer Link</th>
                                 <th>Status</th>
                                 <th style="text-align: right; width: 80px;">Actions</th>
@@ -268,7 +273,7 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="consumablesTableBody">
                             <?php if (empty($consumables)): ?>
                                 <tr id="emptyConsumableRow">
-                                    <td colspan="9" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
+                                    <td colspan="12" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
                                         No consumable records found. Click <strong>"Add Consumable / Components"</strong> to register consumables, components, solder paste, or flux.
                                     </td>
                                 </tr>
@@ -294,6 +299,15 @@ include_once 'viros_includes/viros_header.php';
                                         </td>
                                         <td>
                                             <span style="font-weight: 600; font-family: monospace; font-size: 11.5px;"><?= htmlspecialchars($item['uom']) ?></span>
+                                        </td>
+                                        <td>
+                                            <span style="font-family: monospace; font-size: 11px; color: #0f172a; font-weight: 600;"><?= rtrim(rtrim(number_format((float)($item['min_reorder_level'] ?? 0), 2, '.', ''), '0'), '.') ?></span>
+                                        </td>
+                                        <td>
+                                            <span style="font-size: 11px; color: #334155;"><?= htmlspecialchars($item['supplier'] ?? '-') ?: '-' ?></span>
+                                        </td>
+                                        <td>
+                                            <span style="font-size: 11px; color: #334155; font-family: monospace;"><?= htmlspecialchars($item['make_model'] ?? '-') ?: '-' ?></span>
                                         </td>
                                         <td>
                                             <?php if ($item['customer_code'] === 'ALL'): ?>
@@ -362,7 +376,7 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-block-header">General Consumable / Components Information</div>
                     <div class="cust-form-row">
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="cnsCode">Consumable / Components Code</label>
+                            <label class="cust-form-label" for="cnsCode">Item ID</label>
                             <input type="text" class="cust-form-input" id="cnsCode" name="cnsCode" value="<?= htmlspecialchars($nextCode) ?>" placeholder="e.g. CNS-SLP-001">
                         </div>
                         <div class="cust-form-group">
@@ -376,7 +390,7 @@ include_once 'viros_includes/viros_header.php';
                     </div>
 
                     <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="cnsName">Consumable / Components Name <span class="req">*</span></label>
+                        <label class="cust-form-label" for="cnsName">Description <span class="req">*</span></label>
                         <input type="text" class="cust-form-input" id="cnsName" name="cnsName" placeholder="e.g. Solder Paste SAC305 Lead-Free Type 4" required>
                     </div>
 
@@ -384,23 +398,65 @@ include_once 'viros_includes/viros_header.php';
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="cnsUom">Unit of Measure (UOM) <span class="req">*</span></label>
                             <select class="cust-form-select" id="cnsUom" name="cnsUom">
+                                <option value="Nos">Nos (Numbers / Units)</option>
+                                <option value="Pcs">Pcs (Pieces)</option>
+                                <option value="Set">Set</option>
+                                <option value="Pair">Pair</option>
                                 <option value="Kg">Kg (Kilograms)</option>
+                                <option value="Grams">Grams (g)</option>
+                                <option value="Mg">Mg (Milligrams)</option>
                                 <option value="Ltr">Ltr (Liters)</option>
-                                <option value="Nos">Nos (Units/Bottles)</option>
-                                <option value="Tube">Tube (Syringe)</option>
-                                <option value="Grams">Grams</option>
                                 <option value="Ml">Ml (Milliliters)</option>
+                                <option value="Mtr">Mtr (Meters)</option>
+                                <option value="Cm">Cm (Centimeters)</option>
+                                <option value="Mm">Mm (Millimeters)</option>
+                                <option value="Ft">Ft (Feet)</option>
+                                <option value="Roll">Roll</option>
+                                <option value="Reel">Reel</option>
+                                <option value="Tube">Tube (Syringe)</option>
+                                <option value="Spool">Spool</option>
+                                <option value="Bottle">Bottle</option>
+                                <option value="Jar">Jar</option>
+                                <option value="Can">Can / Tin</option>
+                                <option value="Drum">Drum</option>
+                                <option value="Box">Box</option>
+                                <option value="Pack">Pack / Packet</option>
+                                <option value="Pouch">Pouch</option>
+                                <option value="Bag">Bag</option>
+                                <option value="Carton">Carton</option>
+                                <option value="Tray">Tray</option>
+                                <option value="Strip">Strip</option>
+                                <option value="Sheet">Sheet</option>
+                                <option value="Sqm">Sqm (Square Meters)</option>
+                                <option value="Sqft">Sqft (Square Feet)</option>
+                                <option value="Dozen">Dozen</option>
                             </select>
                         </div>
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="cnsCustomerCode">Customer Ownership</label>
-                            <select class="cust-form-select" id="cnsCustomerCode" name="cnsCustomerCode">
-                                <option value="ALL">Company Owned / General (All Customers)</option>
-                                <?php foreach ($customerList as $cust): ?>
-                                    <option value="<?= htmlspecialchars($cust['customer_code']) ?>"><?= htmlspecialchars($cust['customer_name']) ?> (<?= htmlspecialchars($cust['customer_code']) ?>)</option>
-                                <?php endforeach; ?>
-                            </select>
+                            <label class="cust-form-label" for="cnsMinLevel">Min Level (Reorder Point)</label>
+                            <input type="number" step="0.01" min="0" class="cust-form-input" id="cnsMinLevel" name="cnsMinLevel" value="0" placeholder="e.g. 10">
                         </div>
+                    </div>
+
+                    <div class="cust-form-row">
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="cnsSupplier">Supplier</label>
+                            <input type="text" class="cust-form-input" id="cnsSupplier" name="cnsSupplier" placeholder="e.g. Mouser / DigiKey / Alpha">
+                        </div>
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="cnsMakeModel">Make / Model</label>
+                            <input type="text" class="cust-form-input" id="cnsMakeModel" name="cnsMakeModel" placeholder="e.g. Yageo RC0603 / OM-338">
+                        </div>
+                    </div>
+
+                    <div class="cust-form-group full-width">
+                        <label class="cust-form-label" for="cnsCustomerCode">Customer Ownership</label>
+                        <select class="cust-form-select" id="cnsCustomerCode" name="cnsCustomerCode">
+                            <option value="ALL">Company Owned / General (All Customers)</option>
+                            <?php foreach ($customerList as $cust): ?>
+                                <option value="<?= htmlspecialchars($cust['customer_code']) ?>"><?= htmlspecialchars($cust['customer_name']) ?> (<?= htmlspecialchars($cust['customer_code']) ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                 </div>
 
@@ -455,7 +511,7 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-view-block-header">General Information</div>
                     <div class="cust-view-grid">
                         <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Consumable / Components Code</span>
+                            <span class="cust-view-lbl">Item ID</span>
                             <span class="cust-view-txt" id="prevCode" style="font-family: monospace; font-weight: 600;">-</span>
                         </div>
                         <div class="cust-view-cell">
@@ -463,7 +519,7 @@ include_once 'viros_includes/viros_header.php';
                             <span class="cust-view-txt" id="prevStatus">-</span>
                         </div>
                         <div class="cust-view-cell full-span">
-                            <span class="cust-view-lbl">Consumable / Components Name</span>
+                            <span class="cust-view-lbl">Description</span>
                             <span class="cust-view-txt" id="prevName" style="font-weight: 600;">-</span>
                         </div>
                         <div class="cust-view-cell">
@@ -473,6 +529,18 @@ include_once 'viros_includes/viros_header.php';
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Unit of Measure (UOM)</span>
                             <span class="cust-view-txt" id="prevUom" style="font-family: monospace; font-weight: 600;">-</span>
+                        </div>
+                        <div class="cust-view-cell">
+                            <span class="cust-view-lbl">Min Level (Reorder Point)</span>
+                            <span class="cust-view-txt" id="prevMinLevel" style="font-family: monospace; font-weight: 600;">0</span>
+                        </div>
+                        <div class="cust-view-cell">
+                            <span class="cust-view-lbl">Supplier</span>
+                            <span class="cust-view-txt" id="prevSupplier">-</span>
+                        </div>
+                        <div class="cust-view-cell full-span">
+                            <span class="cust-view-lbl">Make / Model</span>
+                            <span class="cust-view-txt" id="prevMakeModel" style="font-family: monospace;">-</span>
                         </div>
                     </div>
                 </div>
@@ -549,11 +617,33 @@ include_once 'viros_includes/viros_header.php';
                 </div>
 
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Template &amp; Instructions</div>
+                    <div class="cust-form-block-header">Template &amp; Field Value Guide</div>
                     <div style="font-size: 11px; color: #475569; line-height: 1.4;">
-                        Download sample CSV template to ensure column headers match system expectations (Consumable Code, Name, Category, UOM, Storage, Shelf Life).
+                        Download the sample CSV template and match exact spellings below to avoid validation or mapping mistakes:
                     </div>
-                    <div style="margin-top: 8px;">
+                    <div style="margin-top: 8px; border: 1px solid #e2e8f0; border-radius: 4px; overflow: hidden;">
+                        <table class="cust-table" style="font-size: 10px; margin: 0;">
+                            <thead>
+                                <tr style="background: #f8fafc;">
+                                    <th style="padding: 5px 6px;">CSV Column</th>
+                                    <th style="padding: 5px 6px;">Allowed Values / Example</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Item ID</td><td style="padding: 4px 6px; font-family: monospace;">CNS-001, CMP-001 (Unique; auto-generated if blank)</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Description *</td><td style="padding: 4px 6px;">e.g. Solder Paste SAC305 / SMD Resistor 10K 0603</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Category *</td><td style="padding: 4px 6px; font-family: monospace;">Consumable | Component</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">UOM *</td><td style="padding: 4px 6px; font-family: monospace;">Nos, Pcs, Set, Pair, Dozen, Kg, Grams, Mg, Ltr, Ml, Mtr, Cm, Mm, Ft, Roll, Reel, Tube, Spool, Bottle, Jar, Can, Drum, Box, Pack, Pouch, Bag, Carton, Tray, Strip, Sheet, Sqm, Sqft</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Min Level (reorder point)</td><td style="padding: 4px 6px; font-family: monospace;">Number (e.g. 10, 500, 2.5)</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Supplier</td><td style="padding: 4px 6px;">e.g. Alpha Assembly / Mouser / DigiKey</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Make/Model</td><td style="padding: 4px 6px; font-family: monospace;">e.g. OM-338 / RC0603FR-0710KL</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Customer Code</td><td style="padding: 4px 6px; font-family: monospace;">ALL (General) or Customer Code (e.g. CUST-001)</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Status</td><td style="padding: 4px 6px; font-family: monospace;">active | inactive</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Remarks</td><td style="padding: 4px 6px;">Optional notes / storage instructions</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div style="margin-top: 10px;">
                         <a href="viros_api/viros_consumables.php?action=sample_csv" class="cust-btn cust-btn-secondary" id="downloadSampleCsvBtn" download="consumables_import_sample.csv">
                             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                             <span>Download Sample CSV Template</span>

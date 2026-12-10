@@ -164,6 +164,9 @@ document.addEventListener('DOMContentLoaded', function () {
         setVal('cnsName', data.consumable_name);
         setVal('cnsCategory', data.category);
         setVal('cnsUom', data.uom);
+        setVal('cnsMinLevel', data.min_reorder_level !== undefined && data.min_reorder_level !== null ? data.min_reorder_level : 0);
+        setVal('cnsSupplier', data.supplier || '');
+        setVal('cnsMakeModel', data.make_model || '');
         setVal('cnsCustomerCode', data.customer_code || 'ALL');
         setVal('cnsStatus', (data.status || 'active').toLowerCase());
         setVal('cnsRemarks', data.remarks || '');
@@ -196,6 +199,9 @@ document.addEventListener('DOMContentLoaded', function () {
         setTxt('prevName', data.consumable_name);
         setTxt('prevCategory', data.category);
         setTxt('prevUom', data.uom);
+        setTxt('prevMinLevel', data.min_reorder_level !== undefined && data.min_reorder_level !== null ? data.min_reorder_level : '0');
+        setTxt('prevSupplier', data.supplier || '-');
+        setTxt('prevMakeModel', data.make_model || '-');
         setTxt('prevCustomer', data.customer_code === 'ALL' ? 'Company Owned / General' : (data.customer_display || data.customer_code));
         setTxt('prevSummary', data.remarks || 'Standard PCB assembly consumable verified for manufacturing usage.');
 
@@ -495,7 +501,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const exportData = [];
 
         // Headers
-        exportData.push(['Consumable Code', 'Item Name', 'Category', 'UOM', 'Customer Ownership', 'Status', 'Remarks']);
+        exportData.push(['Item ID', 'Description', 'Category', 'UOM', 'Min Level (reorder point)', 'Supplier', 'Make/Model', 'Customer Ownership', 'Status', 'Remarks']);
 
         rows.forEach(tr => {
             if (!tr.dataset.consumable) return;
@@ -508,6 +514,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     d.consumable_name || '',
                     d.category || '',
                     d.uom || '',
+                    d.min_reorder_level ?? 0,
+                    d.supplier || '',
+                    d.make_model || '',
                     d.customer_code === 'ALL' ? 'Company Owned' : (d.customer_display || d.customer_code),
                     d.status || '',
                     (d.remarks || '').replace(/(\r\n|\n|\r)/gm, ' ')
@@ -625,7 +634,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             importStatusBox.style.background = '#ecfdf5';
                             importStatusBox.style.color = '#065f46';
                             importStatusBox.style.border = '1px solid #a7f3d0';
-                            importStatusBox.innerHTML = `<strong>Import Successful!</strong><br>${res.imported} new items inserted, ${res.updated} existing updated.`;
+                            importStatusBox.innerHTML = `<strong>Import Successful!</strong><br>${res.inserted ?? res.imported ?? 0} new items inserted, ${res.updated ?? 0} existing updated.`;
                         }
                         toast(res.message || 'Import completed!', 'success');
                         setTimeout(() => location.reload(), 1200);
