@@ -261,6 +261,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setVal('partCustomerCode', data.customer_code);
         setVal('partNumber', data.part_number);
         setVal('partName', data.part_name);
+        setVal('partMotherboard', data.motherboard_name || '');
         setCheck('partSmtReq', data.smt_required);
         setCheck('partMiReq', data.mi_required);
         setCheck('partApprovalReq', data.approval_required);
@@ -311,6 +312,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 setTxt('prevPartNum', data.part_number);
                 setTxt('prevPartName', data.part_name);
+                setTxt('prevMotherboard', data.motherboard_name || '-');
                 setTxt('prevCustomer', (data.customer_name ? `${data.customer_name} (${data.customer_code})` : data.customer_code));
                 setTxt('prevRemarks', data.remarks || 'Standard PCB production routing.');
 
@@ -689,7 +691,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const exportData = [];
 
         // Headers
-        exportData.push(['Part Number', 'Part Description', 'Customer Code', 'Process Count', 'SMT Required', 'MI Required', 'Status']);
+        exportData.push(['Part Number', 'Part Description', 'Motherboard Name', 'Customer Code', 'Process Count', 'SMT Required', 'MI Required', 'Status']);
 
         rows.forEach(tr => {
             if (!tr.dataset.part) return;
@@ -698,6 +700,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 exportData.push([
                     d.part_number || '',
                     d.part_name || '',
+                    d.motherboard_name || '',
                     d.customer_code || '',
                     d.process_count || '',
                     d.smt_required ? 'Yes' : 'No',

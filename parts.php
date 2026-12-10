@@ -32,7 +32,7 @@ $activePct   = $totalParts > 0 ? round(($activeParts / $totalParts) * 100) : 0;
 // 2. Fetch all real parts from MSSQL
 $itemsSql = "
     SELECT 
-        p.id, p.customer_code, p.part_number, p.part_name,
+        p.id, p.customer_code, p.part_number, p.part_name, p.motherboard_name,
         p.process_count, p.approval_required, p.smt_required,
         p.mi_required, p.status, p.remarks,
         CONVERT(VARCHAR(10), p.created_at, 120) AS created_date,
@@ -274,6 +274,7 @@ include_once 'viros_includes/viros_header.php';
                                 <th style="width: 38px; text-align: center;">#</th>
                                 <th>Part Number</th>
                                 <th>Description / Model</th>
+                                <th>Motherboard Name</th>
                                 <th>Customer</th>
                                 <th>SMT / MI</th>
                                 <th>Process Routing</th>
@@ -284,7 +285,7 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="partsTableBody">
                             <?php if (empty($parts)): ?>
                                 <tr id="emptyPartRow">
-                                    <td colspan="9" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
+                                    <td colspan="10" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
                                         No part records found. Click <strong>"Add Part Master"</strong> to configure customer PCB assemblies.
                                     </td>
                                 </tr>
@@ -308,6 +309,9 @@ include_once 'viros_includes/viros_header.php';
                                             <?php if (!empty($item['remarks'])): ?>
                                                 <div style="font-size: 10px; color: #64748b; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><?= htmlspecialchars($item['remarks']) ?></div>
                                             <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <span style="font-size: 11px; color: #334155; font-family: monospace;"><?= htmlspecialchars($item['motherboard_name'] ?? '-') ?: '-' ?></span>
                                         </td>
                                         <td>
                                             <span style="font-size: 11px; color: #0f172a; font-weight: 500;"><?= htmlspecialchars($item['customer_name'] ?? $item['customer_code']) ?></span>
@@ -402,9 +406,15 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                     </div>
 
-                    <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="partName">Part Description / Model Name <span class="req">*</span></label>
-                        <input type="text" class="cust-form-input" id="partName" name="part_name" placeholder="e.g. 5kW Solar Inverter Main Control Board" required>
+                    <div class="cust-form-row">
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="partName">Part Description / Model Name <span class="req">*</span></label>
+                            <input type="text" class="cust-form-input" id="partName" name="part_name" placeholder="e.g. 5kW Solar Inverter Main Control Board" required>
+                        </div>
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="partMotherboard">Motherboard Name</label>
+                            <input type="text" class="cust-form-input" id="partMotherboard" name="motherboard_name" placeholder="e.g. CTRL_MB_REV1">
+                        </div>
                     </div>
 
                     <!-- Manufacturing Flags -->
@@ -502,9 +512,13 @@ include_once 'viros_includes/viros_header.php';
                             <span class="cust-view-lbl">Status</span>
                             <span class="cust-view-txt" id="prevStatus">-</span>
                         </div>
-                        <div class="cust-view-cell full-span">
+                        <div class="cust-view-cell">
                             <span class="cust-view-lbl">Part Description / Model</span>
                             <span class="cust-view-txt" id="prevPartName" style="font-weight: 600;">-</span>
+                        </div>
+                        <div class="cust-view-cell">
+                            <span class="cust-view-lbl">Motherboard Name</span>
+                            <span class="cust-view-txt" id="prevMotherboard" style="font-family: monospace;">-</span>
                         </div>
                         <div class="cust-view-cell full-span">
                             <span class="cust-view-lbl">Customer</span>
@@ -598,7 +612,7 @@ include_once 'viros_includes/viros_header.php';
                 <div class="cust-form-block">
                     <div class="cust-form-block-header">Template &amp; Instructions</div>
                     <div style="font-size: 11px; color: #475569; line-height: 1.4;">
-                        Download the sample CSV template — it automatically includes a column for every active ERP Process (`Yes` = link process to part, `No` = do not link).
+                        Download the sample CSV template (`Customer Code`, `Part Number`, `Part Name`, `Motherboard Name`, `SMT Required`, `MI Required`, `Remarks` + one `Yes`/`No` column per active ERP Process).
                     </div>
                     <div style="margin-top: 8px;">
                         <a href="viros_api/viros_parts.php?action=sample_csv" class="cust-btn cust-btn-secondary" id="downloadSampleCsvBtn" download="parts_master_sample.csv">

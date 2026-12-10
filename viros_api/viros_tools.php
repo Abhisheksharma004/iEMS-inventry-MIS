@@ -292,6 +292,9 @@ if ($action === 'import') {
         exit;
     }
 
+    $bom = fread($handle, 3);
+    if ($bom !== "\xEF\xBB\xBF") rewind($handle);
+
     $header = fgetcsv($handle);
     if (!$header) {
         fclose($handle);
@@ -302,15 +305,15 @@ if ($action === 'import') {
     $map = [];
     foreach ($header as $idx => $col) {
         $clean = strtolower(trim(preg_replace('/[^a-zA-Z0-9]/', '', $col)));
-        if (strpos($clean, 'code') !== false) $map['code'] = $idx;
-        elseif (strpos($clean, 'name') !== false) $map['name'] = $idx;
-        elseif (strpos($clean, 'type') !== false) $map['type'] = $idx;
-        elseif (strpos($clean, 'cust') !== false) $map['customer'] = $idx;
+        if (in_array($clean, ['toolcode', 'code', 'toolid'])) $map['code'] = $idx;
+        elseif (in_array($clean, ['toolname', 'name', 'description'])) $map['name'] = $idx;
+        elseif (in_array($clean, ['tooltype', 'type', 'category'])) $map['type'] = $idx;
+        elseif (in_array($clean, ['customercode', 'customer', 'custcode'])) $map['customer'] = $idx;
         elseif (strpos($clean, 'part') !== false) $map['part'] = $idx;
         elseif (strpos($clean, 'rack') !== false || strpos($clean, 'loc') !== false) $map['location'] = $idx;
         elseif (strpos($clean, 'cycle') !== false || strpos($clean, 'max') !== false) $map['max_cycles'] = $idx;
         elseif (strpos($clean, 'owner') !== false) $map['ownership'] = $idx;
-        elseif (strpos($clean, 'stat') !== false) $map['status'] = $idx;
+        elseif ($clean === 'status') $map['status'] = $idx;
         elseif (strpos($clean, 'rem') !== false) $map['remarks'] = $idx;
     }
 
