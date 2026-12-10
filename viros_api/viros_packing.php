@@ -101,11 +101,13 @@ if ($action === 'lookup_pdi') {
         exit;
     }
 
-    // Eligible active BINs (Own/General 'ALL' or Customer-owned)
+    // Eligible active FG BINs (Own/General 'ALL' or Customer-owned)
     $bStmt = sqlsrv_query($conn, "
-        SELECT bin_code, bin_name, bin_type, customer_code, capacity_pcs, current_qty
+        SELECT bin_code, bin_name, bin_type, ISNULL(store_type, 'FG Store') AS store_type, customer_code, capacity_pcs, current_qty
         FROM [dbo].[ve_bins]
-        WHERE status = 'active' AND (customer_code = 'ALL' OR customer_code = ?)
+        WHERE status = 'active'
+          AND ISNULL(store_type, 'FG Store') IN ('FG Store', 'Both')
+          AND (customer_code = 'ALL' OR customer_code = ?)
         ORDER BY bin_code ASC
     ", [$pdi['customer_code']]);
     $bins = [];

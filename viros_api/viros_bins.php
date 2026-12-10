@@ -45,7 +45,7 @@ if ($action === 'next_code') {
 if ($action === 'list') {
     $sql = "
         SELECT 
-            b.id, b.bin_code, b.bin_name, b.bin_type, b.customer_code,
+            b.id, b.bin_code, b.bin_name, b.bin_type, ISNULL(b.store_type, 'FG Store') AS store_type, b.customer_code,
             b.capacity_pcs, b.current_status, b.current_location,
             b.current_part_number, b.current_qty,
             b.status, b.remarks,
@@ -122,6 +122,8 @@ if ($action === 'save') {
     }
 
     $customerCode   = trim($_POST['customer_code'] ?? 'ALL');
+    $storeType      = trim($_POST['store_type'] ?? 'FG Store');
+    if (!in_array($storeType, ['FG Store', 'RM Store', 'Both'])) $storeType = 'FG Store';
     $capacity       = intval($_POST['capacity_pcs'] ?? 50);
     $currentStatus  = trim($_POST['current_status'] ?? 'Available');
     $location       = trim($_POST['current_location'] ?? 'FG Store Bay 1');
@@ -138,14 +140,14 @@ if ($action === 'save') {
     if ($exists) {
         $upSql = "
             UPDATE [dbo].[ve_bins] SET
-                bin_name = ?, bin_type = ?, customer_code = ?,
+                bin_name = ?, bin_type = ?, store_type = ?, customer_code = ?,
                 capacity_pcs = ?, current_status = ?, current_location = ?,
                 current_part_number = ?, current_qty = ?,
                 status = ?, remarks = ?, updated_at = GETDATE()
             WHERE bin_code = ?
         ";
         $upParams = [
-            $name, $type, $customerCode, $capacity, $currentStatus,
+            $name, $type, $storeType, $customerCode, $capacity, $currentStatus,
             $location, $partNumber ?: null, $currentQty, $status, $remarks, $code
         ];
         $stmt = sqlsrv_query($conn, $upSql, $upParams);
@@ -158,12 +160,12 @@ if ($action === 'save') {
     } else {
         $inSql = "
             INSERT INTO [dbo].[ve_bins]
-                (bin_code, bin_name, bin_type, customer_code, capacity_pcs, current_status, current_location, current_part_number, current_qty, status, remarks, created_at, updated_at)
+                (bin_code, bin_name, bin_type, store_type, customer_code, capacity_pcs, current_status, current_location, current_part_number, current_qty, status, remarks, created_at, updated_at)
             VALUES
-                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())
+                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())
         ";
         $inParams = [
-            $code, $name, $type, $customerCode, $capacity, $currentStatus,
+            $code, $name, $type, $storeType, $customerCode, $capacity, $currentStatus,
             $location, $partNumber ?: null, $currentQty, $status, $remarks
         ];
         $stmt = sqlsrv_query($conn, $inSql, $inParams);
@@ -260,9 +262,10 @@ if ($action === 'sample_csv') {
     header('Content-Type: text/csv; charset=UTF-8');
     header('Content-Disposition: attachment; filename="bin_master_sample.csv"');
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['BIN Code', 'BIN Name', 'BIN Type', 'Customer Code', 'Capacity Pcs', 'Current Status', 'Current Location', 'Status', 'Remarks']);
-    fputcsv($out, ['BIN-OWN-010', 'Antistatic ESD Bin Blue #10', 'Own BIN', 'ALL', '50', 'Available', 'FG Store Bay 1', 'active', 'Sample own bin']);
-    fputcsv($out, ['BIN-CUST-010', 'Delta Dedicated Tray #10', 'Customer BIN', 'CUST-001', '40', 'Available', 'Dispatch Bay', 'active', 'Customer owned tray']);
+    fputcsv($out, ['BIN Code', 'BIN Name', 'BIN Type', 'Store Type', 'Customer Code', 'Capacity Pcs', 'Status', 'Remarks']);
+    fputcsv($out, ['BIN-OWN-010', 'Antistatic ESD Bin Blue #10', 'Own BIN', 'FG Store', 'ALL', '50', 'active', 'Sample FG bin']);
+    fputcsv($out, ['BIN-RM-010', 'RM ESD Reel Bin #10', 'Own BIN', 'RM Store', 'ALL', '100', 'active', 'Sample RM bin']);
+    fputcsv($out, ['BIN-CUST-010', 'Delta Dedicated Tray #10', 'Customer BIN', 'FG Store', 'CUST-001', '40', 'active', 'Customer owned tray']);
     fclose($out);
     exit;
 }
@@ -297,6 +300,7 @@ if ($action === 'import') {
         $clean = strtolower(trim(preg_replace('/[^a-zA-Z0-9]/', '', $col)));
         if (strpos($clean, 'code') !== false) $map['code'] = $idx;
         elseif (strpos($clean, 'name') !== false) $map['name'] = $idx;
+        elseif (strpos($clean, 'store') !== false) $map['store'] = $idx;
         elseif (strpos($clean, 'type') !== false) $map['type'] = $idx;
         elseif (strpos($clean, 'cust') !== false) $map['customer'] = $idx;
         elseif (strpos($clean, 'cap') !== false) $map['capacity'] = $idx;
@@ -321,7 +325,9 @@ if ($action === 'import') {
         $name = trim($row[$map['name']] ?? '');
         if (empty($name)) continue;
 
-        $type = isset($map['type']) ? trim($row[$map['type']]) : 'Own BIN';
+        $type  = isset($map['type']) ? trim($row[$map['type']]) : 'Own BIN';
+        $storeRaw = isset($map['store']) ? strtolower(trim($row[$map['store']] ?? '')) : '';
+        $store = ($storeRaw === 'rm store' || $storeRaw === 'rm') ? 'RM Store' : (($storeRaw === 'both') ? 'Both' : 'FG Store');
         $code = isset($map['code']) ? trim($row[$map['code']]) : '';
         if (empty($code)) {
             $prefix = (stripos($type, 'cust') !== false) ? 'BIN-CUST' : 'BIN-OWN';
@@ -338,20 +344,20 @@ if ($action === 'import') {
 
         $cust = isset($map['customer']) ? trim($row[$map['customer']]) : 'ALL';
         $cap  = isset($map['capacity']) ? intval($row[$map['capacity']]) : 50;
-        $cst  = isset($map['current_status']) ? trim($row[$map['current_status']]) : 'Available';
-        $loc  = isset($map['location']) ? trim($row[$map['location']]) : 'FG Store Bay 1';
+        $cst  = isset($map['current_status']) && trim($row[$map['current_status']] ?? '') !== '' ? trim($row[$map['current_status']]) : 'Available';
+        $loc  = isset($map['location']) && trim($row[$map['location']] ?? '') !== '' ? trim($row[$map['location']]) : ($store === 'RM Store' ? 'RM Store Bay 1' : 'FG Store Bay 1');
         $stat = isset($map['status']) ? strtolower(trim($row[$map['status']])) : 'active';
         $rem  = isset($map['remarks']) ? trim($row[$map['remarks']]) : '';
 
         $chSql = "SELECT id FROM [dbo].[ve_bins] WHERE bin_code = ?";
         $chStmt = sqlsrv_query($conn, $chSql, [$code]);
         if ($chStmt && sqlsrv_has_rows($chStmt)) {
-            $up = "UPDATE [dbo].[ve_bins] SET bin_name = ?, bin_type = ?, customer_code = ?, capacity_pcs = ?, current_status = ?, current_location = ?, status = ?, remarks = ?, updated_at = GETDATE() WHERE bin_code = ?";
-            sqlsrv_query($conn, $up, [$name, $type, $cust, $cap, $cst, $loc, $stat, $rem, $code]);
+            $up = "UPDATE [dbo].[ve_bins] SET bin_name = ?, bin_type = ?, store_type = ?, customer_code = ?, capacity_pcs = ?, current_status = ?, current_location = ?, status = ?, remarks = ?, updated_at = GETDATE() WHERE bin_code = ?";
+            sqlsrv_query($conn, $up, [$name, $type, $store, $cust, $cap, $cst, $loc, $stat, $rem, $code]);
             $updated++;
         } else {
-            $in = "INSERT INTO [dbo].[ve_bins] (bin_code, bin_name, bin_type, customer_code, capacity_pcs, current_status, current_location, status, remarks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())";
-            sqlsrv_query($conn, $in, [$code, $name, $type, $cust, $cap, $cst, $loc, $stat, $rem]);
+            $in = "INSERT INTO [dbo].[ve_bins] (bin_code, bin_name, bin_type, store_type, customer_code, capacity_pcs, current_status, current_location, status, remarks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())";
+            sqlsrv_query($conn, $in, [$code, $name, $type, $store, $cust, $cap, $cst, $loc, $stat, $rem]);
             $imported++;
         }
     }

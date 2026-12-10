@@ -25,7 +25,7 @@ $transitBins = (int)($stats['transit_bins'] ?? 0);
 
 // 2. Fetch Active BINs
 $bSql = "
-    SELECT b.*, CONVERT(VARCHAR(16), b.updated_at, 120) AS updated_str,
+    SELECT b.*, ISNULL(b.store_type, 'FG Store') AS store_type, CONVERT(VARCHAR(16), b.updated_at, 120) AS updated_str,
            CASE WHEN b.customer_code = 'ALL' THEN 'Company Owned / General' ELSE c.customer_name END AS customer_display
     FROM [dbo].[ve_bins] b
     LEFT JOIN [dbo].[ve_customers] c ON b.customer_code = c.customer_code
@@ -165,6 +165,7 @@ include_once 'viros_includes/viros_header.php';
                             <tr>
                                 <th>BIN Code</th>
                                 <th>BIN Name</th>
+                                <th>Store Type</th>
                                 <th>Type</th>
                                 <th>Ownership</th>
                                 <th>Current Part</th>
@@ -175,15 +176,17 @@ include_once 'viros_includes/viros_header.php';
                         </thead>
                         <tbody id="binTrackBody">
                             <?php if (empty($binsList)): ?>
-                                <tr class="empty-state-row"><td colspan="8" style="text-align:center;padding:36px;color:#64748b;">No active BINs found in BIN Master.</td></tr>
+                                <tr class="empty-state-row"><td colspan="9" style="text-align:center;padding:36px;color:#64748b;">No active BINs found in BIN Master.</td></tr>
                             <?php else: ?>
                                 <?php foreach ($binsList as $b):
                                     $cst = $b['current_status'] ?? 'Available';
                                     $cstLow = strtolower($cst);
+                                    $stType = $b['store_type'] ?? 'FG Store';
                                     $badgeCls = $cstLow === 'available' ? 'badge-active' : ($cstLow === 'occupied' ? 'badge-neutral' : 'badge-on-hold');
                                     $binJson = htmlspecialchars(json_encode([
                                         'bin_code'    => $b['bin_code'],
                                         'bin_name'    => $b['bin_name'],
+                                        'store_type'  => $stType,
                                         'bin_type'    => $b['bin_type'],
                                         'customer'    => $b['customer_display'],
                                         'part_number' => $b['current_part_number'] ?: '',
@@ -198,6 +201,7 @@ include_once 'viros_includes/viros_header.php';
                                         <span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-weight:700;"><?= htmlspecialchars($b['bin_code']) ?></span>
                                     </td>
                                     <td style="white-space:nowrap;font-weight:500;color:#0f172a;"><?= htmlspecialchars($b['bin_name']) ?></td>
+                                    <td style="white-space:nowrap;"><span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-size:10px;padding:1px 6px;"><?= htmlspecialchars($stType) ?></span></td>
                                     <td style="white-space:nowrap;font-weight:600;"><?= htmlspecialchars($b['bin_type']) ?></td>
                                     <td style="white-space:nowrap;color:#64748b;"><?= htmlspecialchars($b['customer_display']) ?></td>
                                     <td style="white-space:nowrap;font-family:monospace;font-weight:600;">
@@ -345,13 +349,14 @@ include_once 'viros_includes/viros_header.php';
 
         document.getElementById('exportBtn')?.addEventListener('click', () => {
             const rows = Array.from(tableBody?.querySelectorAll('tr:not(.empty-state-row)') || []);
-            const csv = [['BIN Code', 'BIN Name', 'BIN Type', 'Customer', 'Current Part Number', 'Current Qty', 'Capacity', 'Location', 'Status']];
+            const csv = [['BIN Code', 'BIN Name', 'Store Type', 'BIN Type', 'Customer', 'Current Part Number', 'Current Qty', 'Capacity', 'Location', 'Status']];
             rows.forEach(tr => {
                 if (tr.style.display === 'none') return;
                 const d = JSON.parse(tr.dataset.bin || '{}');
                 csv.push([
                     d.bin_code || '',
                     d.bin_name || '',
+                    d.store_type || 'FG Store',
                     d.bin_type || '',
                     d.customer || '',
                     d.part_number || '',

@@ -64,8 +64,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="lbl-info">
                         <div class="row"><strong>BIN:</strong> ${escHtml(b.bin_code)}</div>
                         <div class="row"><strong>Name:</strong> ${escHtml(b.bin_name || '')}</div>
-                        <div class="row"><strong>Type:</strong> ${escHtml(b.bin_type || '')} (${escHtml(b.capacity_pcs || 0)} Pcs)</div>
-                        <div class="row"><strong>Owner:</strong> ${escHtml(owner)}</div>
+                        <div class="row"><strong>Store:</strong> ${escHtml(b.store_type || 'FG Store')} &bull; ${escHtml(b.bin_type || '')}</div>
+                        <div class="row"><strong>Owner:</strong> ${escHtml(owner)} (${escHtml(b.capacity_pcs || 0)} Pcs)</div>
                     </div>
                 </div>
             `;
@@ -111,6 +111,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Filter Elements
     const searchInput = document.getElementById('binSearchInput');
     const typeFilter = document.getElementById('binTypeFilter');
+    const storeFilter = document.getElementById('binStoreFilter');
     const statusFilter = document.getElementById('binStatusFilter');
     const customerFilter = document.getElementById('binCustomerFilter');
     const pageSizeSelect = document.getElementById('pageSizeSelect');
@@ -210,6 +211,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setVal('binCode', data.bin_code);
         setVal('binName', data.bin_name);
         setVal('binType', data.bin_type);
+        setVal('binStoreType', data.store_type || 'FG Store');
         setVal('binCustomerCode', data.customer_code || 'ALL');
         setVal('binCapacity', data.capacity_pcs || 50);
         setVal('binCurrentStatus', data.current_status || 'Available');
@@ -244,6 +246,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setTxt('prevCode', data.bin_code);
         setTxt('prevName', data.bin_name);
         setTxt('prevType', data.bin_type);
+        setTxt('prevStoreType', data.store_type || 'FG Store');
         setTxt('prevCapacity', (data.capacity_pcs || '50') + ' Pcs');
         setTxt('prevLocation', data.current_location + (data.current_part_number ? ` (Loaded: ${data.current_part_number} - ${data.current_qty} pcs)` : ''));
         setTxt('prevOwnership', data.customer_code === 'ALL' ? 'Company Owned / General' : (data.customer_display || data.customer_code));
@@ -552,7 +555,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const exportData = [];
 
         // Headers
-        exportData.push(['BIN Code', 'BIN Name', 'Type', 'Customer Ownership', 'Capacity Pcs', 'Operational Status', 'Location', 'Part Loaded', 'Qty Loaded', 'QR Identifier', 'Status']);
+        exportData.push(['BIN Code', 'BIN Name', 'Store Type', 'Type', 'Customer Ownership', 'Capacity Pcs', 'Operational Status', 'Location', 'Part Loaded', 'Qty Loaded', 'QR Identifier', 'Status']);
 
         rows.forEach(tr => {
             if (!tr.dataset.bin) return;
@@ -561,6 +564,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 exportData.push([
                     d.bin_code || '',
                     d.bin_name || '',
+                    d.store_type || 'FG Store',
                     d.bin_type || '',
                     d.customer_code === 'ALL' ? 'Company Owned' : (d.customer_display || d.customer_code),
                     d.capacity_pcs || '',
@@ -720,6 +724,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!tableBody) return;
         const query = (searchInput?.value || '').trim().toLowerCase();
         const type  = (typeFilter?.value || '').trim().toLowerCase();
+        const store = (storeFilter?.value || '').trim().toLowerCase();
         const cst   = (statusFilter?.value || '').trim().toLowerCase();
         const cust  = (customerFilter?.value || '').trim().toLowerCase();
 
@@ -728,6 +733,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         rows.forEach(tr => {
             const rowType   = (tr.dataset.type || '').toLowerCase();
+            const rowStore  = (tr.dataset.store || '').toLowerCase();
             const rowCst    = (tr.dataset.cstatus || '').toLowerCase();
             const rowCust   = (tr.dataset.customer || '').toLowerCase();
             const textContent = tr.textContent.toLowerCase();
@@ -735,6 +741,7 @@ document.addEventListener('DOMContentLoaded', function () {
             let match = true;
             if (query && !textContent.includes(query)) match = false;
             if (type && rowType !== type) match = false;
+            if (store && rowStore !== store) match = false;
             if (cst && rowCst !== cst) match = false;
             if (cust && rowCust !== cust) match = false;
 
@@ -842,6 +849,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (searchInput) searchInput.addEventListener('input', () => { currentPage = 1; filterRows(); });
     if (typeFilter) typeFilter.addEventListener('change', () => { currentPage = 1; filterRows(); });
+    if (storeFilter) storeFilter.addEventListener('change', () => { currentPage = 1; filterRows(); });
     if (statusFilter) statusFilter.addEventListener('change', () => { currentPage = 1; filterRows(); });
     if (customerFilter) customerFilter.addEventListener('change', () => { currentPage = 1; filterRows(); });
     if (pageSizeSelect) pageSizeSelect.addEventListener('change', () => { currentPage = 1; filterRows(); });
@@ -850,6 +858,7 @@ document.addEventListener('DOMContentLoaded', function () {
         resetFiltersBtn.addEventListener('click', function () {
             if (searchInput) searchInput.value = '';
             if (typeFilter) typeFilter.value = '';
+            if (storeFilter) storeFilter.value = '';
             if (statusFilter) statusFilter.value = '';
             if (customerFilter) customerFilter.value = '';
             if (pageSizeSelect) pageSizeSelect.value = '10';

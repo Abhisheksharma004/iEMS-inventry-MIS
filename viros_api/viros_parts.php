@@ -339,22 +339,19 @@ if ($action === 'sample_csv') {
     $out = fopen('php://output', 'w');
     fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
-    $headers = ['Customer Code', 'Part Number', 'Part Name', 'Motherboard Name', 'BOM Version', 'Process Count', 'SMT Required', 'MI Required', 'Packing Type', 'Pack Size', 'Status', 'Remarks'];
+    $headers = ['Customer Code', 'Part Number', 'Part Name', 'Motherboard Name', 'BOM Version', 'SMT Required', 'MI Required', 'Packing Type', 'Pack Size', 'Status', 'Remarks'];
     $procFlags = [];
-    $yesCount = 0;
     $pStmt = sqlsrv_query($conn, "SELECT process_code, process_name, is_mandatory_default FROM [dbo].[ve_processes] WHERE status = 'active' ORDER BY standard_sequence ASC, id ASC");
     if ($pStmt) {
         while ($pr = sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC)) {
             $headers[] = $pr['process_code'] . ' | ' . $pr['process_name'];
-            $isYes = !empty($pr['is_mandatory_default']);
-            $procFlags[] = $isYes ? 'Yes' : 'No';
-            if ($isYes) $yesCount++;
+            $procFlags[] = !empty($pr['is_mandatory_default']) ? 'Yes' : 'No';
         }
     }
 
     fputcsv($out, $headers);
     $sampleRow = array_merge(
-        ['CUST-001', 'PCB-CTRL-V1', 'Motor Controller Board', 'CTRL_MB_REV1', 'V1.0', (string)$yesCount, 'Yes', 'Yes', 'Customer BIN', '50', 'active', 'Sample board import'],
+        ['CUST-001', 'PCB-CTRL-V1', 'Motor Controller Board', 'CTRL_MB_REV1', 'V1.0', 'Yes', 'Yes', 'Customer BIN', '50', 'active', 'Sample board import'],
         $procFlags
     );
     fputcsv($out, $sampleRow);

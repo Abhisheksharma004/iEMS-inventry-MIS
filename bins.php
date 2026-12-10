@@ -32,7 +32,7 @@ $availablePct  = $totalBins > 0 ? round(($availableBins / $totalBins) * 100) : 0
 // 2. Fetch all real bins from MSSQL
 $itemsSql = "
     SELECT 
-        b.id, b.bin_code, b.bin_name, b.bin_type, b.customer_code,
+        b.id, b.bin_code, b.bin_name, b.bin_type, ISNULL(b.store_type, 'FG Store') AS store_type, b.customer_code,
         b.capacity_pcs, b.current_status, b.current_location,
         b.current_part_number, b.current_qty,
         b.status, b.remarks,
@@ -212,6 +212,13 @@ include_once 'viros_includes/viros_header.php';
                         <option value="ESD Tray">ESD Tray / Magazine Rack</option>
                     </select>
 
+                    <select class="cust-filter-select" id="binStoreFilter" aria-label="Filter by Store Type">
+                        <option value="">All Stores (RM &amp; FG)</option>
+                        <option value="FG Store">FG Store</option>
+                        <option value="RM Store">RM Store</option>
+                        <option value="Both">Both (RM &amp; FG)</option>
+                    </select>
+
                     <select class="cust-filter-select" id="binStatusFilter" aria-label="Filter by Operational Status">
                         <option value="">All Operational Statuses</option>
                         <option value="Available">Available (Empty)</option>
@@ -280,6 +287,7 @@ include_once 'viros_includes/viros_header.php';
                                 <th style="width: 38px; text-align: center;">#</th>
                                 <th>BIN Code &amp; QR Identifier</th>
                                 <th>BIN / Pallet Description</th>
+                                <th>Store Type</th>
                                 <th>Type</th>
                                 <th>Capacity</th>
                                 <th>Operational Status</th>
@@ -292,7 +300,7 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="binsTableBody">
                             <?php if (empty($bins)): ?>
                                 <tr id="emptyBinRow">
-                                    <td colspan="11" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
+                                    <td colspan="12" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
                                         No BIN records found. Click <strong>"Add BIN / Tray"</strong> to register factory transport containers.
                                     </td>
                                 </tr>
@@ -300,10 +308,11 @@ include_once 'viros_includes/viros_header.php';
                                 <?php foreach ($bins as $index => $item): 
                                     $st = strtolower($item['status'] ?? 'active');
                                     $cStatus = $item['current_status'] ?? 'Available';
+                                    $storeType = $item['store_type'] ?? 'FG Store';
                                     $badgeClass = ($st === 'active') ? 'badge-active' : 'badge-inactive';
                                     $itemJson = htmlspecialchars(json_encode($item), ENT_QUOTES, 'UTF-8');
                                 ?>
-                                    <tr data-status="<?= htmlspecialchars($st) ?>" data-type="<?= htmlspecialchars($item['bin_type']) ?>" data-cstatus="<?= htmlspecialchars($cStatus) ?>" data-customer="<?= htmlspecialchars($item['customer_code']) ?>" data-bin='<?= $itemJson ?>'>
+                                    <tr data-status="<?= htmlspecialchars($st) ?>" data-type="<?= htmlspecialchars($item['bin_type']) ?>" data-store="<?= htmlspecialchars(strtolower($storeType)) ?>" data-cstatus="<?= htmlspecialchars($cStatus) ?>" data-customer="<?= htmlspecialchars($item['customer_code']) ?>" data-bin='<?= $itemJson ?>'>
                                         <td style="text-align: center;">
                                             <input type="checkbox" class="cust-checkbox bin-row-checkbox" value="<?= htmlspecialchars($item['bin_code']) ?>">
                                         </td>
@@ -317,6 +326,14 @@ include_once 'viros_includes/viros_header.php';
                                             <?php if (!empty($item['remarks'])): ?>
                                                 <div style="font-size: 10px; color: #64748b; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><?= htmlspecialchars($item['remarks']) ?></div>
                                             <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <?php
+                                            $stBadgeStyle = $storeType === 'RM Store' ? 'background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;' : ($storeType === 'Both' ? 'background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe;' : 'background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;');
+                                            ?>
+                                            <span class="cust-badge" style="<?= $stBadgeStyle ?> font-size: 10px; padding: 1px 6px;">
+                                                <?= htmlspecialchars($storeType) ?>
+                                            </span>
                                         </td>
                                         <td>
                                             <span class="cust-badge" style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; font-size: 10px; padding: 2px 6px;">
@@ -417,9 +434,18 @@ include_once 'viros_includes/viros_header.php';
                             </select>
                         </div>
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="binCode">BIN Code <span class="req">*</span></label>
-                            <input type="text" class="cust-form-input" id="binCode" name="bin_code" value="<?= htmlspecialchars($nextCode) ?>" placeholder="e.g. BIN-OWN-001" required>
+                            <label class="cust-form-label" for="binStoreType">Store Allocation <span class="req">*</span></label>
+                            <select class="cust-form-select" id="binStoreType" name="store_type">
+                                <option value="FG Store">FG Store (Finished Goods)</option>
+                                <option value="RM Store">RM Store (Raw Material)</option>
+                                <option value="Both">Both (RM &amp; FG Store)</option>
+                            </select>
                         </div>
+                    </div>
+
+                    <div class="cust-form-group full-width">
+                        <label class="cust-form-label" for="binCode">BIN Code <span class="req">*</span></label>
+                        <input type="text" class="cust-form-input" id="binCode" name="bin_code" value="<?= htmlspecialchars($nextCode) ?>" placeholder="e.g. BIN-OWN-001" required>
                     </div>
 
                     <div class="cust-form-group full-width">
@@ -512,6 +538,10 @@ include_once 'viros_includes/viros_header.php';
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Container Type</span>
                             <span class="cust-view-txt" id="prevType">-</span>
+                        </div>
+                        <div class="cust-view-cell">
+                            <span class="cust-view-lbl">Store Allocation</span>
+                            <span class="cust-view-txt" id="prevStoreType" style="font-weight: 600;">-</span>
                         </div>
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Pack Capacity</span>
