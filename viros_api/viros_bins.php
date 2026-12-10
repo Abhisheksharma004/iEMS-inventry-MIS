@@ -288,6 +288,9 @@ if ($action === 'import') {
         exit;
     }
 
+    $bom = fread($handle, 3);
+    if ($bom !== "\xEF\xBB\xBF") rewind($handle);
+
     $header = fgetcsv($handle);
     if (!$header) {
         fclose($handle);
@@ -298,15 +301,15 @@ if ($action === 'import') {
     $map = [];
     foreach ($header as $idx => $col) {
         $clean = strtolower(trim(preg_replace('/[^a-zA-Z0-9]/', '', $col)));
-        if (strpos($clean, 'code') !== false) $map['code'] = $idx;
-        elseif (strpos($clean, 'name') !== false) $map['name'] = $idx;
-        elseif (strpos($clean, 'store') !== false) $map['store'] = $idx;
-        elseif (strpos($clean, 'type') !== false) $map['type'] = $idx;
-        elseif (strpos($clean, 'cust') !== false) $map['customer'] = $idx;
+        if (in_array($clean, ['bincode', 'code', 'binid'])) $map['code'] = $idx;
+        elseif (in_array($clean, ['binname', 'name', 'description'])) $map['name'] = $idx;
+        elseif (in_array($clean, ['storetype', 'store', 'storeallocation'])) $map['store'] = $idx;
+        elseif (in_array($clean, ['bintype', 'type', 'containertype'])) $map['type'] = $idx;
+        elseif (in_array($clean, ['customercode', 'customer', 'custcode', 'ownership'])) $map['customer'] = $idx;
         elseif (strpos($clean, 'cap') !== false) $map['capacity'] = $idx;
         elseif (strpos($clean, 'currstat') !== false || (strpos($clean, 'current') !== false && strpos($clean, 'stat') !== false)) $map['current_status'] = $idx;
         elseif (strpos($clean, 'loc') !== false) $map['location'] = $idx;
-        elseif (strpos($clean, 'stat') !== false) $map['status'] = $idx;
+        elseif ($clean === 'status') $map['status'] = $idx;
         elseif (strpos($clean, 'rem') !== false) $map['remarks'] = $idx;
     }
 
