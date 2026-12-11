@@ -38,6 +38,29 @@ if ($action === 'next_code') {
     exit;
 }
 
+// Helper: Fetch available store stock & in-production qty for an item
+function getItemStockAndProd($conn, $itemCode, $customerCode) {
+    $avStmt = sqlsrv_query($conn, "
+        SELECT ISNULL(SUM(available_qty), 0) AS avail
+        FROM [dbo].[ve_stock_batches]
+        WHERE item_code = ? AND available_qty > 0 AND batch_status = 'in_stock'
+          AND ISNULL(bin_location, '') <> '' AND UPPER(bin_location) <> 'UNASSIGNED'
+          AND (inventory_locked = 0 OR customer_code = ?)
+    ", [$itemCode, $customerCode]);
+    $avail = ($avStmt && $ar = sqlsrv_fetch_array($avStmt, SQLSRV_FETCH_ASSOC)) ? floatval($ar['avail']) : 0;
+
+    $prStmt = sqlsrv_query($conn, "
+        SELECT ISNULL(SUM(ri.issued_qty), 0) AS in_prod
+        FROM [dbo].[ve_rm_requisition_items] ri
+        INNER JOIN [dbo].[ve_rm_requisitions] r2 ON ri.req_id = r2.id
+        WHERE r2.customer_code = ? AND ri.item_code = ? AND ri.issued_qty > 0
+          AND r2.req_status IN ('issued', 'partial_issued')
+    ", [$customerCode, $itemCode]);
+    $inProd = ($prStmt && $prRow = sqlsrv_fetch_array($prStmt, SQLSRV_FETCH_ASSOC)) ? floatval($prRow['in_prod']) : 0;
+
+    return [$avail, $inProd];
+}
+
 // Helper: Compute BOM Requisition Items (Full BOM or ECN Delta Extra Material Only)
 function computeBomRequisitionItems($conn, $bom, $pcbQty, $mode = 'full') {
     $bomId = (int)$bom['id'];
@@ -45,7 +68,7 @@ function computeBomRequisitionItems($conn, $bom, $pcbQty, $mode = 'full') {
     $mrnHints = [];
     $prevBom = null;
 
-    $iStmt = sqlsrv_query($conn, "SELECT item_code, item_name, qty_per_pcb, uom, ISNULL(item_kind, 'bom') AS item_kind FROM [dbo].[ve_bom_items] WHERE bom_id = ? ORDER BY line_no ASC, id ASC", [$bomId]);
+    $iStmt = sqlsrv_query($conn, "SELECT item_code, item_name, qty_per_pcb, uom, ISNULL(item_kind, 'bom') AS item_kind, alt_item_1, alt_item_2, alt_item_3, alt_item_4, alt_item_5, alt_item_6, alt_item_7, alt_mpn_1, alt_mpn_2, alt_mpn_3, alt_mpn_4, alt_mpn_5, alt_mpn_6, alt_mpn_7 FROM [dbo].[ve_bom_items] WHERE bom_id = ? ORDER BY line_no ASC, id ASC", [$bomId]);
     $curItems = [];
     while ($iStmt && $r = sqlsrv_fetch_array($iStmt, SQLSRV_FETCH_ASSOC)) {
         $curItems[] = $r;
@@ -105,26 +128,37 @@ function computeBomRequisitionItems($conn, $bom, $pcbQty, $mode = 'full') {
         }
     }
 
+    $itemNameMap = [];
+    $cnStmt = sqlsrv_query($conn, "SELECT consumable_code, consumable_name, uom FROM [dbo].[ve_consumables]");
+    if ($cnStmt) {
+        while ($cn = sqlsrv_fetch_array($cnStmt, SQLSRV_FETCH_ASSOC)) {
+            $itemNameMap[strtolower(trim($cn['consumable_code'] ?? ''))] = $cn;
+        }
+    }
+
     $result = [];
     foreach ($items as $r) {
         $reqQ = floatval($r['qty_per_pcb']) * $pcbQty;
-        $avStmt = sqlsrv_query($conn, "
-            SELECT ISNULL(SUM(available_qty), 0) AS avail
-            FROM [dbo].[ve_stock_batches]
-            WHERE item_code = ? AND available_qty > 0 AND batch_status = 'in_stock'
-              AND ISNULL(bin_location, '') <> '' AND UPPER(bin_location) <> 'UNASSIGNED'
-              AND (inventory_locked = 0 OR customer_code = ?)
-        ", [$r['item_code'], $bom['customer_code']]);
-        $avail = ($avStmt && $ar = sqlsrv_fetch_array($avStmt, SQLSRV_FETCH_ASSOC)) ? floatval($ar['avail']) : 0;
+        [$avail, $inProd] = getItemStockAndProd($conn, $r['item_code'], $bom['customer_code']);
 
-        $prStmt = sqlsrv_query($conn, "
-            SELECT ISNULL(SUM(ri.issued_qty), 0) AS in_prod
-            FROM [dbo].[ve_rm_requisition_items] ri
-            INNER JOIN [dbo].[ve_rm_requisitions] r2 ON ri.req_id = r2.id
-            WHERE r2.customer_code = ? AND ri.item_code = ? AND ri.issued_qty > 0
-              AND r2.req_status IN ('issued', 'partial_issued')
-        ", [$bom['customer_code'], $r['item_code']]);
-        $inProd = ($prStmt && $prRow = sqlsrv_fetch_array($prStmt, SQLSRV_FETCH_ASSOC)) ? floatval($prRow['in_prod']) : 0;
+        $alternates = [];
+        for ($a = 1; $a <= 7; $a++) {
+            $altCode = trim($r["alt_item_{$a}"] ?? '');
+            if ($altCode === '') continue;
+            $altInfo = $itemNameMap[strtolower($altCode)] ?? null;
+            $altName = $altInfo ? trim($altInfo['consumable_name']) : $altCode;
+            $altUom  = ($altInfo && !empty($altInfo['uom'])) ? $altInfo['uom'] : $r['uom'];
+            [$altAvail, $altInProd] = getItemStockAndProd($conn, $altCode, $bom['customer_code']);
+            $alternates[] = [
+                'slot'        => $a,
+                'item_code'   => $altCode,
+                'item_name'   => $altName,
+                'mpn'         => trim($r["alt_mpn_{$a}"] ?? ''),
+                'uom'         => $altUom,
+                'avail_qty'   => $altAvail,
+                'in_prod_qty' => $altInProd
+            ];
+        }
 
         $result[] = [
             'item_code'    => $r['item_code'],
@@ -135,7 +169,8 @@ function computeBomRequisitionItems($conn, $bom, $pcbQty, $mode = 'full') {
             'avail_qty'    => $avail,
             'in_prod_qty'  => $inProd,
             'uom'          => $r['uom'],
-            'delta_tag'    => $r['delta_tag'] ?? ''
+            'delta_tag'    => $r['delta_tag'] ?? '',
+            'alternates'   => $alternates
         ];
     }
 
@@ -351,15 +386,30 @@ if ($action === 'save') {
         if (is_array($selArr)) {
             $selMap = [];
             foreach ($selArr as $si) {
-                $k = ($si['item_code'] ?? '') . '|' . ($si['item_kind'] ?? 'bom');
-                $selMap[$k] = isset($si['required_qty']) ? floatval($si['required_qty']) : null;
+                $orig = $si['orig_code'] ?? $si['item_code'] ?? '';
+                $k = $orig . '|' . ($si['item_kind'] ?? 'bom');
+                $selMap[$k] = [
+                    'chosen_code'  => $si['item_code'] ?? $orig,
+                    'required_qty' => isset($si['required_qty']) ? floatval($si['required_qty']) : null
+                ];
             }
             $filtered = [];
             foreach ($calcItems as $ci) {
                 $k = ($ci['item_code'] ?? '') . '|' . ($ci['item_kind'] ?? 'bom');
                 if (array_key_exists($k, $selMap)) {
-                    if ($selMap[$k] !== null && $selMap[$k] > 0) {
-                        $ci['required_qty'] = $selMap[$k];
+                    $pick = $selMap[$k];
+                    if ($pick['chosen_code'] !== '' && $pick['chosen_code'] !== $ci['item_code']) {
+                        foreach (($ci['alternates'] ?? []) as $alt) {
+                            if ($alt['item_code'] === $pick['chosen_code']) {
+                                $ci['item_code'] = $alt['item_code'];
+                                $ci['item_name'] = $alt['item_name'] . ' (Alt ' . $alt['slot'] . ')';
+                                $ci['uom']       = $alt['uom'] ?: $ci['uom'];
+                                break;
+                            }
+                        }
+                    }
+                    if ($pick['required_qty'] !== null && $pick['required_qty'] > 0) {
+                        $ci['required_qty'] = $pick['required_qty'];
                     }
                     $filtered[] = $ci;
                 }

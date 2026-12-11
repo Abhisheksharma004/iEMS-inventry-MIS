@@ -3,7 +3,7 @@
  * File: viros_js/viros_bom.js
  */
 document.addEventListener('DOMContentLoaded', function () {
-    const itemLib  = window.VIROS_ITEM_LIBRARY || [];
+    const itemLib = window.VIROS_ITEM_LIBRARY || [];
     const partsLib = window.VIROS_PARTS_LIBRARY || [];
 
     const bomDrawerOverlay = document.getElementById('bomDrawerOverlay');
@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     const el = document.getElementById('bomCode');
                     if (el && !el.dataset.manual) el.value = d.next_code;
                 }
-            }).catch(() => {});
+            }).catch(() => { });
     }
 
     function renderBomItemRow(data = null, isRelated = false) {
@@ -57,15 +57,15 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!targetBody) return;
         const row = document.createElement('tr');
         row.className = isRelated ? 'related-item-row' : 'bom-item-row';
-        const lineNo = targetBody.querySelectorAll('tr').length + 1;
+        const lineNo = targetBody.querySelectorAll('tr.bom-item-row, tr.related-item-row').length + 1;
 
         const code = data?.item_code || '';
         const name = data?.item_name || '';
-        const cat  = data?.item_category || 'Component';
-        const mpn  = data?.mpn || '';
+        const cat = data?.item_category || 'Component';
+        const mpn = data?.mpn || '';
         const desig = data?.designators || '';
-        const qty  = data?.qty_per_pcb !== undefined ? data.qty_per_pcb : '1';
-        const uom  = data?.uom || 'Nos';
+        const qty = data?.qty_per_pcb !== undefined ? data.qty_per_pcb : '1';
+        const uom = data?.uom || 'Nos';
         const side = data?.mount_side || 'TOP';
 
         let optionsHtml = `<option value="">${isRelated ? '-- Select Related Item --' : '-- Select Item --'}</option>`;
@@ -74,26 +74,54 @@ document.addEventListener('DOMContentLoaded', function () {
         itemLib.forEach(it => {
             const sel = (it.consumable_code === code) ? 'selected' : '';
             if (sel) matched = true;
-            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" ${sel}>${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
+            const itemMpn = it.mpn || it.make_model || '';
+            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" data-mpn="${escHtml(itemMpn)}" ${sel}>${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
         });
         if (code && !matched) {
-            optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" selected>${escHtml(name || code)} (${escHtml(code)})</option>`;
+            optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" data-mpn="${escHtml(mpn)}" selected>${escHtml(name || code)} (${escHtml(code)})</option>`;
+        }
+
+        let altBoxesHtml = '';
+        for (let a = 1; a <= 7; a++) {
+            const altCode = data ? (data['alt_item_' + a] || '') : '';
+            const altMpn  = data ? (data['alt_mpn_' + a] || '') : '';
+            let altOpts = `<option value="">-- Alt ${a} --</option>`;
+            let altMatched = false;
+            itemLib.forEach(it => {
+                const sel = (it.consumable_code === altCode) ? 'selected' : '';
+                if (sel) altMatched = true;
+                const itemMpn = it.mpn || it.make_model || '';
+                altOpts += `<option value="${escHtml(it.consumable_code)}" data-mpn="${escHtml(itemMpn)}" ${sel}>${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
+            });
+            if (altCode && !altMatched) {
+                altOpts += `<option value="${escHtml(altCode)}" data-mpn="${escHtml(altMpn)}" selected>${escHtml(altCode)}</option>`;
+            }
+            altBoxesHtml += `
+                <div style="min-width: 0; display: flex; flex-direction: column; gap: 4px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 4px; padding: 6px 8px; box-sizing: border-box;">
+                    <div style="font-size: 9.5px; font-weight: 600; color: #475569;">Alternate ${a}</div>
+                    <div style="width: 100%; min-width: 0;">
+                        <select class="cust-form-select row-alt-item" data-alt-idx="${a}" style="height: 25px; font-size: 10px; width: 100%; box-sizing: border-box;">${altOpts}</select>
+                    </div>
+                    <div style="width: 100%; min-width: 0;">
+                        <input type="text" class="cust-form-input row-alt-mpn" data-alt-idx="${a}" value="${escHtml(altMpn)}" placeholder="Alt ${a} MPN / Spec" style="display: block; height: 24px; font-size: 10px; width: 100%; box-sizing: border-box;">
+                    </div>
+                </div>`;
         }
 
         row.innerHTML = `
-            <td style="text-align: center; font-weight: 600; color: #64748b;" class="row-line-no">${lineNo}</td>
-            <td>
+            <td style="text-align: center; font-weight: 600; color: #64748b; border-bottom: none;" class="row-line-no">${lineNo}</td>
+            <td style="border-bottom: none;">
                 <select class="cust-form-select row-item-select" style="height: 26px; font-size: 10.5px;">
                     ${optionsHtml}
                 </select>
                 <input type="hidden" class="row-item-name" value="${escHtml(name)}">
                 <input type="hidden" class="row-item-cat" value="${escHtml(cat)}">
             </td>
-            <td><input type="text" class="cust-form-input row-mpn" value="${escHtml(mpn)}" placeholder="e.g. 10K 0603" style="height: 26px; font-size: 10.5px;"></td>
-            <td><input type="text" class="cust-form-input row-desig" value="${escHtml(desig)}" placeholder="R1, R2, R5" style="height: 26px; font-size: 10.5px;"></td>
-            <td><input type="number" step="0.0001" min="0.0001" class="cust-form-input row-qty" value="${escHtml(qty)}" style="height: 26px; font-size: 10.5px;"></td>
-            <td><input type="text" class="cust-form-input row-uom" value="${escHtml(uom)}" style="height: 26px; font-size: 10.5px; background: #f8fafc;" readonly></td>
-            <td>
+            <td style="border-bottom: none;"><input type="text" class="cust-form-input row-mpn" value="${escHtml(mpn)}" placeholder="e.g. 10K 0603" style="height: 26px; font-size: 10.5px;"></td>
+            <td style="border-bottom: none;"><input type="text" class="cust-form-input row-desig" value="${escHtml(desig)}" placeholder="R1, R2, R5" style="height: 26px; font-size: 10.5px;"></td>
+            <td style="border-bottom: none;"><input type="number" step="0.0001" min="0.0001" class="cust-form-input row-qty" value="${escHtml(qty)}" style="height: 26px; font-size: 10.5px;"></td>
+            <td style="border-bottom: none;"><input type="text" class="cust-form-input row-uom" value="${escHtml(uom)}" style="height: 26px; font-size: 10.5px; background: #f8fafc;" readonly></td>
+            <td style="border-bottom: none;">
                 <select class="cust-form-select row-side" style="height: 26px; font-size: 10.5px;">
                     <option value="TOP" ${side === 'TOP' ? 'selected' : ''}>TOP</option>
                     <option value="BOTTOM" ${side === 'BOTTOM' ? 'selected' : ''}>BOTTOM</option>
@@ -101,8 +129,19 @@ document.addEventListener('DOMContentLoaded', function () {
                     <option value="MI / THT" ${side === 'MI / THT' ? 'selected' : ''}>MI / THT</option>
                 </select>
             </td>
-            <td style="text-align: center;">
+            <td style="text-align: center; border-bottom: none;">
                 <button type="button" class="btn-remove-bom-row" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 14px;" title="Remove Row">&times;</button>
+            </td>
+        `;
+
+        const altRow = document.createElement('tr');
+        altRow.className = 'bom-item-alt-row';
+        altRow.style.background = '#f8fafc';
+        altRow.innerHTML = `
+            <td colspan="8" style="padding: 8px 10px 10px 36px; border-top: 1px dashed #e2e8f0;">
+                <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;">
+                    ${altBoxesHtml}
+                </div>
             </td>
         `;
 
@@ -113,23 +152,41 @@ document.addEventListener('DOMContentLoaded', function () {
                 row.querySelector('.row-item-name').value = opt.dataset.name || opt.textContent;
                 row.querySelector('.row-item-cat').value = opt.dataset.cat || (isRelated ? 'Sub-Assembly' : 'Component');
                 row.querySelector('.row-uom').value = opt.dataset.uom || 'Nos';
+                const mpnInput = row.querySelector('.row-mpn');
+                if (mpnInput && opt.dataset.mpn !== undefined) {
+                    mpnInput.value = opt.dataset.mpn;
+                }
             }
         });
 
+        altRow.querySelectorAll('.row-alt-item').forEach(altSel => {
+            altSel.addEventListener('change', function () {
+                const opt = this.options[this.selectedIndex];
+                const idx = this.dataset.altIdx;
+                const altMpnInput = altRow.querySelector(`.row-alt-mpn[data-alt-idx="${idx}"]`);
+                if (altMpnInput) {
+                    altMpnInput.value = (opt && opt.value) ? (opt.dataset.mpn || '') : '';
+                }
+            });
+        });
+
         row.querySelector('.btn-remove-bom-row').addEventListener('click', function () {
+            altRow.remove();
             row.remove();
             renumberBomRows(targetBody);
         });
 
         targetBody.appendChild(row);
+        targetBody.appendChild(altRow);
         if (window.VirosDropdown) {
             row.querySelectorAll('select:not([data-viros-upgraded="true"])').forEach(s => window.VirosDropdown.upgrade(s));
+            altRow.querySelectorAll('select:not([data-viros-upgraded="true"])').forEach(s => window.VirosDropdown.upgrade(s));
         }
     }
 
     function renumberBomRows(targetBody = bomItemsTableBody) {
         if (!targetBody) return;
-        targetBody.querySelectorAll('tr').forEach((r, idx) => {
+        targetBody.querySelectorAll('tr.bom-item-row, tr.related-item-row').forEach((r, idx) => {
             const num = r.querySelector('.row-line-no');
             if (num) num.textContent = idx + 1;
         });
@@ -141,7 +198,7 @@ document.addEventListener('DOMContentLoaded', function () {
         document.body.style.overflow = 'hidden';
 
         const codeEl = document.getElementById('bomCode');
-        const idEl   = document.getElementById('bomId');
+        const idEl = document.getElementById('bomId');
 
         if (mode === 'edit' && bomId > 0) {
             if (drawerTitle) drawerTitle.textContent = 'Edit Customer BOM';
@@ -157,7 +214,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                     const d = res.data;
                     document.getElementById('bomCode').value = d.bom_code || '';
-                    document.getElementById('bomEcnVersion').value = d.ecn_version || 'R01';
+                    document.getElementById('bomEcnVersion').value = d.ecn_version || 'R0';
                     document.getElementById('bomPartId').value = d.part_id || '';
                     document.getElementById('bomStatus').value = d.status || 'active';
                     document.getElementById('bomEcnReason').value = d.ecn_reason || '';
@@ -168,7 +225,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (relatedItemsTableBody) relatedItemsTableBody.innerHTML = '';
                     const allItems = d.items || [];
                     const mainItems = allItems.filter(it => (it.item_kind || 'bom') !== 'related');
-                    const relItems  = allItems.filter(it => it.item_kind === 'related');
+                    const relItems = allItems.filter(it => it.item_kind === 'related');
                     if (mainItems.length > 0) mainItems.forEach(it => renderBomItemRow(it, false));
                     else renderBomItemRow(null, false);
                     if (relItems.length > 0) relItems.forEach(it => renderBomItemRow(it, true));
@@ -229,8 +286,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 document.getElementById('prevApprovedAt').textContent = d.approved_at_str || '-';
 
                 // Action buttons visibility (QC Approval moved to dedicated bom_qc.php)
-                const btnNewEcn  = document.getElementById('btnNewEcn');
-                const btnEdit    = document.getElementById('editFromViewBtn');
+                const btnNewEcn = document.getElementById('btnNewEcn');
+                const btnEdit = document.getElementById('editFromViewBtn');
                 const qcInfoText = document.getElementById('qcInfoText');
 
                 if (isLocked) {
@@ -245,21 +302,32 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 // Line items
                 const allItems = d.items || [];
-                const items    = allItems.filter(it => (it.item_kind || 'bom') !== 'related');
+                const items = allItems.filter(it => (it.item_kind || 'bom') !== 'related');
                 const relItems = allItems.filter(it => it.item_kind === 'related');
 
-                const renderPreviewRows = (list) => list.map((it, idx) => `
+                const renderPreviewRows = (list) => list.map((it, idx) => {
+                    const alts = [];
+                    for (let a = 1; a <= 7; a++) {
+                        if (it['alt_item_' + a]) {
+                            const mpnPart = it['alt_mpn_' + a] ? ` [${escHtml(it['alt_mpn_' + a])}]` : '';
+                            alts.push(`Alt${a}: ${escHtml(it['alt_item_' + a])}${mpnPart}`);
+                        }
+                    }
+                    const altHtml = alts.length ? `<div style="font-size:9.5px;color:#475569;margin-top:2px;">${alts.join(' | ')}</div>` : '';
+                    return `
                         <tr>
                             <td>${idx + 1}</td>
                             <td>
                                 <div style="font-weight:600;color:#0f172a;">${it.item_name}</div>
                                 <div style="font-size:10px;color:#64748b;font-family:monospace;">${it.item_code} (${it.item_category})</div>
+                                ${altHtml}
                             </td>
                             <td>${it.mpn || '-'}</td>
                             <td style="max-width:160px;word-break:break-word;">${it.designators || '-'}</td>
                             <td><strong>${parseFloat(it.qty_per_pcb)}</strong> ${escHtml(it.uom)}</td>
                             <td><span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10px;padding:1px 5px;">${escHtml(it.mount_side)}</span></td>
-                        </tr>`).join('');
+                        </tr>`;
+                }).join('');
 
                 document.getElementById('prevItemsCount').textContent = items.length;
                 const tbody = document.getElementById('prevItemsTableBody');
@@ -335,7 +403,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Event Listeners
     const addBomBtn = document.getElementById('addBomBtn');
-    if (addBomBtn) addBomBtn.addEventListener('click', () => openBomDrawer('add'));
+    if (addBomBtn && addBomBtn.tagName === 'BUTTON') {
+        addBomBtn.addEventListener('click', () => { window.location.href = 'bom_form.php'; });
+    }
+
+    if (window.BOM_PAGE_MODE) {
+        openBomDrawer(window.BOM_EDIT_ID > 0 ? 'edit' : 'add', window.BOM_EDIT_ID || 0);
+    }
 
     document.getElementById('closeDrawerBtn')?.addEventListener('click', closeBomDrawer);
     document.getElementById('cancelDrawerBtn')?.addEventListener('click', closeBomDrawer);
@@ -390,25 +464,34 @@ document.addEventListener('DOMContentLoaded', function () {
             const items = [];
             const collectRows = (tbodyEl, kind, defaultCat) => {
                 if (!tbodyEl) return;
-                tbodyEl.querySelectorAll('tr').forEach(r => {
+                tbodyEl.querySelectorAll('tr.bom-item-row, tr.related-item-row').forEach(r => {
                     const code = r.querySelector('.row-item-select')?.value || '';
                     const name = r.querySelector('.row-item-name')?.value || '';
-                    const cat  = r.querySelector('.row-item-cat')?.value || defaultCat;
-                    const mpn  = r.querySelector('.row-mpn')?.value || '';
+                    const cat = r.querySelector('.row-item-cat')?.value || defaultCat;
+                    const mpn = r.querySelector('.row-mpn')?.value || '';
                     const desig = r.querySelector('.row-desig')?.value || '';
-                    const qty  = r.querySelector('.row-qty')?.value || '1';
-                    const uom  = r.querySelector('.row-uom')?.value || 'Nos';
+                    const qty = r.querySelector('.row-qty')?.value || '1';
+                    const uom = r.querySelector('.row-uom')?.value || 'Nos';
                     const side = r.querySelector('.row-side')?.value || 'TOP';
                     if (code || name) {
-                        items.push({
+                        const rowObj = {
                             line_no: items.length + 1, item_code: code, item_name: name || code,
                             item_category: cat, item_kind: kind, mpn, designators: desig, qty_per_pcb: qty, uom, mount_side: side
+                        };
+                        const altContainer = (r.nextElementSibling && r.nextElementSibling.classList.contains('bom-item-alt-row')) ? r.nextElementSibling : r;
+                        altContainer.querySelectorAll('.row-alt-item').forEach(sel => {
+                            const idx = sel.dataset.altIdx;
+                            if (idx) rowObj['alt_item_' + idx] = sel.value || '';
                         });
+                        altContainer.querySelectorAll('.row-alt-mpn').forEach(inp => {
+                            const idx = inp.dataset.altIdx;
+                            if (idx) rowObj['alt_mpn_' + idx] = inp.value.trim();
+                        });
+                        items.push(rowObj);
                     }
                 });
             };
             collectRows(bomItemsTableBody, 'bom', 'Component');
-            collectRows(relatedItemsTableBody, 'related', 'Sub-Assembly');
 
             if (items.length === 0) {
                 toast('Please add at least one valid BOM line item.', 'error');
@@ -426,8 +509,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 .then(res => {
                     if (res.status) {
                         toast(res.message || 'BOM saved successfully!', 'success');
-                        closeBomDrawer();
-                        setTimeout(() => location.reload(), 600);
+                        if (window.BOM_PAGE_MODE) {
+                            setTimeout(() => { window.location.href = 'bom.php'; }, 600);
+                        } else {
+                            closeBomDrawer();
+                            setTimeout(() => location.reload(), 600);
+                        }
                     } else {
                         toast(res.message || 'Failed to save BOM.', 'error');
                     }
@@ -449,7 +536,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (e.target.closest('.btn-view')) {
                 openViewDrawer(bom.id);
             } else if (e.target.closest('.btn-edit')) {
-                openBomDrawer('edit', bom.id);
+                window.location.href = `bom_form.php?id=${bom.id}`;
             } else if (e.target.closest('.btn-delete')) {
                 if (confirm(`Delete BOM "${bom.bom_code}"?`)) {
                     const fd = new FormData();
@@ -472,8 +559,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // View Drawer Actions (QC Approve, Reject, New ECN, Edit)
     document.getElementById('editFromViewBtn')?.addEventListener('click', () => {
         if (currentViewBom) {
-            closeViewDrawer();
-            setTimeout(() => openBomDrawer('edit', currentViewBom.id), 150);
+            window.location.href = `bom_form.php?id=${currentViewBom.id}`;
         }
     });
 
@@ -606,15 +692,15 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // Import BOMs Drawer
-    const importDrawerOverlay   = document.getElementById('importDrawerOverlay');
-    const openImportBtn         = document.getElementById('openImportBtn');
-    const closeImportDrawerBtn  = document.getElementById('closeImportDrawerBtn');
+    const importDrawerOverlay = document.getElementById('importDrawerOverlay');
+    const openImportBtn = document.getElementById('openImportBtn');
+    const closeImportDrawerBtn = document.getElementById('closeImportDrawerBtn');
     const cancelImportDrawerBtn = document.getElementById('cancelImportDrawerBtn');
     const submitImportDrawerBtn = document.getElementById('submitImportDrawerBtn');
-    const importDropzone        = document.getElementById('importDropzone');
-    const importFileInput       = document.getElementById('bomImportFileInput');
-    const importFileNameText    = document.getElementById('importFileNameText');
-    const importStatusBox       = document.getElementById('importStatusBox');
+    const importDropzone = document.getElementById('importDropzone');
+    const importFileInput = document.getElementById('bomImportFileInput');
+    const importFileNameText = document.getElementById('importFileNameText');
+    const importStatusBox = document.getElementById('importStatusBox');
 
     function openImportDrawer() {
         if (!importDrawerOverlay) return;

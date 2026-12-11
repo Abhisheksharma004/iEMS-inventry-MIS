@@ -94,18 +94,34 @@ document.addEventListener('DOMContentLoaded', function () {
                     const tagHtml = it.delta_tag
                         ? ` <span class="cust-badge" style="background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:9px;padding:0 4px;">+${escHtml(it.delta_tag)}</span>`
                         : '';
+                    const alts = Array.isArray(it.alternates) ? it.alternates : [];
+                    let altSwitchHtml = '';
+                    if (alts.length > 0) {
+                        const mainOpt = `<option value="${escHtml(it.item_code)}" data-avail="${it.avail_qty}" data-inprod="${inProd}" data-uom="${escHtml(it.uom)}">Main: ${escHtml(it.item_name)} (${escHtml(it.item_code)}) — Stock: ${it.avail_qty}</option>`;
+                        const altOpts = alts.map(a => {
+                            const mpnTxt = a.mpn ? ` [${escHtml(a.mpn)}]` : '';
+                            return `<option value="${escHtml(a.item_code)}" data-avail="${a.avail_qty}" data-inprod="${a.in_prod_qty}" data-uom="${escHtml(a.uom)}">Alt ${a.slot}: ${escHtml(a.item_name)} (${escHtml(a.item_code)})${mpnTxt} — Stock: ${a.avail_qty}</option>`;
+                        }).join('');
+                        altSwitchHtml = `
+                            <div style="margin-top:4px;">
+                                <select class="cust-form-select req-alt-switch" style="height:24px;font-size:10px;padding:1px 6px;max-width:280px;">
+                                    ${mainOpt}${altOpts}
+                                </select>
+                            </div>`;
+                    }
                     return `
                         <tr>
                             <td style="text-align:center;">
-                                <input type="checkbox" class="req-item-chk" data-code="${escHtml(it.item_code)}" data-kind="${escHtml(it.item_kind || 'bom')}" ${defaultChecked ? 'checked' : ''}>
+                                <input type="checkbox" class="req-item-chk" data-orig-code="${escHtml(it.item_code)}" data-code="${escHtml(it.item_code)}" data-kind="${escHtml(it.item_kind || 'bom')}" ${defaultChecked ? 'checked' : ''}>
                             </td>
                             <td>
                                 <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}${tagHtml}</div>
-                                <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)}</div>
+                                <div style="font-size:10px;color:#64748b;font-family:monospace;" class="req-code-label">${escHtml(it.item_code)}</div>
+                                ${altSwitchHtml}
                             </td>
                             <td>${it.qty_per_pcb}</td>
-                            <td style="font-weight:700;color:${ok ? '#16a34a' : '#dc2626'};">${it.avail_qty} ${escHtml(it.uom)}</td>
-                            <td style="font-weight:700;color:${inProd > 0 ? '#1e40af' : '#94a3b8'};">${inProd} ${escHtml(it.uom)}</td>
+                            <td class="req-avail-cell" style="font-weight:700;color:${ok ? '#16a34a' : '#dc2626'};">${it.avail_qty} ${escHtml(it.uom)}</td>
+                            <td class="req-inprod-cell" style="font-weight:700;color:${inProd > 0 ? '#1e40af' : '#94a3b8'};">${inProd} ${escHtml(it.uom)}</td>
                             <td>
                                 <div style="display:flex;align-items:center;gap:4px;">
                                     <input type="number" step="0.0001" min="0.0001" class="cust-form-input req-qty-in" value="${it.required_qty}" style="width:72px;height:25px;font-size:10.5px;padding:2px 5px;font-weight:700;">
@@ -120,6 +136,31 @@ document.addEventListener('DOMContentLoaded', function () {
                     previewBody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:18px;">${mode === 'ecn_delta' ? 'No extra or newly added components required for this ECN.' : 'No main BOM items found.'}</td></tr>`;
                 } else {
                     previewBody.innerHTML = renderPreviewRows(mainItems, true);
+                    previewBody.querySelectorAll('.req-alt-switch').forEach(sel => {
+                        sel.addEventListener('change', function () {
+                            const tr = this.closest('tr');
+                            const opt = this.options[this.selectedIndex];
+                            if (!tr || !opt) return;
+                            const chk = tr.querySelector('.req-item-chk');
+                            const codeLbl = tr.querySelector('.req-code-label');
+                            const availCell = tr.querySelector('.req-avail-cell');
+                            const inProdCell = tr.querySelector('.req-inprod-cell');
+                            const reqQty = parseFloat(tr.querySelector('.req-qty-in')?.value || 0);
+                            const avail = parseFloat(opt.dataset.avail || 0);
+                            const inProd = parseFloat(opt.dataset.inprod || 0);
+                            const uom = opt.dataset.uom || 'Nos';
+                            if (chk) chk.dataset.code = opt.value;
+                            if (codeLbl) codeLbl.textContent = opt.value;
+                            if (availCell) {
+                                availCell.textContent = `${avail} ${uom}`;
+                                availCell.style.color = avail >= reqQty ? '#16a34a' : '#dc2626';
+                            }
+                            if (inProdCell) {
+                                inProdCell.textContent = `${inProd} ${uom}`;
+                                inProdCell.style.color = inProd > 0 ? '#1e40af' : '#94a3b8';
+                            }
+                        });
+                    });
                 }
 
                 if (relBlock && relBody) {
@@ -205,6 +246,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const tr = c.closest('tr');
                 const rq = parseFloat(tr?.querySelector('.req-qty-in')?.value || 0);
                 return {
+                    orig_code: c.dataset.origCode || c.dataset.code,
                     item_code: c.dataset.code,
                     item_kind: c.dataset.kind || 'bom',
                     required_qty: rq > 0 ? rq : 0

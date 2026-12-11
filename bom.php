@@ -75,7 +75,7 @@ if ($custStmt) {
 }
 
 // 5. Fetch Active Components & Consumables Library
-$itemSql = "SELECT consumable_code, consumable_name, category, uom FROM [dbo].[ve_consumables] WHERE status = 'active' ORDER BY category ASC, consumable_name ASC";
+$itemSql = "SELECT consumable_code, consumable_name, category, uom, make_model, mpn FROM [dbo].[ve_consumables] WHERE status = 'active' ORDER BY category ASC, consumable_name ASC";
 $itemStmt = sqlsrv_query($conn, $itemSql);
 $itemLibrary = [];
 if ($itemStmt) {
@@ -130,13 +130,13 @@ include_once 'viros_includes/viros_header.php';
                         <span>Import</span>
                     </button>
 
-                    <button type="button" class="cust-btn cust-btn-primary" id="addBomBtn">
+                    <a href="bom_form.php" class="cust-btn cust-btn-primary" id="addBomBtn">
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                             <line x1="12" y1="5" x2="12" y2="19"></line>
                             <line x1="5" y1="12" x2="19" y2="12"></line>
                         </svg>
                         <span>New BOM</span>
-                    </button>
+                    </a>
                 </div>
             </div>
 
@@ -386,7 +386,7 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="bomEcnVersion">ECN Revision <span class="req">*</span></label>
-                            <input type="text" class="cust-form-input" id="bomEcnVersion" name="bomEcnVersion" value="R01" required>
+                            <input type="text" class="cust-form-input" id="bomEcnVersion" name="bomEcnVersion" value="R0" required>
                         </div>
                     </div>
 
@@ -411,7 +411,7 @@ include_once 'viros_includes/viros_header.php';
 
                     <div class="cust-form-group full-width">
                         <label class="cust-form-label" for="bomEcnReason">ECN Change Reason / Reference</label>
-                        <input type="text" class="cust-form-input" id="bomEcnReason" name="bomEcnReason" placeholder="e.g. Initial Release R01 or C14 capacitor value updated per customer mail">
+                        <input type="text" class="cust-form-input" id="bomEcnReason" name="bomEcnReason" placeholder="e.g. Initial Release R0 or C14 capacitor value updated per customer mail">
                     </div>
                 </div>
 
@@ -426,7 +426,7 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                     </div>
 
-                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
+                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow-x: auto;">
                         <table class="cust-table" style="font-size: 10.5px;">
                             <thead>
                                 <tr style="background: #f8fafc;">
@@ -437,41 +437,18 @@ include_once 'viros_includes/viros_header.php';
                                     <th style="width: 72px;">Qty/PCB</th>
                                     <th style="width: 58px;">UOM</th>
                                     <th style="width: 82px;">Mount Side</th>
+                                    <th style="min-width: 165px;">Alternate 1</th>
+                                    <th style="min-width: 165px;">Alternate 2</th>
+                                    <th style="min-width: 165px;">Alternate 3</th>
+                                    <th style="min-width: 165px;">Alternate 4</th>
+                                    <th style="min-width: 165px;">Alternate 5</th>
+                                    <th style="min-width: 165px;">Alternate 6</th>
+                                    <th style="min-width: 165px;">Alternate 7</th>
                                     <th style="width: 30px;"></th>
                                 </tr>
                             </thead>
                             <tbody id="bomItemsTableBody">
                                 <!-- Dynamic rows -->
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <!-- Block 2B: Related Items (Components / Consumables) -->
-                <div class="cust-form-block">
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-                        <div class="cust-form-block-header" style="margin-bottom: 0;">Related Items (Components / Consumables)</div>
-                        <button type="button" class="cust-btn cust-btn-primary" id="addRelatedRowBtn" style="font-size: 10.5px; padding: 2px 10px; height: 24px;">
-                            + Add Related Item
-                        </button>
-                    </div>
-
-                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
-                        <table class="cust-table" style="font-size: 10.5px;">
-                            <thead>
-                                <tr style="background: #f8fafc;">
-                                    <th style="width: 34px;">#</th>
-                                    <th style="min-width: 190px;">Related Component / Consumable</th>
-                                    <th style="width: 120px;">MPN / Spec</th>
-                                    <th style="width: 130px;">Designators</th>
-                                    <th style="width: 72px;">Qty/PCB</th>
-                                    <th style="width: 58px;">UOM</th>
-                                    <th style="width: 82px;">Mount Side</th>
-                                    <th style="width: 30px;"></th>
-                                </tr>
-                            </thead>
-                            <tbody id="relatedItemsTableBody">
-                                <!-- Dynamic related part rows -->
                             </tbody>
                         </table>
                     </div>
@@ -665,12 +642,13 @@ include_once 'viros_includes/viros_header.php';
                                 </tr>
                             </thead>
                             <tbody style="color: #475569;">
+                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">BOM Code</td><td style="padding: 4px 6px;">Optional (auto BOM-xxx; ECN defaults to R0)</td></tr>
                                 <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Part Number *</td><td style="padding: 4px 6px;">Must exist in Parts Master (e.g. SLDC6-106SA-00)</td></tr>
                                 <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Motherboard Name</td><td style="padding: 4px 6px;">Required if same Part Number has multiple boards (e.g. DCDC Ver D M3)</td></tr>
                                 <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Item Code *</td><td style="padding: 4px 6px;">Item ID from Items Master (auto-fills Name, Category, MPN, UOM)</td></tr>
                                 <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Designators / Qty Per PCB</td><td style="padding: 4px 6px;">e.g. R1, R2 | Numeric qty (default: 1)</td></tr>
-                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Mount Side / Item Type</td><td style="padding: 4px 6px;">TOP / BOT / TH (default: TOP) | <code>bom</code> or <code>related</code> (default: bom)</td></tr>
-                                <tr><td style="padding: 4px 6px; font-weight: 600;">ECN Version / BOM Code</td><td style="padding: 4px 6px;">Optional (defaults: R01, auto BOM-xxx)</td></tr>
+                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Mount Side</td><td style="padding: 4px 6px;">TOP / BOTTOM / BOTH / MI / THT (default: TOP)</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Alternate 1..7 / Alt MPN</td><td style="padding: 4px 6px;">Optional alternate Item Codes &amp; MPN (auto-fills MPN from Items Master if blank)</td></tr>
                             </tbody>
                         </table>
                     </div>

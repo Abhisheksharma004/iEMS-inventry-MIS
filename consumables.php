@@ -31,7 +31,7 @@ $itemsSql = "
     SELECT 
         c.id, c.consumable_code, c.consumable_name, c.item_category, c.category, c.uom,
         ISNULL(c.min_reorder_level, 0) AS min_reorder_level,
-        c.supplier, c.make_model,
+        c.supplier, c.make_model, c.mpn,
         c.customer_code, c.status, c.remarks,
         CONVERT(VARCHAR(10), c.created_at, 120) AS created_date,
         CASE WHEN c.customer_code = 'ALL' THEN 'Company Owned / General' ELSE cust.customer_name END AS customer_display
@@ -275,6 +275,7 @@ include_once 'viros_includes/viros_header.php';
                                 <th>Min Level</th>
                                 <th>Supplier</th>
                                 <th>Make/Model</th>
+                                <th>MPN</th>
                                 <th>Customer Link</th>
                                 <th>Status</th>
                                 <th style="text-align: right; width: 80px;">Actions</th>
@@ -283,7 +284,7 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="consumablesTableBody">
                             <?php if (empty($consumables)): ?>
                                 <tr id="emptyConsumableRow">
-                                    <td colspan="13" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
+                                    <td colspan="14" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
                                         No consumable records found. Click <strong>"Add Consumable / Components"</strong> to register consumables, components, solder paste, or flux.
                                     </td>
                                 </tr>
@@ -321,6 +322,9 @@ include_once 'viros_includes/viros_header.php';
                                         </td>
                                         <td>
                                             <span style="font-size: 11px; color: #334155; font-family: monospace;"><?= htmlspecialchars($item['make_model'] ?? '-') ?: '-' ?></span>
+                                        </td>
+                                        <td>
+                                            <span style="font-size: 11px; color: #334155; font-family: monospace;"><?= htmlspecialchars($item['mpn'] ?? '-') ?: '-' ?></span>
                                         </td>
                                         <td>
                                             <?php if ($item['customer_code'] === 'ALL'): ?>
@@ -488,20 +492,26 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                     </div>
 
-                    <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="cnsCustomerCode">Customer Ownership</label>
-                        <select class="cust-form-select" id="cnsCustomerCode" name="cnsCustomerCode">
-                            <option value="ALL">Company Owned / General (All Customers)</option>
-                            <?php foreach ($customerList as $cust): ?>
-                                <option value="<?= htmlspecialchars($cust['customer_code']) ?>"><?= htmlspecialchars($cust['customer_name']) ?> (<?= htmlspecialchars($cust['customer_code']) ?>)</option>
-                            <?php endforeach; ?>
-                        </select>
+                    <div class="cust-form-row">
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="cnsMpn">MPN <span style="color: #64748b; font-weight: 400;">(Optional)</span></label>
+                            <input type="text" class="cust-form-input" id="cnsMpn" name="cnsMpn" placeholder="e.g. RC0603FR-0710KL">
+                        </div>
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="cnsCustomerCode">Customer Ownership</label>
+                            <select class="cust-form-select" id="cnsCustomerCode" name="cnsCustomerCode">
+                                <option value="ALL">Company Owned / General (All Customers)</option>
+                                <?php foreach ($customerList as $cust): ?>
+                                    <option value="<?= htmlspecialchars($cust['customer_code']) ?>"><?= htmlspecialchars($cust['customer_name']) ?> (<?= htmlspecialchars($cust['customer_code']) ?>)</option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                     </div>
                 </div>
 
                 <!-- 2. Status & Instructions -->
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Status &amp; Specifications</div>
+                    
                     <div class="cust-form-group" id="cnsStatusGroup" style="display: none; margin-bottom: 10px;">
                         <label class="cust-form-label" for="cnsStatus">Status</label>
                         <select class="cust-form-select" id="cnsStatus" name="cnsStatus">
@@ -581,9 +591,13 @@ include_once 'viros_includes/viros_header.php';
                             <span class="cust-view-lbl">Supplier</span>
                             <span class="cust-view-txt" id="prevSupplier">-</span>
                         </div>
-                        <div class="cust-view-cell full-span">
+                        <div class="cust-view-cell">
                             <span class="cust-view-lbl">Make / Model</span>
                             <span class="cust-view-txt" id="prevMakeModel" style="font-family: monospace;">-</span>
+                        </div>
+                        <div class="cust-view-cell">
+                            <span class="cust-view-lbl">MPN</span>
+                            <span class="cust-view-txt" id="prevMpn" style="font-family: monospace;">-</span>
                         </div>
                     </div>
                 </div>
@@ -680,7 +694,8 @@ include_once 'viros_includes/viros_header.php';
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">UOM *</td><td style="padding: 4px 6px; font-family: monospace;">Nos, Pcs, Set, Pair, Dozen, Kg, Grams, Mg, Ltr, Ml, Mtr, Cm, Mm, Ft, Roll, Reel, Tube, Spool, Bottle, Jar, Can, Drum, Box, Pack, Pouch, Bag, Carton, Tray, Strip, Sheet, Sqm, Sqft</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Min Level (reorder point)</td><td style="padding: 4px 6px; font-family: monospace;">Number (e.g. 10, 500, 2.5)</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Supplier</td><td style="padding: 4px 6px;">e.g. Alpha Assembly / Mouser / DigiKey</td></tr>
-                                <tr><td style="padding: 4px 6px; font-weight: 600;">Make/Model</td><td style="padding: 4px 6px; font-family: monospace;">e.g. OM-338 / RC0603FR-0710KL</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">Make/Model</td><td style="padding: 4px 6px; font-family: monospace;">e.g. OM-338 / Yageo</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">MPN</td><td style="padding: 4px 6px; font-family: monospace;">Optional Manufacturer Part Number (e.g. RC0603FR-0710KL)</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Customer Code</td><td style="padding: 4px 6px; font-family: monospace;">ALL (General) or Customer Code (e.g. CUST-001)</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Status</td><td style="padding: 4px 6px; font-family: monospace;">active | inactive</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Description</td><td style="padding: 4px 6px;">Optional item description / storage instructions</td></tr>
