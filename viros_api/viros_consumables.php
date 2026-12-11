@@ -410,6 +410,14 @@ if ($action === 'import') {
         exit;
     }
 
+    $supplierMap = [];
+    $sMapQ = sqlsrv_query($conn, "SELECT customer_code, customer_name FROM [dbo].[ve_customers] WHERE ISNULL(party_type, 'Customer') IN ('Supplier', 'Both')");
+    if ($sMapQ) {
+        while ($sr = sqlsrv_fetch_array($sMapQ, SQLSRV_FETCH_ASSOC)) {
+            $supplierMap[strtolower(trim($sr['customer_code']))] = trim($sr['customer_name']);
+        }
+    }
+
     $inserted = 0;
     $updated = 0;
     $skipped = 0;
@@ -432,6 +440,9 @@ if ($action === 'import') {
         $uom       = isset($colMap['uom']) && trim($row[$colMap['uom']] ?? '') !== '' ? trim($row[$colMap['uom']]) : 'Nos';
         $minLevel  = isset($colMap['reorder']) && is_numeric($row[$colMap['reorder']] ?? '') ? floatval($row[$colMap['reorder']]) : 0;
         $supplier  = isset($colMap['supplier']) ? trim($row[$colMap['supplier']] ?? '') : '';
+        if ($supplier !== '' && isset($supplierMap[strtolower($supplier)])) {
+            $supplier = $supplierMap[strtolower($supplier)];
+        }
         $makeModel = isset($colMap['makemodel']) ? trim($row[$colMap['makemodel']] ?? '') : '';
         $customer  = isset($colMap['customer']) && trim($row[$colMap['customer']] ?? '') !== '' ? trim($row[$colMap['customer']]) : 'ALL';
         $status    = isset($colMap['status']) && trim($row[$colMap['status']] ?? '') !== '' ? strtolower(trim($row[$colMap['status']])) : 'active';

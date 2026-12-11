@@ -166,7 +166,15 @@ document.addEventListener('DOMContentLoaded', function () {
         setVal('cnsCategory', data.category);
         setVal('cnsUom', data.uom);
         setVal('cnsMinLevel', data.min_reorder_level !== undefined && data.min_reorder_level !== null ? data.min_reorder_level : 0);
-        setVal('cnsSupplier', data.supplier || '');
+        const suppSelect = document.getElementById('cnsSupplier');
+        const suppVal = (data.supplier || '').trim();
+        if (suppSelect && suppVal && !Array.from(suppSelect.options).some(o => o.value === suppVal)) {
+            const opt = document.createElement('option');
+            opt.value = suppVal;
+            opt.textContent = suppVal;
+            suppSelect.appendChild(opt);
+        }
+        setVal('cnsSupplier', suppVal);
         setVal('cnsMakeModel', data.make_model || '');
         setVal('cnsCustomerCode', data.customer_code || 'ALL');
         setVal('cnsStatus', (data.status || 'active').toLowerCase());

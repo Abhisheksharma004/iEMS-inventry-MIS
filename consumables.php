@@ -47,13 +47,22 @@ if ($itemStmt) {
     }
 }
 
-// 3. Fetch active customers for customer mapping dropdown
-$custSql = "SELECT customer_code, customer_name FROM [dbo].[ve_customers] WHERE account_status = 'active' ORDER BY customer_name ASC";
+// 3. Fetch active customers & suppliers from Customer/Supplier Master
+$custSql = "SELECT customer_code, customer_name FROM [dbo].[ve_customers] WHERE account_status = 'active' AND ISNULL(party_type, 'Customer') IN ('Customer', 'Both') ORDER BY customer_name ASC";
 $custStmt = sqlsrv_query($conn, $custSql);
 $customerList = [];
 if ($custStmt) {
     while ($crow = sqlsrv_fetch_array($custStmt, SQLSRV_FETCH_ASSOC)) {
         $customerList[] = $crow;
+    }
+}
+
+$suppSql = "SELECT customer_code, customer_name FROM [dbo].[ve_customers] WHERE account_status = 'active' AND ISNULL(party_type, 'Customer') IN ('Supplier', 'Both') ORDER BY customer_name ASC";
+$suppStmt = sqlsrv_query($conn, $suppSql);
+$supplierList = [];
+if ($suppStmt) {
+    while ($srow = sqlsrv_fetch_array($suppStmt, SQLSRV_FETCH_ASSOC)) {
+        $supplierList[] = $srow;
     }
 }
 
@@ -466,7 +475,12 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="cnsSupplier">Supplier</label>
-                            <input type="text" class="cust-form-input" id="cnsSupplier" name="cnsSupplier" placeholder="e.g. Mouser / DigiKey / Alpha">
+                            <select class="cust-form-select" id="cnsSupplier" name="cnsSupplier">
+                                <option value="">-- Select Supplier --</option>
+                                <?php foreach ($supplierList as $supp): ?>
+                                    <option value="<?= htmlspecialchars($supp['customer_name']) ?>"><?= htmlspecialchars($supp['customer_name']) ?> (<?= htmlspecialchars($supp['customer_code']) ?>)</option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="cnsMakeModel">Make / Model</label>
