@@ -38,11 +38,12 @@ elseif ($selPeriod === 'month')  $periodSqlDc = " AND YEAR(dc_date) = YEAR(GETDA
 
 // Active Customers for Dropdown
 $custDropdown = [];
-$cdQ = @sqlsrv_query($conn, "SELECT customer_code, customer_name FROM [dbo].[ve_customers] WHERE account_status = 'active' ORDER BY customer_name ASC");
+$cdQ = @sqlsrv_query($conn, "SELECT customer_code, customer_name FROM [dbo].[ve_customers] WHERE account_status = 'active' AND ISNULL(party_type, 'Customer') IN ('Customer', 'Both') ORDER BY customer_name ASC");
 while ($cdQ && $cr = sqlsrv_fetch_array($cdQ, SQLSRV_FETCH_ASSOC)) $custDropdown[] = $cr;
 
 // 1. Live KPI Queries
-$activeCusts = (int)dashScalar($conn, "SELECT COUNT(*) FROM [dbo].[ve_customers] WHERE account_status = 'active'");
+$activeCusts = (int)dashScalar($conn, "SELECT COUNT(*) FROM [dbo].[ve_customers] WHERE account_status = 'active' AND ISNULL(party_type, 'Customer') IN ('Customer', 'Both')");
+$activeSupps = (int)dashScalar($conn, "SELECT COUNT(*) FROM [dbo].[ve_customers] WHERE account_status = 'active' AND ISNULL(party_type, 'Customer') IN ('Supplier', 'Both')");
 $openPos     = (int)dashScalar($conn, "SELECT COUNT(*) FROM [dbo].[ve_customer_pos] WHERE status NOT IN ('completed', 'closed', 'cancelled') {$custFilterSql}", $custParams);
 $rmStock     = (float)dashScalar($conn, "SELECT ISNULL(SUM(available_qty), 0) FROM [dbo].[ve_stock_batches] WHERE batch_status = 'in_stock' AND available_qty > 0 {$custFilterSql}", $custParams);
 $pendIqc     = (int)dashScalar($conn, "SELECT COUNT(*) FROM [dbo].[ve_inwards] WHERE inward_status = 'pending_iqc' {$custFilterSql}", $custParams);
@@ -258,7 +259,7 @@ $rejDash = $totAllProd > 0 ? ($totRej / $totAllProd) * $circ : 0;
 
             <!-- Row 1: 4 Primary KPIs -->
             <div class="cust-stats-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom:10px;">
-                <div class="cust-stat-card"><div class="cust-stat-info"><span class="cust-stat-label">Active Customers / Open POs</span><div class="cust-stat-val-row"><span class="cust-stat-value"><?= number_format($activeCusts) ?> <span style="font-size:12px;color:#64748b;font-weight:600;">/ <?= number_format($openPos) ?> POs</span></span><span class="cust-stat-badge badge-neutral">Orders</span></div></div></div>
+                <div class="cust-stat-card"><div class="cust-stat-info"><span class="cust-stat-label">Active Cust / Supp / Open POs</span><div class="cust-stat-val-row"><span class="cust-stat-value"><?= number_format($activeCusts) ?> <span style="font-size:12px;color:#64748b;font-weight:600;">/ <?= number_format($activeSupps) ?> Supp</span></span><span class="cust-stat-badge badge-neutral"><?= number_format($openPos) ?> POs</span></div></div></div>
                 <div class="cust-stat-card"><div class="cust-stat-info"><span class="cust-stat-label">RM Store Stock</span><div class="cust-stat-val-row"><span class="cust-stat-value" style="color:#1e40af;"><?= fmtDash($rmStock) ?></span><span class="cust-stat-badge badge-neutral"><?= $pendIqc ?> Pend IQC</span></div></div></div>
                 <div class="cust-stat-card"><div class="cust-stat-info"><span class="cust-stat-label">Today's Production OK</span><div class="cust-stat-val-row"><span class="cust-stat-value" style="color:#16a34a;"><?= fmtDash($todayProdOk) ?></span><span class="cust-stat-badge badge-up"><?= $activeJobs ?> Active JC</span></div></div></div>
                 <div class="cust-stat-card"><div class="cust-stat-info"><span class="cust-stat-label">FG Ready / Dispatched</span><div class="cust-stat-val-row"><span class="cust-stat-value" style="color:#16a34a;"><?= fmtDash($fgReady) ?></span><span class="cust-stat-badge badge-up"><?= fmtDash($fgDispTot) ?> Out</span></div></div></div>
