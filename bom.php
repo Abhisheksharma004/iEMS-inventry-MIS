@@ -382,7 +382,7 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="bomCode">BOM Code</label>
-                            <input type="text" class="cust-form-input" id="bomCode" name="bomCode" placeholder="e.g. BOM-001">
+                            <input type="text" class="cust-form-input" id="bomCode" name="bomCode" placeholder="Auto-generated (e.g. BOM-001)" readonly style="background: #f8fafc; cursor: not-allowed;">
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="bomEcnVersion">ECN Revision <span class="req">*</span></label>
@@ -658,6 +658,21 @@ include_once 'viros_includes/viros_header.php';
                             <span>Download Sample CSV Template</span>
                         </a>
                     </div>
+                </div>
+
+                <div class="cust-form-block" style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 10px 12px;">
+                    <div class="cust-form-block-header" style="color: #92400e; margin-bottom: 6px;">Important Instructions for BOM CSV Data Entry</div>
+                    <p style="font-size: 10.5px; color: #78350f; line-height: 1.45; margin: 0 0 6px 0;">
+                        If a BOM contains multiple components or consumables, enter each item in a separate row and save the file as <strong>.csv (CSV UTF-8)</strong> before uploading.
+                    </p>
+                    <ul style="font-size: 10.5px; color: #78350f; line-height: 1.5; margin: 0; padding-left: 16px;">
+                        <li><strong>Consistent BOM Details:</strong> <code>BOM Code</code> (leave blank for auto-generation, or keep identical across all rows of the same BOM), <code>Part Number</code>, and <code>Motherboard Name</code> (required if the same Part Number has multiple boards) must remain <strong>exactly the same</strong> across all rows of that BOM.</li>
+                        <li><strong>Separate Component Entries:</strong> Enter each component/consumable in a separate row with its <code>Designators</code>, <code>Qty Per PCB</code>, and <code>Mount Side</code>.</li>
+                        <li><strong>Use Registered Item Code (Recommended):</strong> Search the item in <strong>Items Master</strong> and enter its exact <code>Item Code</code>. When valid, <code>Item Name</code>, <code>Category</code>, <code>MPN / Spec</code>, and <code>UOM</code> auto-fill if left blank.</li>
+                        <li><strong>Alternates (Optional):</strong> Add up to 7 alternates (<code>Alternate 1</code> to <code>Alternate 7</code>) using their registered <code>Item Code</code>; their <code>Alternate MPN</code> also auto-fills from Items Master if blank.</li>
+                        <li><strong>Exact Names:</strong> If not using <code>Item Code</code>, enter the exact registered <code>Item Name</code> without abbreviations or spelling changes.</li>
+                        <li><strong>Pre-Import Check:</strong> Verify <code>BOM Code</code> (no duplicate across different parts), <code>Part Number</code>, <code>Motherboard Name</code>, and <code>Item Code</code> against software records before importing.</li>
+                    </ul>
                 </div>
             </div>
 

@@ -29,15 +29,17 @@ function isQcAuthorized() {
 // 1. GET: Next BOM Code
 // --------------------------------------------------------------------------
 if ($action === 'next_code') {
-    $sql = "SELECT TOP 1 bom_code FROM [dbo].[ve_boms] WHERE bom_code LIKE 'BOM-%' ORDER BY id DESC";
-    $stmt = sqlsrv_query($conn, $sql);
-    $nextNum = 1;
-    if ($stmt && $row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-        if (preg_match('/BOM-(\d+)/', $row['bom_code'], $m)) {
-            $nextNum = intval($m[1]) + 1;
+    $stmt = sqlsrv_query($conn, "SELECT bom_code FROM [dbo].[ve_boms] WHERE bom_code LIKE 'BOM-%'");
+    $maxNum = 0;
+    if ($stmt) {
+        while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+            if (preg_match('/^BOM-(\d+)/i', trim($row['bom_code'] ?? ''), $m)) {
+                $n = intval($m[1]);
+                if ($n > $maxNum) $maxNum = $n;
+            }
         }
     }
-    echo json_encode(['status' => true, 'next_code' => sprintf('BOM-%03d', $nextNum)]);
+    echo json_encode(['status' => true, 'next_code' => sprintf('BOM-%03d', $maxNum + 1)]);
     exit;
 }
 
@@ -922,6 +924,7 @@ if ($action === 'import') {
             }
         }
     }
+    $csvAssignedBomCodes = [];
 
     sqlsrv_begin_transaction($conn);
     try {
@@ -966,8 +969,20 @@ if ($action === 'import') {
 
             $existing = null;
             if ($bomCode !== '') {
-                $eStmt = sqlsrv_query($conn, "SELECT id, bom_code, is_locked FROM [dbo].[ve_boms] WHERE bom_code = ?", [$bomCode]);
+                $bcKey = strtolower($bomCode);
+                if (isset($csvAssignedBomCodes[$bcKey])) {
+                    $skipped++;
+                    $errors[] = "Duplicate BOM Code in CSV: {$bomCode} (already used for {$csvAssignedBomCodes[$bcKey]}).";
+                    continue;
+                }
+                $eStmt = sqlsrv_query($conn, "SELECT id, bom_code, part_id, part_number, is_locked FROM [dbo].[ve_boms] WHERE bom_code = ?", [$bomCode]);
                 $existing = $eStmt ? sqlsrv_fetch_array($eStmt, SQLSRV_FETCH_ASSOC) : null;
+                if ($existing && (int)$existing['part_id'] !== $partId) {
+                    $skipped++;
+                    $errors[] = "Duplicate BOM Code: {$bomCode} already exists for part {$existing['part_number']}.";
+                    continue;
+                }
+                $csvAssignedBomCodes[$bcKey] = $partNumber . ($g['motherboard_name'] !== '' ? " ({$g['motherboard_name']})" : '');
             } else {
                 $eStmt = sqlsrv_query($conn, "SELECT TOP 1 id, bom_code, is_locked FROM [dbo].[ve_boms] WHERE part_id = ? AND ecn_version = ?", [$partId, $ecnVersion]);
                 $existing = $eStmt ? sqlsrv_fetch_array($eStmt, SQLSRV_FETCH_ASSOC) : null;

@@ -32,6 +32,22 @@ if ($itemStmt) {
     }
 }
 
+// 3. Compute next BOM Code for immediate display in Add mode
+$nextBomCode = 'BOM-001';
+if ($editBomId === 0) {
+    $bcStmt = sqlsrv_query($conn, "SELECT bom_code FROM [dbo].[ve_boms] WHERE bom_code LIKE 'BOM-%'");
+    $maxBomNum = 0;
+    if ($bcStmt) {
+        while ($bcr = sqlsrv_fetch_array($bcStmt, SQLSRV_FETCH_ASSOC)) {
+            if (preg_match('/^BOM-(\d+)/i', trim($bcr['bom_code'] ?? ''), $m)) {
+                $n = intval($m[1]);
+                if ($n > $maxBomNum) $maxBomNum = $n;
+            }
+        }
+    }
+    $nextBomCode = sprintf('BOM-%03d', $maxBomNum + 1);
+}
+
 include_once 'viros_includes/viros_header.php';
 ?>
 
@@ -72,7 +88,7 @@ include_once 'viros_includes/viros_header.php';
                         <div class="cust-form-row">
                             <div class="cust-form-group">
                                 <label class="cust-form-label" for="bomCode">BOM Code</label>
-                                <input type="text" class="cust-form-input" id="bomCode" name="bomCode" placeholder="e.g. BOM-001">
+                                <input type="text" class="cust-form-input" id="bomCode" name="bomCode" value="<?= $editBomId > 0 ? '' : htmlspecialchars($nextBomCode) ?>" placeholder="Auto-generated (e.g. BOM-001)" readonly style="background: #f8fafc; cursor: not-allowed; font-weight: 600; font-family: monospace; color: #0f172a;">
                             </div>
                             <div class="cust-form-group">
                                 <label class="cust-form-label" for="bomEcnVersion">ECN Revision <span class="req">*</span></label>
