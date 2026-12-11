@@ -696,15 +696,18 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(r => r.json())
             .then(res => {
                 if (res.status) {
+                    const hasErrors = Array.isArray(res.errors) && res.errors.length > 0;
                     if (importStatusBox) {
-                        importStatusBox.style.background = '#ecfdf5';
-                        importStatusBox.style.color = '#065f46';
-                        importStatusBox.style.border = '1px solid #a7f3d0';
-                        const errNote = res.errors && res.errors.length ? `<br><small>${res.errors.join('<br>')}</small>` : '';
-                        importStatusBox.innerHTML = `<strong>Import Successful!</strong><br>${res.imported} BOM(s) created, ${res.updated} updated, ${res.skipped} skipped.${errNote}`;
+                        importStatusBox.style.background = hasErrors ? '#fffbeb' : '#ecfdf5';
+                        importStatusBox.style.color = hasErrors ? '#92400e' : '#065f46';
+                        importStatusBox.style.border = hasErrors ? '1px solid #fde68a' : '1px solid #a7f3d0';
+                        const errNote = hasErrors ? `<br><small>${res.errors.join('<br>')}</small>` : '';
+                        importStatusBox.innerHTML = `<strong>${hasErrors ? 'Import Completed with Skipped Rows' : 'Import Successful!'}</strong><br>${res.imported} BOM(s) created, ${res.updated} updated, ${res.skipped} skipped.${errNote}`;
                     }
-                    toast(res.message || 'Import completed!', 'success');
-                    setTimeout(() => location.reload(), 1200);
+                    toast(res.message || 'Import completed!', hasErrors ? 'warning' : 'success');
+                    if (!hasErrors) {
+                        setTimeout(() => location.reload(), 1200);
+                    }
                 } else {
                     if (importStatusBox) {
                         importStatusBox.style.background = '#fef2f2';

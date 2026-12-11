@@ -652,11 +652,29 @@ include_once 'viros_includes/viros_header.php';
                 </div>
 
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Template &amp; Instructions</div>
-                    <div style="font-size: 11px; color: #475569; line-height: 1.4;">
-                        Download sample CSV template to ensure column headers match system expectations (Part Number, BOM Code, ECN Version, Item Type [bom/related], Item Code, Item Name, Category, MPN / Spec, Designators, Qty Per PCB, UOM, Mount Side, Remarks).
+                    <div class="cust-form-block-header">Template &amp; Column Guide</div>
+                    <div style="font-size: 11px; color: #475569; line-height: 1.5; margin-bottom: 8px;">
+                        Enter <strong>Part Number</strong>, <strong>Motherboard Name</strong> (if part has multiple boards), <strong>Item Code</strong> (from Items Master), and <strong>Qty Per PCB</strong>. Fields like Item Name, Category, MPN/Spec, and UOM auto-fill from Items Master if left blank.
                     </div>
-                    <div style="margin-top: 8px;">
+                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: hidden; margin-bottom: 10px;">
+                        <table style="width: 100%; border-collapse: collapse; font-size: 10.5px;">
+                            <thead>
+                                <tr style="background: #f8fafc; color: #334155; text-align: left; border-bottom: 1px solid #e2e8f0;">
+                                    <th style="padding: 5px 6px;">Column</th>
+                                    <th style="padding: 5px 6px;">Rule / Example</th>
+                                </tr>
+                            </thead>
+                            <tbody style="color: #475569;">
+                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Part Number *</td><td style="padding: 4px 6px;">Must exist in Parts Master (e.g. SLDC6-106SA-00)</td></tr>
+                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Motherboard Name</td><td style="padding: 4px 6px;">Required if same Part Number has multiple boards (e.g. DCDC Ver D M3)</td></tr>
+                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Item Code *</td><td style="padding: 4px 6px;">Item ID from Items Master (auto-fills Name, Category, MPN, UOM)</td></tr>
+                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Designators / Qty Per PCB</td><td style="padding: 4px 6px;">e.g. R1, R2 | Numeric qty (default: 1)</td></tr>
+                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Mount Side / Item Type</td><td style="padding: 4px 6px;">TOP / BOT / TH (default: TOP) | <code>bom</code> or <code>related</code> (default: bom)</td></tr>
+                                <tr><td style="padding: 4px 6px; font-weight: 600;">ECN Version / BOM Code</td><td style="padding: 4px 6px;">Optional (defaults: R01, auto BOM-xxx)</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div>
                         <a href="viros_api/viros_bom.php?action=import_sample_csv" class="cust-btn cust-btn-secondary" id="downloadSampleCsvBtn" download="bom_import_sample.csv">
                             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                             <span>Download Sample CSV Template</span>

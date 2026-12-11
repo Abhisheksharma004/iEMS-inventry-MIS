@@ -704,9 +704,9 @@ if ($action === 'import_sample_csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="bom_import_sample.csv"');
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['Part Number', 'BOM Code', 'ECN Version', 'Item Type', 'Item Code', 'Item Name', 'Category', 'MPN / Spec', 'Designators', 'Qty Per PCB', 'UOM', 'Mount Side', 'Remarks']);
-    fputcsv($out, ['PCB-1001', '', 'R01', 'bom', '001', 'SMD Resistor 10K 0603', 'Component', 'RC0603FR-0710KL', 'R1, R2', '2', 'Nos', 'TOP', 'Main item']);
-    fputcsv($out, ['PCB-1001', '', 'R01', 'related', '002', 'SMD Resistor 10K Alternate', 'Component', 'ALT-10K-0603', 'R1, R2', '2', 'Nos', 'TOP', 'Alternate item']);
+    fputcsv($out, ['Part Number', 'Motherboard Name', 'Item Code', 'Item Name', 'Category', 'MPN / Spec', 'Designators', 'Qty Per PCB', 'UOM', 'Mount Side', 'Item Type', 'ECN Version', 'BOM Code', 'Remarks']);
+    fputcsv($out, ['SLDC6-106SA-00', 'DCDC Ver D M3', 'CNS-001', '', '', '', 'R1, R2', '2', '', 'TOP', 'bom', 'R01', '', 'Main item (Name/Category/UOM auto-filled from Item Code)']);
+    fputcsv($out, ['SLDC6-106SA-00', 'DCDC Ver D M3', 'CNS-002', 'SMD Resistor 10K Alternate', 'Component', 'ALT-10K-0603', 'R1, R2', '2', 'Nos', 'TOP', 'related', 'R01', '', 'Alternate / Related item']);
     fclose($out);
     exit;
 }
@@ -739,14 +739,15 @@ if ($action === 'import') {
     $colMap = [];
     foreach ($headers as $idx => $h) {
         $clean = strtolower(trim(preg_replace('/[\x{FEFF}]/u', '', $h)));
-        if (in_array($clean, ['part number', 'part no', 'part'])) $colMap['part'] = $idx;
+        if (in_array($clean, ['part number', 'part no', 'part', 'part id'])) $colMap['part'] = $idx;
+        elseif (in_array($clean, ['motherboard name', 'motherboard', 'board name', 'board'])) $colMap['motherboard'] = $idx;
         elseif (in_array($clean, ['bom code', 'bom'])) $colMap['bom_code'] = $idx;
         elseif (in_array($clean, ['ecn version', 'ecn', 'version', 'rev'])) $colMap['ecn'] = $idx;
         elseif (in_array($clean, ['item type', 'kind', 'item kind'])) $colMap['kind'] = $idx;
-        elseif (in_array($clean, ['item code', 'code'])) $colMap['code'] = $idx;
-        elseif (in_array($clean, ['item name', 'name', 'description'])) $colMap['name'] = $idx;
-        elseif (in_array($clean, ['category', 'type'])) $colMap['cat'] = $idx;
-        elseif (in_array($clean, ['mpn', 'mpn / spec', 'spec', 'value'])) $colMap['mpn'] = $idx;
+        elseif (in_array($clean, ['item code', 'item id', 'code'])) $colMap['code'] = $idx;
+        elseif (in_array($clean, ['item name', 'name', 'description', 'item description'])) $colMap['name'] = $idx;
+        elseif (in_array($clean, ['category', 'type', 'item category'])) $colMap['cat'] = $idx;
+        elseif (in_array($clean, ['mpn', 'mpn / spec', 'mpn/spec', 'spec', 'value', 'make/model', 'make / model'])) $colMap['mpn'] = $idx;
         elseif (in_array($clean, ['designators', 'ref', 'refdes'])) $colMap['desig'] = $idx;
         elseif (in_array($clean, ['qty', 'qty per pcb', 'quantity'])) $colMap['qty'] = $idx;
         elseif (in_array($clean, ['uom', 'unit'])) $colMap['uom'] = $idx;
@@ -761,38 +762,79 @@ if ($action === 'import') {
         exit;
     }
 
+    // Preload Item Master (ve_consumables) for auto-filling blank Item Name / Category / MPN / UOM
+    $itemByCode = [];
+    $itemByName = [];
+    $itMasterQ = sqlsrv_query($conn, "SELECT consumable_code, consumable_name, item_category, category, uom, make_model FROM [dbo].[ve_consumables]");
+    if ($itMasterQ) {
+        while ($ir = sqlsrv_fetch_array($itMasterQ, SQLSRV_FETCH_ASSOC)) {
+            $cKey = strtolower(trim($ir['consumable_code'] ?? ''));
+            $nKey = strtolower(trim($ir['consumable_name'] ?? ''));
+            if ($cKey !== '') $itemByCode[$cKey] = $ir;
+            if ($nKey !== '') $itemByName[$nKey] = $ir;
+        }
+    }
+
     $groups = [];
     while (($row = fgetcsv($handle)) !== false) {
-        if (count(array_filter($row)) === 0) continue;
+        if (count(array_filter($row, fn($v) => trim((string)$v) !== '')) === 0) continue;
         $partNum = trim($row[$colMap['part']] ?? '');
+        $mbName  = isset($colMap['motherboard']) ? trim($row[$colMap['motherboard']] ?? '') : '';
         $code    = isset($colMap['code']) ? trim($row[$colMap['code']] ?? '') : '';
         $name    = isset($colMap['name']) ? trim($row[$colMap['name']] ?? '') : '';
         if ($partNum === '' || ($code === '' && $name === '')) continue;
+
+        // Auto-fill from Item Master if matched by Item Code or Item Name
+        $masterItem = null;
+        if ($code !== '' && isset($itemByCode[strtolower($code)])) {
+            $masterItem = $itemByCode[strtolower($code)];
+        } elseif ($name !== '' && isset($itemByName[strtolower($name)])) {
+            $masterItem = $itemByName[strtolower($name)];
+            if ($code === '') $code = trim($masterItem['consumable_code'] ?? '');
+        }
+
+        if ($masterItem) {
+            if ($name === '') $name = trim($masterItem['consumable_name'] ?? '');
+        }
+
+        $catVal = isset($colMap['cat']) ? trim($row[$colMap['cat']] ?? '') : '';
+        if ($catVal === '' && $masterItem) {
+            $catVal = trim($masterItem['item_category'] ?? '') ?: trim($masterItem['category'] ?? '');
+        }
+        $mpnVal = isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '';
+        if ($mpnVal === '' && $masterItem) {
+            $mpnVal = trim($masterItem['make_model'] ?? '');
+        }
+        $uomVal = isset($colMap['uom']) ? trim($row[$colMap['uom']] ?? '') : '';
+        if ($uomVal === '' && $masterItem) {
+            $uomVal = trim($masterItem['uom'] ?? '');
+        }
 
         $bomCode = isset($colMap['bom_code']) ? trim($row[$colMap['bom_code']] ?? '') : '';
         $ecn     = isset($colMap['ecn']) && trim($row[$colMap['ecn']] ?? '') !== '' ? trim($row[$colMap['ecn']]) : 'R01';
         $kindRaw = isset($colMap['kind']) ? strtolower(trim($row[$colMap['kind']] ?? '')) : 'bom';
         $kind    = ($kindRaw === 'related') ? 'related' : 'bom';
 
-        $gKey = $partNum . '||' . $ecn . '||' . $bomCode;
+        $gKey = $partNum . '||' . strtolower($mbName) . '||' . $ecn . '||' . $bomCode;
         if (!isset($groups[$gKey])) {
             $groups[$gKey] = [
-                'part_number' => $partNum,
-                'bom_code'    => $bomCode,
-                'ecn_version' => $ecn,
-                'items'       => []
+                'part_number'      => $partNum,
+                'motherboard_name' => $mbName,
+                'bom_code'         => $bomCode,
+                'ecn_version'      => $ecn,
+                'items'            => []
             ];
         }
         $groups[$gKey]['items'][] = [
             'item_code'     => $code,
             'item_name'     => $name ?: $code,
-            'item_category' => isset($colMap['cat']) && trim($row[$colMap['cat']] ?? '') !== '' ? trim($row[$colMap['cat']]) : 'Component',
+            'item_category' => $catVal !== '' ? $catVal : 'Component',
             'item_kind'     => $kind,
-            'mpn'           => isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '',
+            'mpn'           => $mpnVal,
             'designators'   => isset($colMap['desig']) ? trim($row[$colMap['desig']] ?? '') : '',
             'qty_per_pcb'   => isset($colMap['qty']) && is_numeric($row[$colMap['qty']] ?? '') ? floatval($row[$colMap['qty']]) : 1,
-            'uom'           => isset($colMap['uom']) && trim($row[$colMap['uom']] ?? '') !== '' ? trim($row[$colMap['uom']]) : 'Nos',
-            'mount_side'    => isset($colMap['side']) && trim($row[$colMap['side']] ?? '') !== '' ? trim($row[$colMap['side']]) : 'TOP',
+            'uom'           => $uomVal !== '' ? $uomVal : 'Nos',
+            'mount_side'    => isset($colMap['side']) && trim($row[$colMap['side']] ?? '') !== '' ? strtoupper(trim($row[$colMap['side']])) : 'TOP',
             'remarks'       => isset($colMap['rem']) ? trim($row[$colMap['rem']] ?? '') : ''
         ];
     }
@@ -812,12 +854,37 @@ if ($action === 'import') {
     sqlsrv_begin_transaction($conn);
     try {
         foreach ($groups as $g) {
-            $pStmt = sqlsrv_query($conn, "SELECT TOP 1 id, part_number, customer_code FROM [dbo].[ve_parts] WHERE part_number = ?", [$g['part_number']]);
-            $partRow = $pStmt ? sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC) : null;
-            if (!$partRow) {
-                $skipped++;
-                $errors[] = "Part not found: {$g['part_number']}";
-                continue;
+            if ($g['motherboard_name'] !== '') {
+                $pStmt = sqlsrv_query(
+                    $conn,
+                    "SELECT TOP 1 id, part_number, customer_code FROM [dbo].[ve_parts] WHERE part_number = ? AND LOWER(LTRIM(RTRIM(ISNULL(motherboard_name, '')))) = LOWER(?)",
+                    [$g['part_number'], $g['motherboard_name']]
+                );
+                $partRow = $pStmt ? sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC) : null;
+                if (!$partRow) {
+                    $skipped++;
+                    $errors[] = "Part + Motherboard not found: {$g['part_number']} ({$g['motherboard_name']})";
+                    continue;
+                }
+            } else {
+                $pStmt = sqlsrv_query($conn, "SELECT id, part_number, customer_code, motherboard_name FROM [dbo].[ve_parts] WHERE part_number = ?", [$g['part_number']]);
+                $matchedParts = [];
+                if ($pStmt) {
+                    while ($pr = sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC)) {
+                        $matchedParts[] = $pr;
+                    }
+                }
+                if (count($matchedParts) === 0) {
+                    $skipped++;
+                    $errors[] = "Part not found: {$g['part_number']}";
+                    continue;
+                }
+                if (count($matchedParts) > 1) {
+                    $skipped++;
+                    $errors[] = "Multiple boards exist for {$g['part_number']}; please specify Motherboard Name in CSV.";
+                    continue;
+                }
+                $partRow = $matchedParts[0];
             }
             $partId       = (int)$partRow['id'];
             $partNumber   = $partRow['part_number'];
