@@ -406,39 +406,37 @@ if ($action === 'import') {
     foreach ($header as $idx => $col) {
         $rawCol = trim($col);
         $clean = strtolower(trim(preg_replace('/[^a-zA-Z0-9]/', '', $rawCol)));
+        $upperCol = strtoupper($rawCol);
 
-        if (strpos($clean, 'cust') !== false) $map['cust'] = $idx;
-        elseif (strpos($clean, 'partnum') !== false || (strpos($clean, 'part') !== false && strpos($clean, 'num') !== false)) $map['part_num'] = $idx;
-        elseif (strpos($clean, 'partname') !== false || strpos($clean, 'desc') !== false) $map['part_name'] = $idx;
-        elseif (strpos($clean, 'mother') !== false || strpos($clean, 'board') !== false) $map['motherboard'] = $idx;
-        elseif (strpos($clean, 'bom') !== false || strpos($clean, 'ver') !== false) $map['bom_ver'] = $idx;
-        elseif (strpos($clean, 'processcount') !== false || $clean === 'count') $map['proc_count'] = $idx;
-        elseif (strpos($clean, 'smtreq') !== false || $clean === 'smt') $map['smt'] = $idx;
-        elseif (strpos($clean, 'mireq') !== false || $clean === 'mi') $map['mi'] = $idx;
-        elseif (strpos($clean, 'packtype') !== false) $map['packing_type'] = $idx;
-        elseif (strpos($clean, 'packsize') !== false) $map['pack_size'] = $idx;
-        elseif (strpos($clean, 'stat') !== false) $map['status'] = $idx;
-        elseif (strpos($clean, 'rem') !== false) $map['remarks'] = $idx;
-        else {
-            // Try matching process_code (e.g. "PRC-SMT-001 | SMT QR Sticker - PCB") or exact process_name
-            $matchedProc = null;
-            $upperCol = strtoupper($rawCol);
-            foreach ($procByCode as $pCode => $pRow) {
-                if (strpos($upperCol, $pCode) !== false) {
-                    $matchedProc = $pRow;
-                    break;
-                }
-            }
-            if (!$matchedProc) {
-                $lowCol = strtolower($rawCol);
-                if (isset($procByName[$lowCol])) {
-                    $matchedProc = $procByName[$lowCol];
-                }
-            }
-            if ($matchedProc) {
-                $procColMap[$idx] = $matchedProc;
+        // 1. Check dynamic Process columns first (so process names containing 'ver', 'rem', 'stat', etc. never collide)
+        $matchedProc = null;
+        foreach ($procByCode as $pCode => $pRow) {
+            if ($pCode !== '' && strpos($upperCol, $pCode) !== false) {
+                $matchedProc = $pRow;
+                break;
             }
         }
+        if (!$matchedProc && isset($procByName[strtolower($rawCol)])) {
+            $matchedProc = $procByName[strtolower($rawCol)];
+        }
+        if ($matchedProc) {
+            $procColMap[$idx] = $matchedProc;
+            continue;
+        }
+
+        // 2. Standard Part columns (exact / safe matching)
+        if (in_array($clean, ['customercode', 'customer', 'custcode', 'partycode', 'party'])) $map['cust'] = $idx;
+        elseif (in_array($clean, ['partnumber', 'partno', 'partid', 'partcode'])) $map['part_num'] = $idx;
+        elseif (in_array($clean, ['partname', 'partdescription', 'partdescriptionmodel', 'description', 'model'])) $map['part_name'] = $idx;
+        elseif (in_array($clean, ['motherboardname', 'motherboard', 'boardname'])) $map['motherboard'] = $idx;
+        elseif (in_array($clean, ['bomversion', 'bomver'])) $map['bom_ver'] = $idx;
+        elseif (in_array($clean, ['processcount', 'count'])) $map['proc_count'] = $idx;
+        elseif (in_array($clean, ['smtrequired', 'smt'])) $map['smt'] = $idx;
+        elseif (in_array($clean, ['mirequired', 'mi'])) $map['mi'] = $idx;
+        elseif (in_array($clean, ['packingtype', 'packtype'])) $map['packing_type'] = $idx;
+        elseif (in_array($clean, ['packsize'])) $map['pack_size'] = $idx;
+        elseif ($clean === 'status') $map['status'] = $idx;
+        elseif (in_array($clean, ['remarks', 'notes'])) $map['remarks'] = $idx;
     }
 
     if (!isset($map['part_num'])) {
@@ -449,15 +447,16 @@ if ($action === 'import') {
 
     $imported = 0;
     $updated = 0;
+    $errors = [];
     $hasProcCols = !empty($procColMap);
 
     while (($row = fgetcsv($handle)) !== false) {
-        if (empty(array_filter($row))) continue;
+        if (empty(array_filter($row, fn($v) => trim((string)$v) !== ''))) continue;
 
         $pNum = trim($row[$map['part_num']] ?? '');
         if (empty($pNum)) continue;
 
-        $cCode = isset($map['cust']) ? trim($row[$map['cust']] ?? 'CUST-001') : 'CUST-001';
+        $cCode = isset($map['cust']) && trim($row[$map['cust']] ?? '') !== '' ? trim($row[$map['cust']]) : 'CUST-001';
         $pName = isset($map['part_name']) && trim($row[$map['part_name']] ?? '') !== '' ? trim($row[$map['part_name']]) : $pNum;
         $mbName = isset($map['motherboard']) ? trim($row[$map['motherboard']] ?? '') : '';
         $smt   = (isset($map['smt']) && in_array(strtolower(trim($row[$map['smt']] ?? '')), ['0', 'no', 'false', 'n'])) ? 0 : 1;
@@ -480,9 +479,9 @@ if ($action === 'import') {
             $pCnt = isset($map['proc_count']) ? intval($row[$map['proc_count']] ?? 0) : 6;
         }
 
-        // Check if exists
-        $chSql = "SELECT id FROM [dbo].[ve_parts] WHERE customer_code = ? AND part_number = ?";
-        $chStmt = sqlsrv_query($conn, $chSql, [$cCode, $pNum]);
+        // Check if exists (customer_code + part_number + motherboard_name)
+        $chSql = "SELECT id FROM [dbo].[ve_parts] WHERE customer_code = ? AND part_number = ? AND ISNULL(motherboard_name, '') = ?";
+        $chStmt = sqlsrv_query($conn, $chSql, [$cCode, $pNum, $mbName]);
         $partId = 0;
 
         if ($chStmt && ($exRow = sqlsrv_fetch_array($chStmt, SQLSRV_FETCH_ASSOC))) {
@@ -494,8 +493,13 @@ if ($action === 'import') {
                     status = ?, remarks = ?, updated_at = GETDATE()
                 WHERE id = ?
             ";
-            sqlsrv_query($conn, $upSql, [$pName, $mbName, $pCnt, $smt, $mi, $stat, $rem, $partId]);
-            $updated++;
+            $upStmt = sqlsrv_query($conn, $upSql, [$pName, $mbName, $pCnt, $smt, $mi, $stat, $rem, $partId]);
+            if ($upStmt !== false) {
+                $updated++;
+            } else {
+                $errors[] = "Update failed for {$pNum}";
+                $partId = 0;
+            }
         } else {
             $inSql = "
                 INSERT INTO [dbo].[ve_parts]
@@ -506,10 +510,19 @@ if ($action === 'import') {
                     (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, GETDATE(), GETDATE())
             ";
             $inStmt = sqlsrv_query($conn, $inSql, [$cCode, $pNum, $pName, $mbName, $pCnt, $smt, $mi, $stat, $rem]);
-            if ($inStmt && ($insRow = sqlsrv_fetch_array($inStmt, SQLSRV_FETCH_ASSOC))) {
-                $partId = (int)$insRow['id'];
+            if ($inStmt !== false) {
+                if ($insRow = sqlsrv_fetch_array($inStmt, SQLSRV_FETCH_ASSOC)) {
+                    $partId = (int)$insRow['id'];
+                } else {
+                    $fStmt = sqlsrv_query($conn, $chSql, [$cCode, $pNum, $mbName]);
+                    if ($fStmt && ($fr = sqlsrv_fetch_array($fStmt, SQLSRV_FETCH_ASSOC))) {
+                        $partId = (int)$fr['id'];
+                    }
+                }
+                $imported++;
+            } else {
+                $errors[] = "Insert failed for {$pNum}";
             }
-            $imported++;
         }
 
         // Sync part processes if process columns were provided in CSV
@@ -533,9 +546,10 @@ if ($action === 'import') {
 
     echo json_encode([
         'status'   => true,
-        'message'  => "Import completed: {$imported} parts created, {$updated} updated" . ($hasProcCols ? " (with Process Routing)." : "."),
+        'message'  => "Import completed: {$imported} parts created, {$updated} updated" . ($hasProcCols ? " (with Process Routing)." : ".") . (!empty($errors) ? ' Errors: ' . implode(', ', $errors) : ''),
         'imported' => $imported,
-        'updated'  => $updated
+        'updated'  => $updated,
+        'errors'   => $errors
     ]);
     exit;
 }
