@@ -157,7 +157,8 @@ include_once 'viros_includes/viros_header.php';
     </main>
 
     <script>
-        window.BOM_ITEMS_LIB = <?= json_encode($itemLibrary, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        window.VIROS_ITEM_LIBRARY  = <?= json_encode($itemLibrary, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        window.VIROS_PARTS_LIBRARY = <?= json_encode($partsList, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
         window.BOM_PAGE_MODE = true;
         window.BOM_EDIT_ID   = <?= (int)$editBomId ?>;
     </script>
