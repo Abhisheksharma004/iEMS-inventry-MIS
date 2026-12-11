@@ -18,6 +18,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const clearBulkBtn = document.getElementById('clearBulkBtn');
 
     const searchInput = document.getElementById('customerSearchInput');
+    const partyTypeFilter = document.getElementById('partyTypeFilter');
     const statusFilter = document.getElementById('statusFilter');
     const groupFilter = document.getElementById('groupFilter');
     const pageSizeSelect = document.getElementById('pageSizeSelect');
@@ -40,13 +41,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (mode === 'edit' && data) {
             const code = data.code || data.customer_code || '';
-            if (drawerTitle) drawerTitle.textContent = 'Edit Customer (' + code + ')';
+            if (drawerTitle) drawerTitle.textContent = 'Edit Customer / Supplier (' + code + ')';
+            if (drawerOverlay) drawerOverlay.dataset.mode = 'edit';
             // Show Account Status in Edit mode
             if (statusGroup) statusGroup.style.display = 'block';
             populateForm(data);
             if (window.VirosDropdown && customerForm) window.VirosDropdown.sync(customerForm);
         } else {
-            if (drawerTitle) drawerTitle.textContent = 'New Customer';
+            if (drawerTitle) drawerTitle.textContent = 'New Customer / Supplier';
+            if (drawerOverlay) drawerOverlay.dataset.mode = 'add';
             // Hide Account Status in Add mode and default to active
             if (statusGroup) statusGroup.style.display = 'none';
             if (customerForm) {
@@ -59,7 +62,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             // Fetch next code dynamically
-            fetch('viros_api/viros_customers.php?action=next_code')
+            const pType = document.getElementById('custPartyType')?.value || 'Customer';
+            fetch(`viros_api/viros_customers.php?action=next_code&party_type=${encodeURIComponent(pType)}`)
                 .then(r => r.json())
                 .then(d => {
                     if (d.status && d.next_code) {
@@ -70,6 +74,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 .catch(() => {});
         }
     }
+
+    document.getElementById('custPartyType')?.addEventListener('change', function () {
+        if (drawerOverlay?.dataset.mode !== 'add') return;
+        fetch(`viros_api/viros_customers.php?action=next_code&party_type=${encodeURIComponent(this.value)}`)
+            .then(r => r.json())
+            .then(d => {
+                if (d.status && d.next_code) {
+                    const codeInput = document.getElementById('custCode');
+                    if (codeInput) codeInput.value = d.next_code;
+                }
+            })
+            .catch(() => {});
+    });
 
     function closeDrawer() {
         if (!drawerOverlay) return;
@@ -153,20 +170,23 @@ document.addEventListener('DOMContentLoaded', function () {
     // 4. Filter-based Rows & Search System
     function getFilteredRows() {
         const query = (searchInput ? searchInput.value : '').toLowerCase().trim();
+        const selectedPartyType = (partyTypeFilter ? partyTypeFilter.value : '').toLowerCase();
         const selectedStatus = (statusFilter ? statusFilter.value : '').toLowerCase();
         const selectedGroup = (groupFilter ? groupFilter.value : '').toLowerCase();
         const allRows = Array.from(document.querySelectorAll('#customersTableBody tr'));
 
         return allRows.filter(row => {
             const text = row.innerText.toLowerCase();
+            const rowPartyType = (row.getAttribute('data-party-type') || 'customer').toLowerCase();
             const rowStatus = (row.getAttribute('data-status') || '').toLowerCase();
             const rowGroup = (row.getAttribute('data-group') || '').toLowerCase();
 
             const matchesQuery = !query || text.includes(query);
+            const matchesPartyType = !selectedPartyType || rowPartyType === selectedPartyType;
             const matchesStatus = !selectedStatus || rowStatus === selectedStatus;
             const matchesGroup = !selectedGroup || rowGroup === selectedGroup;
 
-            return matchesQuery && matchesStatus && matchesGroup;
+            return matchesQuery && matchesPartyType && matchesStatus && matchesGroup;
         });
     }
 
@@ -290,7 +310,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        const headers = ['Customer Code', 'Company Name', 'Customer Group', 'Contact Person', 'Designation', 'Phone', 'Email', 'GSTIN', 'City', 'State', 'Status'];
+        const headers = ['Code', 'Company / Party Name', 'Party Type', 'Group', 'Contact Person', 'Designation', 'Phone', 'Email', 'GSTIN', 'City', 'State', 'Status'];
         const csvRows = [headers.join(',')];
 
         rows.forEach(tr => {
@@ -298,6 +318,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const line = [
                 `"${(d.code || d.customer_code || '').replace(/"/g, '""')}"`,
                 `"${(d.name || d.customer_name || '').replace(/"/g, '""')}"`,
+                `"${(d.party_type || 'Customer').replace(/"/g, '""')}"`,
                 `"${(d.group || d.customer_group || '').replace(/"/g, '""')}"`,
                 `"${(d.contact || d.contact_person || '').replace(/"/g, '""')}"`,
                 `"${(d.designation || '').replace(/"/g, '""')}"`,
@@ -569,6 +590,13 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    if (partyTypeFilter) {
+        partyTypeFilter.addEventListener('change', function () {
+            currentPage = 1;
+            updateTablePagination();
+        });
+    }
+
     if (groupFilter) {
         groupFilter.addEventListener('change', function () {
             currentPage = 1;
@@ -586,6 +614,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (resetFiltersBtn) {
         resetFiltersBtn.addEventListener('click', function () {
             if (searchInput) searchInput.value = '';
+            if (partyTypeFilter) partyTypeFilter.value = '';
             if (statusFilter) statusFilter.value = '';
             if (groupFilter) groupFilter.value = '';
             if (pageSizeSelect) pageSizeSelect.value = '10';
@@ -696,6 +725,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         };
 
+        setVal('custPartyType', data.party_type || 'Customer');
         setVal('custCode', data.code || data.customer_code || '');
         setVal('custName', data.name || data.customer_name || '');
         
@@ -741,6 +771,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         document.getElementById('prevCode').textContent = code;
         document.getElementById('prevName').textContent = name;
+        const prevPt = document.getElementById('prevPartyType');
+        if (prevPt) prevPt.textContent = currentViewData.party_type || 'Customer';
 
         const grp = currentViewData.group || currentViewData.customer_group || '-';
         document.getElementById('prevGroup').textContent = grp.charAt(0).toUpperCase() + grp.slice(1).toLowerCase();

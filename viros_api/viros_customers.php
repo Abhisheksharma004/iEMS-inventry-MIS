@@ -22,16 +22,18 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 // --------------------------------------------------------------------------
 if ($action === 'next_code') {
     $year = date('Y');
+    $pType = trim($_GET['party_type'] ?? 'Customer');
+    $prefix = ($pType === 'Supplier') ? "SUPP{$year}" : "CUST{$year}";
     $sql = "SELECT TOP 1 customer_code FROM [dbo].[ve_customers] WHERE customer_code LIKE ? ORDER BY customer_code DESC";
-    $stmt = sqlsrv_query($conn, $sql, ["CUST{$year}%"]);
+    $stmt = sqlsrv_query($conn, $sql, ["{$prefix}%"]);
     $nextNum = 1;
     if ($stmt && $row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-        $numPart = substr($row['customer_code'], 8);
+        $numPart = substr($row['customer_code'], strlen($prefix));
         if (is_numeric($numPart)) {
             $nextNum = intval($numPart) + 1;
         }
     }
-    $nextCode = sprintf("CUST%s%03d", $year, $nextNum);
+    $nextCode = sprintf("%s%03d", $prefix, $nextNum);
     echo json_encode(['status' => true, 'next_code' => $nextCode]);
     exit;
 }
@@ -42,7 +44,7 @@ if ($action === 'next_code') {
 if ($action === 'list') {
     $sql = "
         SELECT 
-            id, customer_code, customer_name, customer_group, account_status,
+            id, customer_code, customer_name, ISNULL(party_type, 'Customer') AS party_type, customer_group, account_status,
             billing_currency, contact_person, designation, phone, email,
             gstin, pan, tax_category, place_of_supply, address_line1, city, state,
             pincode, country, remarks, inventory_locked,
@@ -96,19 +98,23 @@ if ($action === 'save') {
         exit;
     }
 
+    $partyType = trim($_POST['party_type'] ?? $_POST['custPartyType'] ?? 'Customer');
+    if (!in_array($partyType, ['Customer', 'Supplier', 'Both'])) $partyType = 'Customer';
+
     $code = trim($_POST['customer_code'] ?? $_POST['custCode'] ?? '');
     $year = date('Y');
 
     // Auto-generate code if empty
     if (empty($code)) {
+        $prefix = ($partyType === 'Supplier') ? "SUPP{$year}" : "CUST{$year}";
         $sql = "SELECT TOP 1 customer_code FROM [dbo].[ve_customers] WHERE customer_code LIKE ? ORDER BY customer_code DESC";
-        $stmt = sqlsrv_query($conn, $sql, ["CUST{$year}%"]);
+        $stmt = sqlsrv_query($conn, $sql, ["{$prefix}%"]);
         $nextNum = 1;
         if ($stmt && $row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-            $numPart = substr($row['customer_code'], 8);
+            $numPart = substr($row['customer_code'], strlen($prefix));
             if (is_numeric($numPart)) $nextNum = intval($numPart) + 1;
         }
-        $code = sprintf("CUST%s%03d", $year, $nextNum);
+        $code = sprintf("%s%03d", $prefix, $nextNum);
     }
 
     $group      = trim($_POST['customer_group'] ?? $_POST['custGroup'] ?? 'Commercial');
@@ -140,6 +146,7 @@ if ($action === 'save') {
         $updateSql = "
             UPDATE [dbo].[ve_customers] SET
                 [customer_name] = ?,
+                [party_type] = ?,
                 [customer_group] = ?,
                 [account_status] = ?,
                 [billing_currency] = ?,
@@ -162,29 +169,29 @@ if ($action === 'save') {
             WHERE [customer_code] = ?
         ";
         $params = [
-            $name, $group, $status, $currency, $contact, $designation, $phone,
+            $name, $partyType, $group, $status, $currency, $contact, $designation, $phone,
             $email, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
             $pincode, $country, $remarks, $invLocked, $code
         ];
         $stmt = sqlsrv_query($conn, $updateSql, $params);
         if ($stmt === false) {
             http_response_code(500);
-            echo json_encode(['status' => false, 'message' => 'Failed to update customer.', 'errors' => sqlsrv_errors()]);
+            echo json_encode(['status' => false, 'message' => 'Failed to update record.', 'errors' => sqlsrv_errors()]);
             exit;
         }
-        echo json_encode(['status' => true, 'action' => 'update', 'message' => "Customer {$code} updated successfully.", 'customer_code' => $code]);
+        echo json_encode(['status' => true, 'action' => 'update', 'message' => "{$partyType} {$code} updated successfully.", 'customer_code' => $code]);
     } else {
         // INSERT
         $insertSql = "
             INSERT INTO [dbo].[ve_customers] (
-                [customer_code], [customer_name], [customer_group], [account_status],
+                [customer_code], [customer_name], [party_type], [customer_group], [account_status],
                 [billing_currency], [contact_person], [designation], [phone],
                 [email], [gstin], [pan], [tax_category], [place_of_supply],
                 [address_line1], [city], [state], [pincode], [country], [remarks], [inventory_locked]
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ";
         $params = [
-            $code, $name, $group, $status, $currency, $contact, $designation, $phone,
+            $code, $name, $partyType, $group, $status, $currency, $contact, $designation, $phone,
             $email, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
             $pincode, $country, $remarks, $invLocked
         ];
@@ -285,7 +292,7 @@ if ($action === 'bulk_delete') {
 // --------------------------------------------------------------------------
 if ($action === 'sample_csv') {
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="customer_import_sample.csv"');
+    header('Content-Disposition: attachment; filename="party_import_sample.csv"');
     header('Pragma: no-cache');
     header('Expires: 0');
 
@@ -295,9 +302,10 @@ if ($action === 'sample_csv') {
 
     // CSV Headers
     fputcsv($output, [
-        'Customer Code',
-        'Customer Name',
-        'Customer Group',
+        'Party Code',
+        'Company / Party Name',
+        'Party Type',
+        'Party Group',
         'Account Status',
         'Billing Currency',
         'Contact Person',
@@ -320,6 +328,7 @@ if ($action === 'sample_csv') {
     fputcsv($output, [
         'CUST2026020',
         'Alpha Circuits Ltd',
+        'Customer',
         'OEM',
         'active',
         'INR',
@@ -341,8 +350,9 @@ if ($action === 'sample_csv') {
 
     // Sample Row 2 (Commercial)
     fputcsv($output, [
-        'CUST2026021',
+        'SUPP2026021',
         'Apex Embedded Electronics',
+        'Supplier',
         'Commercial',
         'active',
         'INR',
@@ -412,11 +422,13 @@ if ($action === 'import') {
     $colMap = [];
     foreach ($rawHeaders as $idx => $header) {
         $clean = strtolower(trim(str_replace([' ', '_', '-', '/', '.', '(', ')'], '', $header)));
-        if (in_array($clean, ['customercode', 'code', 'custcode', 'customerid'])) {
+        if (in_array($clean, ['customercode', 'code', 'custcode', 'customerid', 'partycode'])) {
             $colMap['customer_code'] = $idx;
-        } elseif (in_array($clean, ['customername', 'name', 'companyname', 'company', 'custname'])) {
+        } elseif (in_array($clean, ['customername', 'name', 'companyname', 'company', 'custname', 'partyname', 'companypartyname'])) {
             $colMap['customer_name'] = $idx;
-        } elseif (in_array($clean, ['customergroup', 'group', 'custgroup', 'category'])) {
+        } elseif (in_array($clean, ['partytype', 'type'])) {
+            $colMap['party_type'] = $idx;
+        } elseif (in_array($clean, ['customergroup', 'group', 'custgroup', 'category', 'partygroup'])) {
             $colMap['customer_group'] = $idx;
         } elseif (in_array($clean, ['accountstatus', 'status', 'custstatus'])) {
             $colMap['account_status'] = $idx;
@@ -478,6 +490,13 @@ if ($action === 'import') {
         if (is_numeric($p)) $nextSeq = intval($p) + 1;
     }
 
+    $nextSuppStmt = sqlsrv_query($conn, $nextCodeSql, ["SUPP{$year}%"]);
+    $nextSuppSeq = 1;
+    if ($nextSuppStmt && $sr = sqlsrv_fetch_array($nextSuppStmt, SQLSRV_FETCH_ASSOC)) {
+        $sp = substr($sr['customer_code'], 8);
+        if (is_numeric($sp)) $nextSuppSeq = intval($sp) + 1;
+    }
+
     $inserted = 0;
     $updated  = 0;
     $skipped  = 0;
@@ -505,12 +524,19 @@ if ($action === 'import') {
             continue;
         }
 
+        $ptRaw = strtolower($getCol('party_type', 'customer'));
+        $partyType = ($ptRaw === 'supplier') ? 'Supplier' : (($ptRaw === 'both') ? 'Both' : 'Customer');
+
         $code = $getCol('customer_code');
         if (empty($code)) {
-            $code = sprintf("CUST%s%03d", $year, $nextSeq);
-            $nextSeq++;
+            if ($partyType === 'Supplier') {
+                $code = sprintf("SUPP%s%03d", $year, $nextSuppSeq);
+                $nextSuppSeq++;
+            } else {
+                $code = sprintf("CUST%s%03d", $year, $nextSeq);
+                $nextSeq++;
+            }
         }
-
         $group       = $getCol('customer_group', 'Commercial');
         $status      = strtolower($getCol('account_status', 'active'));
         if (!in_array($status, ['active', 'inactive', 'on-hold'])) {
@@ -542,7 +568,7 @@ if ($action === 'import') {
             if ($updateExisting) {
                 $upSql = "
                     UPDATE [dbo].[ve_customers] SET
-                        customer_name = ?, customer_group = ?, account_status = ?, billing_currency = ?,
+                        customer_name = ?, party_type = ?, customer_group = ?, account_status = ?, billing_currency = ?,
                         contact_person = ?, designation = ?, phone = ?, email = ?,
                         gstin = ?, pan = ?, tax_category = ?, place_of_supply = ?, address_line1 = ?,
                         city = ?, state = ?, pincode = ?, country = ?, remarks = ?,
@@ -550,7 +576,7 @@ if ($action === 'import') {
                     WHERE customer_code = ?
                 ";
                 $upParams = [
-                    $name, $group, $status, $currency, $contact, $designation, $phone,
+                    $name, $partyType, $group, $status, $currency, $contact, $designation, $phone,
                     $email, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
                     $pincode, $country, $remarks, $code
                 ];
@@ -567,13 +593,13 @@ if ($action === 'import') {
             // INSERT
             $insSql = "
                 INSERT INTO [dbo].[ve_customers] (
-                    customer_code, customer_name, customer_group, account_status, billing_currency,
+                    customer_code, customer_name, party_type, customer_group, account_status, billing_currency,
                     contact_person, designation, phone, email, gstin, pan, tax_category,
                     place_of_supply, address_line1, city, state, pincode, country, remarks
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ";
             $insParams = [
-                $code, $name, $group, $status, $currency, $contact, $designation, $phone,
+                $code, $name, $partyType, $group, $status, $currency, $contact, $designation, $phone,
                 $email, $gstin, $pan, $taxCat, $pos, $address, $city, $state,
                 $pincode, $country, $remarks
             ];

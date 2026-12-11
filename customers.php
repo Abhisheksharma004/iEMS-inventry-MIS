@@ -29,7 +29,7 @@ $activePct = $totalCustomers > 0 ? round(($activeCustomers / $totalCustomers) * 
 // 2. Fetch all real customers from MSSQL database
 $customersSql = "
     SELECT 
-        id, customer_code, customer_name, customer_group, account_status,
+        id, customer_code, customer_name, ISNULL(party_type, 'Customer') AS party_type, customer_group, account_status,
         billing_currency, contact_person, designation, phone, email,
         gstin, pan, tax_category, place_of_supply, address_line1, city, state,
         pincode, country, remarks, inventory_locked,
@@ -73,7 +73,7 @@ include_once 'viros_includes/viros_header.php';
                     <span class="cust-breadcrumb-separator">/</span>
                     <span class="cust-breadcrumb-link">Masters</span>
                     <span class="cust-breadcrumb-separator">/</span>
-                    <span class="cust-breadcrumb-current">Customers</span>
+                    <span class="cust-breadcrumb-current">Customer / Supplier</span>
                     <span class="cust-badge-count" id="headerCountBadge"><?= number_format($totalCustomers) ?> Records</span>
                 </div>
 
@@ -110,7 +110,7 @@ include_once 'viros_includes/viros_header.php';
                             <line x1="12" y1="5" x2="12" y2="19"></line>
                             <line x1="5" y1="12" x2="19" y2="12"></line>
                         </svg>
-                        <span>Add Customer</span>
+                        <span>Add Customer / Supplier</span>
                     </button>
                 </div>
             </div>
@@ -120,7 +120,7 @@ include_once 'viros_includes/viros_header.php';
                 <!-- Total Customers -->
                 <div class="cust-stat-card">
                     <div class="cust-stat-info">
-                        <span class="cust-stat-label">Total Customers</span>
+                        <span class="cust-stat-label">Total Parties</span>
                         <div class="cust-stat-val-row">
                             <span class="cust-stat-value" id="kpiTotal"><?= number_format($totalCustomers) ?></span>
                             <span class="cust-stat-badge badge-neutral">Accounts</span>
@@ -181,8 +181,15 @@ include_once 'viros_includes/viros_header.php';
                                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                             </svg>
                         </span>
-                        <input type="text" class="cust-search-input" id="customerSearchInput" placeholder="Search customer, code, GSTIN, phone...">
+                        <input type="text" class="cust-search-input" id="customerSearchInput" placeholder="Search code, party name, GSTIN, phone...">
                     </div>
+
+                    <select class="cust-filter-select" id="partyTypeFilter" aria-label="Filter by Party Type">
+                        <option value="">All Parties (Cust &amp; Supp)</option>
+                        <option value="customer">Customer</option>
+                        <option value="supplier">Supplier</option>
+                        <option value="both">Both</option>
+                    </select>
 
                     <select class="cust-filter-select" id="groupFilter" aria-label="Filter by Group">
                         <option value="">All Groups</option>
@@ -228,7 +235,7 @@ include_once 'viros_includes/viros_header.php';
             <div class="cust-bulk-bar" id="bulkActionBar">
                 <div class="cust-bulk-content">
                     <span class="cust-bulk-count-badge" id="selectedCount">0</span>
-                    <span id="bulkFilterMsg">customer(s) selected</span>
+                    <span id="bulkFilterMsg">party(ies) selected</span>
                 </div>
                 <div class="cust-bulk-actions">
                     <button type="button" class="cust-bulk-btn" id="bulkMarkActiveBtn" title="Mark selected as active">
@@ -257,8 +264,9 @@ include_once 'viros_includes/viros_header.php';
                                     <input type="checkbox" class="cust-checkbox" id="selectAllCustomers" aria-label="Select all rows">
                                 </th>
                                 <th style="width: 38px; text-align: center;">#</th>
-                                <th class="sortable">Customer Code</th>
-                                <th class="sortable">Company / Customer Name</th>
+                                <th class="sortable">Code</th>
+                                <th class="sortable">Company / Party Name</th>
+                                <th>Party Type</th>
                                 <th>Contact Person</th>
                                 <th>Phone &amp; Email</th>
                                 <th>Territory</th>
@@ -270,13 +278,15 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="customersTableBody">
                             <?php if (empty($customers)): ?>
                                 <tr id="emptyCustomerRow">
-                                    <td colspan="10" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
-                                        No customer records found in the database. Click <strong>"Add Customer"</strong> to create one.
+                                    <td colspan="11" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
+                                        No customer/supplier records found in the database. Click <strong>"Add Customer / Supplier"</strong> to create one.
                                     </td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($customers as $index => $c): 
                                     $status = strtolower($c['account_status'] ?? 'active');
+                                    $partyType = $c['party_type'] ?? 'Customer';
+                                    $partyLow = strtolower($partyType);
                                     $badgeClass = ($status === 'active') ? 'badge-active' : (($status === 'on-hold') ? 'badge-on-hold' : 'badge-inactive');
                                     $statusText = ($status === 'active') ? 'Active' : (($status === 'on-hold') ? 'On Hold' : 'Inactive');
                                     $group = htmlspecialchars($c['customer_group'] ?? 'Commercial');
@@ -284,7 +294,7 @@ include_once 'viros_includes/viros_header.php';
                                     if (empty($territory)) $territory = '-';
                                     $cJson = htmlspecialchars(json_encode($c), ENT_QUOTES, 'UTF-8');
                                 ?>
-                                    <tr data-status="<?= htmlspecialchars($status) ?>" data-group="<?= strtolower($group) ?>" data-customer='<?= $cJson ?>'>
+                                    <tr data-status="<?= htmlspecialchars($status) ?>" data-party-type="<?= htmlspecialchars($partyLow) ?>" data-group="<?= strtolower($group) ?>" data-customer='<?= $cJson ?>'>
                                         <td style="text-align: center;">
                                             <input type="checkbox" class="cust-checkbox cust-row-checkbox" value="<?= htmlspecialchars($c['customer_code']) ?>">
                                         </td>
@@ -300,6 +310,12 @@ include_once 'viros_includes/viros_header.php';
                                                     <span class="cust-badge" style="background: #fffbeb; color: #92400e; border: 1px solid #fde68a; font-size: 9.5px; padding: 1px 5px;" title="Inventory may be shared with approval">🔓 Shared</span>
                                                 <?php endif; ?>
                                             </div>
+                                        </td>
+                                        <td>
+                                            <?php
+                                            $ptStyle = $partyType === 'Supplier' ? 'background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;' : ($partyType === 'Both' ? 'background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe;' : 'background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;');
+                                            ?>
+                                            <span class="cust-badge" style="<?= $ptStyle ?> font-size: 10px; padding: 2px 7px;"><?= htmlspecialchars($partyType) ?></span>
                                         </td>
                                         <td>
                                             <span class="cust-contact-person" style="font-weight: 500;"><?= htmlspecialchars($c['contact_person'] ?: '-') ?></span>
@@ -364,7 +380,7 @@ include_once 'viros_includes/viros_header.php';
                         <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
                         <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
                     </svg>
-                    <span class="cust-drawer-title" id="drawerTitle">New Customer</span>
+                    <span class="cust-drawer-title" id="drawerTitle">New Customer / Supplier</span>
                 </div>
                 <button type="button" class="cust-drawer-close" id="closeDrawerBtn" aria-label="Close Drawer">&times;</button>
             </div>
@@ -376,8 +392,23 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-block-header">General Information</div>
                     <div class="cust-form-row">
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="custCode">Customer Code</label>
-                            <input type="text" class="cust-form-input" id="custCode" name="custCode" value="<?= htmlspecialchars($nextCustomerCode) ?>" placeholder="e.g. CUST2026011">
+                            <label class="cust-form-label" for="custPartyType">Party Type <span class="req">*</span></label>
+                            <select class="cust-form-select" id="custPartyType" name="custPartyType">
+                                <option value="Customer">Customer</option>
+                                <option value="Supplier">Supplier</option>
+                                <option value="Both">Both (Customer &amp; Supplier)</option>
+                            </select>
+                        </div>
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="custCode">Party Code</label>
+                            <input type="text" class="cust-form-input" id="custCode" name="custCode" value="<?= htmlspecialchars($nextCustomerCode) ?>" placeholder="e.g. CUST2026001 or SUPP2026001">
+                        </div>
+                    </div>
+
+                    <div class="cust-form-row">
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="custName">Company / Party Name <span class="req">*</span></label>
+                            <input type="text" class="cust-form-input" id="custName" name="custName" placeholder="Enter full enterprise, customer, or supplier name" required>
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="custCurrency">Billing Currency</label>
@@ -389,14 +420,9 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                     </div>
 
-                    <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="custName">Company / Customer Name <span class="req">*</span></label>
-                        <input type="text" class="cust-form-input" id="custName" name="custName" placeholder="Enter full enterprise or customer name" required>
-                    </div>
-
                     <div class="cust-form-row">
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="custGroup">Customer Group</label>
+                            <label class="cust-form-label" for="custGroup">Party Group</label>
                             <select class="cust-form-select" id="custGroup" name="custGroup">
                                 <option value="Commercial">Commercial</option>
                                 <option value="Enterprise">Enterprise</option>
@@ -528,7 +554,7 @@ include_once 'viros_includes/viros_header.php';
             <!-- Drawer Footer Actions -->
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="cancelDrawerBtn">Cancel</button>
-                <button type="submit" form="customerForm" class="cust-btn cust-btn-primary">Save Customer</button>
+                <button type="submit" form="customerForm" class="cust-btn cust-btn-primary">Save Party</button>
             </div>
         </div>
     </div>
@@ -545,7 +571,7 @@ include_once 'viros_includes/viros_header.php';
                         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                         <circle cx="12" cy="7" r="4"></circle>
                     </svg>
-                    <span class="cust-drawer-title" id="viewDrawerTitle">Customer Details</span>
+                    <span class="cust-drawer-title" id="viewDrawerTitle">Party Details</span>
                 </div>
                 <button type="button" class="cust-drawer-close" id="closeViewDrawerBtn" aria-label="Close Drawer">&times;</button>
             </div>
@@ -557,7 +583,7 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-view-block-header">General Information</div>
                     <div class="cust-view-grid">
                         <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Customer Code</span>
+                            <span class="cust-view-lbl">Party Code</span>
                             <span class="cust-view-txt" id="prevCode">-</span>
                         </div>
                         <div class="cust-view-cell">
@@ -565,14 +591,18 @@ include_once 'viros_includes/viros_header.php';
                             <span class="cust-view-txt" id="prevStatus">-</span>
                         </div>
                         <div class="cust-view-cell full-span">
-                            <span class="cust-view-lbl">Company / Customer Name</span>
+                            <span class="cust-view-lbl">Company / Party Name</span>
                             <span class="cust-view-txt" id="prevName" style="font-weight: 600;">-</span>
                         </div>
                         <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Customer Group</span>
-                            <span class="cust-view-txt" id="prevGroup">-</span>
+                            <span class="cust-view-lbl">Party Type</span>
+                            <span class="cust-view-txt" id="prevPartyType" style="font-weight: 600;">-</span>
                         </div>
                         <div class="cust-view-cell">
+                            <span class="cust-view-lbl">Group</span>
+                            <span class="cust-view-txt" id="prevGroup">-</span>
+                        </div>
+                        <div class="cust-view-cell full-span">
                             <span class="cust-view-lbl">Territory</span>
                             <span class="cust-view-txt" id="prevTerritory">-</span>
                         </div>
@@ -662,7 +692,7 @@ include_once 'viros_includes/viros_header.php';
                         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                     </svg>
-                    <span>Edit Customer</span>
+                    <span>Edit Party</span>
                 </button>
             </div>
         </div>
@@ -681,7 +711,7 @@ include_once 'viros_includes/viros_header.php';
                         <polyline points="17 8 12 3 7 8"></polyline>
                         <line x1="12" y1="3" x2="12" y2="15"></line>
                     </svg>
-                    <span class="cust-drawer-title">Import Customers</span>
+                    <span class="cust-drawer-title">Import Customers / Suppliers</span>
                 </div>
                 <button type="button" class="cust-drawer-close" id="closeImportDrawerBtn" aria-label="Close Drawer">&times;</button>
             </div>
@@ -704,7 +734,7 @@ include_once 'viros_includes/viros_header.php';
                     <div style="margin-top: 10px;">
                         <label style="display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #334155; cursor: pointer; user-select: none;">
                             <input type="checkbox" id="importUpdateExisting" checked style="accent-color: #0f172a; cursor: pointer;">
-                            <span>Update existing customer if Customer Code already exists</span>
+                            <span>Update existing record if Party Code already exists</span>
                         </label>
                     </div>
 
@@ -714,10 +744,10 @@ include_once 'viros_includes/viros_header.php';
                 <div class="cust-form-block">
                     <div class="cust-form-block-header">Template &amp; Instructions</div>
                     <div style="font-size: 11px; color: #475569; line-height: 1.4;">
-                        Download the sample customer import template to ensure column headers match system expectations (Customer Code, Name, GSTIN, Phone, Address, Terms).
+                        Download the sample import template to ensure column headers match system expectations (Party Code, Company / Party Name, Party Type [Customer/Supplier/Both], Party Group, GSTIN, Address).
                     </div>
                     <div style="margin-top: 8px;">
-                        <a href="viros_api/viros_customers.php?action=sample_csv" class="cust-btn cust-btn-secondary" id="downloadSampleCsvBtn" download="customer_import_sample.csv">
+                        <a href="viros_api/viros_customers.php?action=sample_csv" class="cust-btn cust-btn-secondary" id="downloadSampleCsvBtn" download="party_import_sample.csv">
                             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                             <span>Download Sample CSV Template</span>
                         </a>
