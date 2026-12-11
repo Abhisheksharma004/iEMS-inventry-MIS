@@ -50,7 +50,7 @@ if ($action === 'list') {
         SELECT 
             c.id, c.consumable_code, c.consumable_name, c.item_category, c.category, c.uom,
             ISNULL(c.min_reorder_level, 0) AS min_reorder_level,
-            c.supplier, c.make_model, c.mpn,
+            c.make_model, c.mpn,
             c.customer_code, c.status, c.remarks,
             CONVERT(VARCHAR(19), c.created_at, 120) AS created_at,
             CONVERT(VARCHAR(19), c.updated_at, 120) AS updated_at,
@@ -126,7 +126,6 @@ if ($action === 'save') {
     }
     $uom          = trim($_POST['uom'] ?? $_POST['cnsUom'] ?? 'Kg');
     $minLevel     = floatval($_POST['min_reorder_level'] ?? $_POST['cnsMinLevel'] ?? 0);
-    $supplier     = trim($_POST['supplier'] ?? $_POST['cnsSupplier'] ?? '');
     $makeModel    = trim($_POST['make_model'] ?? $_POST['cnsMakeModel'] ?? '');
     $mpn          = trim($_POST['mpn'] ?? $_POST['cnsMpn'] ?? '');
     $customerCode = trim($_POST['customer_code'] ?? $_POST['cnsCustomerCode'] ?? 'ALL');
@@ -145,13 +144,13 @@ if ($action === 'save') {
         $upSql = "
             UPDATE [dbo].[ve_consumables] SET
                 consumable_code = ?, consumable_name = ?, item_category = ?, category = ?, uom = ?,
-                min_reorder_level = ?, supplier = ?, make_model = ?, mpn = ?,
+                min_reorder_level = ?, make_model = ?, mpn = ?,
                 customer_code = ?, status = ?, remarks = ?, updated_at = GETDATE()
             WHERE id = ?
         ";
         $upParams = [
             $code, $name, $itemCategory, $category, $uom,
-            $minLevel, $supplier, $makeModel, $mpn,
+            $minLevel, $makeModel, $mpn,
             $customerCode, $status, $remarks, $id
         ];
         $stmt = sqlsrv_query($conn, $upSql, $upParams);
@@ -174,13 +173,13 @@ if ($action === 'save') {
         $insSql = "
             INSERT INTO [dbo].[ve_consumables] (
                 consumable_code, consumable_name, item_category, category, uom,
-                min_reorder_level, supplier, make_model, mpn,
+                min_reorder_level, make_model, mpn,
                 customer_code, status, remarks
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ";
         $insParams = [
             $code, $name, $itemCategory, $category, $uom,
-            $minLevel, $supplier, $makeModel, $mpn,
+            $minLevel, $makeModel, $mpn,
             $customerCode, $status, $remarks
         ];
         $stmt = sqlsrv_query($conn, $insSql, $insParams);
@@ -291,7 +290,6 @@ if ($action === 'sample_csv') {
         'Category',
         'UOM',
         'Min Level (reorder point)',
-        'Supplier',
         'Make/Model',
         'MPN',
         'Customer Code',
@@ -306,7 +304,6 @@ if ($action === 'sample_csv') {
         'Consumable',
         'Kg',
         '10',
-        'Alpha Assembly',
         'OM-338',
         '',
         'ALL',
@@ -321,7 +318,6 @@ if ($action === 'sample_csv') {
         'Consumable',
         'Tube',
         '20',
-        'Indium Corp',
         'TACFlux-020B',
         '',
         'ALL',
@@ -336,7 +332,6 @@ if ($action === 'sample_csv') {
         'Component',
         'Nos',
         '500',
-        'Yageo / Mouser',
         'Yageo 0603',
         'RC0603FR-0710KL',
         'ALL',
@@ -351,7 +346,6 @@ if ($action === 'sample_csv') {
         'Component',
         'Reel',
         '5',
-        'Murata / DigiKey',
         'Murata 0603',
         'GRM188R71H104KA93D',
         'ALL',
@@ -402,7 +396,6 @@ if ($action === 'import') {
         elseif (in_array($clean, ['category', 'type'])) $colMap['category'] = $idx;
         elseif (in_array($clean, ['uom', 'unit', 'measure'])) $colMap['uom'] = $idx;
         elseif (in_array($clean, ['minlevelreorderpoint', 'minlevel', 'minreorderlevel', 'minreorder', 'reorderlevel', 'reorderpoint'])) $colMap['reorder'] = $idx;
-        elseif (in_array($clean, ['supplier', 'vendor', 'suppliername'])) $colMap['supplier'] = $idx;
         elseif (in_array($clean, ['makemodel', 'make', 'model', 'brand'])) $colMap['makemodel'] = $idx;
         elseif (in_array($clean, ['mpn', 'mpnnumber', 'mfgpartnumber', 'manufacturerpartnumber'])) $colMap['mpn'] = $idx;
         elseif (in_array($clean, ['customercode', 'customer', 'custcode'])) $colMap['customer'] = $idx;
@@ -415,14 +408,6 @@ if ($action === 'import') {
         http_response_code(400);
         echo json_encode(['status' => false, 'message' => 'Required column "Item Name" not found in CSV header.']);
         exit;
-    }
-
-    $supplierMap = [];
-    $sMapQ = sqlsrv_query($conn, "SELECT customer_code, customer_name FROM [dbo].[ve_customers] WHERE ISNULL(party_type, 'Customer') IN ('Supplier', 'Both')");
-    if ($sMapQ) {
-        while ($sr = sqlsrv_fetch_array($sMapQ, SQLSRV_FETCH_ASSOC)) {
-            $supplierMap[strtolower(trim($sr['customer_code']))] = trim($sr['customer_name']);
-        }
     }
 
     $inserted = 0;
@@ -446,10 +431,6 @@ if ($action === 'import') {
         $category     = isset($colMap['category']) && trim($row[$colMap['category']] ?? '') !== '' ? trim($row[$colMap['category']]) : 'Consumable';
         $uom       = isset($colMap['uom']) && trim($row[$colMap['uom']] ?? '') !== '' ? trim($row[$colMap['uom']]) : 'Nos';
         $minLevel  = isset($colMap['reorder']) && is_numeric($row[$colMap['reorder']] ?? '') ? floatval($row[$colMap['reorder']]) : 0;
-        $supplier  = isset($colMap['supplier']) ? trim($row[$colMap['supplier']] ?? '') : '';
-        if ($supplier !== '' && isset($supplierMap[strtolower($supplier)])) {
-            $supplier = $supplierMap[strtolower($supplier)];
-        }
         $makeModel = isset($colMap['makemodel']) ? trim($row[$colMap['makemodel']] ?? '') : '';
         $mpnVal    = isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '';
         $customer  = isset($colMap['customer']) && trim($row[$colMap['customer']] ?? '') !== '' ? trim($row[$colMap['customer']]) : 'ALL';
@@ -458,12 +439,12 @@ if ($action === 'import') {
 
         $chk = sqlsrv_query($conn, "SELECT id FROM [dbo].[ve_consumables] WHERE consumable_code = ?", [$code]);
         if ($chk && sqlsrv_has_rows($chk)) {
-            $upSql = "UPDATE [dbo].[ve_consumables] SET consumable_name = ?, item_category = ?, category = ?, uom = ?, min_reorder_level = ?, supplier = ?, make_model = ?, mpn = ?, customer_code = ?, status = ?, remarks = ?, updated_at = GETDATE() WHERE consumable_code = ?";
-            sqlsrv_query($conn, $upSql, [$name, $itemCategory, $category, $uom, $minLevel, $supplier, $makeModel, $mpnVal, $customer, $status, $remarks, $code]);
+            $upSql = "UPDATE [dbo].[ve_consumables] SET consumable_name = ?, item_category = ?, category = ?, uom = ?, min_reorder_level = ?, make_model = ?, mpn = ?, customer_code = ?, status = ?, remarks = ?, updated_at = GETDATE() WHERE consumable_code = ?";
+            sqlsrv_query($conn, $upSql, [$name, $itemCategory, $category, $uom, $minLevel, $makeModel, $mpnVal, $customer, $status, $remarks, $code]);
             $updated++;
         } else {
-            $insSql = "INSERT INTO [dbo].[ve_consumables] (consumable_code, consumable_name, item_category, category, uom, min_reorder_level, supplier, make_model, mpn, customer_code, status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-            sqlsrv_query($conn, $insSql, [$code, $name, $itemCategory, $category, $uom, $minLevel, $supplier, $makeModel, $mpnVal, $customer, $status, $remarks]);
+            $insSql = "INSERT INTO [dbo].[ve_consumables] (consumable_code, consumable_name, item_category, category, uom, min_reorder_level, make_model, mpn, customer_code, status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            sqlsrv_query($conn, $insSql, [$code, $name, $itemCategory, $category, $uom, $minLevel, $makeModel, $mpnVal, $customer, $status, $remarks]);
             $inserted++;
         }
     }

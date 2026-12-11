@@ -166,15 +166,6 @@ document.addEventListener('DOMContentLoaded', function () {
         setVal('cnsCategory', data.category);
         setVal('cnsUom', data.uom);
         setVal('cnsMinLevel', data.min_reorder_level !== undefined && data.min_reorder_level !== null ? data.min_reorder_level : 0);
-        const suppSelect = document.getElementById('cnsSupplier');
-        const suppVal = (data.supplier || '').trim();
-        if (suppSelect && suppVal && !Array.from(suppSelect.options).some(o => o.value === suppVal)) {
-            const opt = document.createElement('option');
-            opt.value = suppVal;
-            opt.textContent = suppVal;
-            suppSelect.appendChild(opt);
-        }
-        setVal('cnsSupplier', suppVal);
         setVal('cnsMakeModel', data.make_model || '');
         setVal('cnsMpn', data.mpn || '');
         setVal('cnsCustomerCode', data.customer_code || 'ALL');
@@ -211,7 +202,6 @@ document.addEventListener('DOMContentLoaded', function () {
         setTxt('prevCategory', data.category);
         setTxt('prevUom', data.uom);
         setTxt('prevMinLevel', data.min_reorder_level !== undefined && data.min_reorder_level !== null ? data.min_reorder_level : '0');
-        setTxt('prevSupplier', data.supplier || '-');
         setTxt('prevMakeModel', data.make_model || '-');
         setTxt('prevMpn', data.mpn || '-');
         setTxt('prevCustomer', data.customer_code === 'ALL' ? 'Company Owned / General' : (data.customer_display || data.customer_code));
@@ -513,7 +503,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const exportData = [];
 
         // Headers
-        exportData.push(['Item ID', 'Item Name', 'Item Category', 'Category', 'UOM', 'Min Level (reorder point)', 'Supplier', 'Make/Model', 'MPN', 'Customer Ownership', 'Status', 'Description']);
+        exportData.push(['Item ID', 'Item Name', 'Item Category', 'Category', 'UOM', 'Min Level (reorder point)', 'Make/Model', 'MPN', 'Customer Ownership', 'Status', 'Description']);
 
         rows.forEach(tr => {
             if (!tr.dataset.consumable) return;
@@ -528,7 +518,6 @@ document.addEventListener('DOMContentLoaded', function () {
                     d.category || '',
                     d.uom || '',
                     d.min_reorder_level ?? 0,
-                    d.supplier || '',
                     d.make_model || '',
                     d.mpn || '',
                     d.customer_code === 'ALL' ? 'Company Owned' : (d.customer_display || d.customer_code),

@@ -31,7 +31,7 @@ $itemsSql = "
     SELECT 
         c.id, c.consumable_code, c.consumable_name, c.item_category, c.category, c.uom,
         ISNULL(c.min_reorder_level, 0) AS min_reorder_level,
-        c.supplier, c.make_model, c.mpn,
+        c.make_model, c.mpn,
         c.customer_code, c.status, c.remarks,
         CONVERT(VARCHAR(10), c.created_at, 120) AS created_date,
         CASE WHEN c.customer_code = 'ALL' THEN 'Company Owned / General' ELSE cust.customer_name END AS customer_display
@@ -47,22 +47,13 @@ if ($itemStmt) {
     }
 }
 
-// 3. Fetch active customers & suppliers from Customer/Supplier Master
+// 3. Fetch active customers from Customer/Supplier Master
 $custSql = "SELECT customer_code, customer_name FROM [dbo].[ve_customers] WHERE account_status = 'active' AND ISNULL(party_type, 'Customer') IN ('Customer', 'Both') ORDER BY customer_name ASC";
 $custStmt = sqlsrv_query($conn, $custSql);
 $customerList = [];
 if ($custStmt) {
     while ($crow = sqlsrv_fetch_array($custStmt, SQLSRV_FETCH_ASSOC)) {
         $customerList[] = $crow;
-    }
-}
-
-$suppSql = "SELECT customer_code, customer_name FROM [dbo].[ve_customers] WHERE account_status = 'active' AND ISNULL(party_type, 'Customer') IN ('Supplier', 'Both') ORDER BY customer_name ASC";
-$suppStmt = sqlsrv_query($conn, $suppSql);
-$supplierList = [];
-if ($suppStmt) {
-    while ($srow = sqlsrv_fetch_array($suppStmt, SQLSRV_FETCH_ASSOC)) {
-        $supplierList[] = $srow;
     }
 }
 
@@ -273,7 +264,6 @@ include_once 'viros_includes/viros_header.php';
                                 <th>Category</th>
                                 <th>UOM</th>
                                 <th>Min Level</th>
-                                <th>Supplier</th>
                                 <th>Make/Model</th>
                                 <th>MPN</th>
                                 <th>Customer Link</th>
@@ -284,7 +274,7 @@ include_once 'viros_includes/viros_header.php';
                         <tbody id="consumablesTableBody">
                             <?php if (empty($consumables)): ?>
                                 <tr id="emptyConsumableRow">
-                                    <td colspan="14" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
+                                    <td colspan="13" style="text-align: center; padding: 32px 14px; color: #64748b; font-size: 11.5px;">
                                         No consumable records found. Click <strong>"Add Consumable / Components"</strong> to register consumables, components, solder paste, or flux.
                                     </td>
                                 </tr>
@@ -316,9 +306,6 @@ include_once 'viros_includes/viros_header.php';
                                         </td>
                                         <td>
                                             <span style="font-family: monospace; font-size: 11px; color: #0f172a; font-weight: 600;"><?= rtrim(rtrim(number_format((float)($item['min_reorder_level'] ?? 0), 2, '.', ''), '0'), '.') ?></span>
-                                        </td>
-                                        <td>
-                                            <span style="font-size: 11px; color: #334155;"><?= htmlspecialchars($item['supplier'] ?? '-') ?: '-' ?></span>
                                         </td>
                                         <td>
                                             <span style="font-size: 11px; color: #334155; font-family: monospace;"><?= htmlspecialchars($item['make_model'] ?? '-') ?: '-' ?></span>
@@ -478,34 +465,23 @@ include_once 'viros_includes/viros_header.php';
 
                     <div class="cust-form-row">
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="cnsSupplier">Supplier</label>
-                            <select class="cust-form-select" id="cnsSupplier" name="cnsSupplier">
-                                <option value="">-- Select Supplier --</option>
-                                <?php foreach ($supplierList as $supp): ?>
-                                    <option value="<?= htmlspecialchars($supp['customer_name']) ?>"><?= htmlspecialchars($supp['customer_name']) ?> (<?= htmlspecialchars($supp['customer_code']) ?>)</option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="cust-form-group">
                             <label class="cust-form-label" for="cnsMakeModel">Make / Model</label>
                             <input type="text" class="cust-form-input" id="cnsMakeModel" name="cnsMakeModel" placeholder="e.g. Yageo RC0603 / OM-338">
                         </div>
-                    </div>
-
-                    <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="cnsMpn">MPN <span style="color: #64748b; font-weight: 400;">(Optional)</span></label>
                             <input type="text" class="cust-form-input" id="cnsMpn" name="cnsMpn" placeholder="e.g. RC0603FR-0710KL">
                         </div>
-                        <div class="cust-form-group">
-                            <label class="cust-form-label" for="cnsCustomerCode">Customer Ownership</label>
-                            <select class="cust-form-select" id="cnsCustomerCode" name="cnsCustomerCode">
-                                <option value="ALL">Company Owned / General (All Customers)</option>
-                                <?php foreach ($customerList as $cust): ?>
-                                    <option value="<?= htmlspecialchars($cust['customer_code']) ?>"><?= htmlspecialchars($cust['customer_name']) ?> (<?= htmlspecialchars($cust['customer_code']) ?>)</option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
+                    </div>
+
+                    <div class="cust-form-group full-width">
+                        <label class="cust-form-label" for="cnsCustomerCode">Customer Ownership</label>
+                        <select class="cust-form-select" id="cnsCustomerCode" name="cnsCustomerCode">
+                            <option value="ALL">Company Owned / General (All Customers)</option>
+                            <?php foreach ($customerList as $cust): ?>
+                                <option value="<?= htmlspecialchars($cust['customer_code']) ?>"><?= htmlspecialchars($cust['customer_name']) ?> (<?= htmlspecialchars($cust['customer_code']) ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                 </div>
 
@@ -586,10 +562,6 @@ include_once 'viros_includes/viros_header.php';
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Min Level (Reorder Point)</span>
                             <span class="cust-view-txt" id="prevMinLevel" style="font-family: monospace; font-weight: 600;">0</span>
-                        </div>
-                        <div class="cust-view-cell">
-                            <span class="cust-view-lbl">Supplier</span>
-                            <span class="cust-view-txt" id="prevSupplier">-</span>
                         </div>
                         <div class="cust-view-cell">
                             <span class="cust-view-lbl">Make / Model</span>
@@ -693,7 +665,6 @@ include_once 'viros_includes/viros_header.php';
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Category *</td><td style="padding: 4px 6px; font-family: monospace;">Consumable | Component</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">UOM *</td><td style="padding: 4px 6px; font-family: monospace;">Nos, Pcs, Set, Pair, Dozen, Kg, Grams, Mg, Ltr, Ml, Mtr, Cm, Mm, Ft, Roll, Reel, Tube, Spool, Bottle, Jar, Can, Drum, Box, Pack, Pouch, Bag, Carton, Tray, Strip, Sheet, Sqm, Sqft</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Min Level (reorder point)</td><td style="padding: 4px 6px; font-family: monospace;">Number (e.g. 10, 500, 2.5)</td></tr>
-                                <tr><td style="padding: 4px 6px; font-weight: 600;">Supplier</td><td style="padding: 4px 6px;">e.g. Alpha Assembly / Mouser / DigiKey</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Make/Model</td><td style="padding: 4px 6px; font-family: monospace;">e.g. OM-338 / Yageo</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">MPN</td><td style="padding: 4px 6px; font-family: monospace;">Optional Manufacturer Part Number (e.g. RC0603FR-0710KL)</td></tr>
                                 <tr><td style="padding: 4px 6px; font-weight: 600;">Customer Code</td><td style="padding: 4px 6px; font-family: monospace;">ALL (General) or Customer Code (e.g. CUST-001)</td></tr>
