@@ -11,30 +11,31 @@ $statSql = "
         COUNT(*) AS total_iqc,
         SUM(CASE WHEN overall_decision = 'pass' THEN 1 ELSE 0 END) AS passed_iqc,
         SUM(CASE WHEN overall_decision IN ('hold', 'partial', 'fail') THEN 1 ELSE 0 END) AS flagged_iqc,
-        (SELECT COUNT(*) FROM [dbo].[ve_inwards] WHERE inward_status IN ('pending_iqc', 'received')) AS pending_inwards
+        (SELECT COUNT(*) FROM [dbo].[ve_grns] g WHERE NOT EXISTS (SELECT 1 FROM [dbo].[ve_iqc_inspections] q WHERE q.grn_id = g.id)) AS pending_grns
     FROM [dbo].[ve_iqc_inspections]
 ";
 $statStmt = sqlsrv_query($conn, $statSql);
 $stats = ($statStmt && $r = sqlsrv_fetch_array($statStmt, SQLSRV_FETCH_ASSOC)) ? $r : [
-    'total_iqc' => 0, 'passed_iqc' => 0, 'flagged_iqc' => 0, 'pending_inwards' => 0
+    'total_iqc' => 0, 'passed_iqc' => 0, 'flagged_iqc' => 0, 'pending_grns' => 0
 ];
 
-$totalIqc       = (int)($stats['total_iqc'] ?? 0);
-$passedIqc      = (int)($stats['passed_iqc'] ?? 0);
-$flaggedIqc     = (int)($stats['flagged_iqc'] ?? 0);
-$pendingInwards = (int)($stats['pending_inwards'] ?? 0);
+$totalIqc    = (int)($stats['total_iqc'] ?? 0);
+$passedIqc   = (int)($stats['passed_iqc'] ?? 0);
+$flaggedIqc  = (int)($stats['flagged_iqc'] ?? 0);
+$pendingGrns = (int)($stats['pending_grns'] ?? 0);
 
 // 2. Fetch IQC List
 $iqcSql = "
     SELECT 
         q.id, q.iqc_no,
         CONVERT(VARCHAR(10), q.iqc_date, 120) AS iqc_date,
-        q.inward_id, q.inward_no, q.grn_id, q.grn_no, q.customer_code, q.overall_decision, q.inspector_name, q.remarks,
+        q.grn_id, q.grn_no, g.inward_no, g.challan_no, q.customer_code, q.overall_decision, q.inspector_name, q.remarks,
         c.customer_name,
         (SELECT COUNT(*) FROM [dbo].[ve_iqc_items] qi WHERE qi.iqc_id = q.id) AS line_count,
         ISNULL((SELECT SUM(accepted_qty) FROM [dbo].[ve_iqc_items] qi WHERE qi.iqc_id = q.id), 0) AS total_accepted,
         ISNULL((SELECT SUM(rejected_qty) FROM [dbo].[ve_iqc_items] qi WHERE qi.iqc_id = q.id), 0) AS total_rejected
     FROM [dbo].[ve_iqc_inspections] q
+    LEFT JOIN [dbo].[ve_grns] g ON q.grn_id = g.id
     LEFT JOIN [dbo].[ve_customers] c ON q.customer_code = c.customer_code
     ORDER BY q.id DESC
 ";
@@ -46,19 +47,20 @@ if ($iqcStmt) {
     }
 }
 
-// 3. Fetch Material Inwards Pending IQC
-$inwSql = "
-    SELECT i.id, i.inward_no, i.customer_code, i.challan_no, c.customer_name
-    FROM [dbo].[ve_inwards] i
-    LEFT JOIN [dbo].[ve_customers] c ON i.customer_code = c.customer_code
-    WHERE i.inward_status IN ('pending_iqc', 'received')
-    ORDER BY i.id DESC
+// 3. Fetch GRNs Pending IQC
+$grnPendingSql = "
+    SELECT g.id, g.grn_no, g.inward_no, g.challan_no, g.customer_code, c.customer_name,
+           CONVERT(VARCHAR(10), g.grn_date, 120) AS grn_date_str
+    FROM [dbo].[ve_grns] g
+    LEFT JOIN [dbo].[ve_customers] c ON g.customer_code = c.customer_code
+    WHERE NOT EXISTS (SELECT 1 FROM [dbo].[ve_iqc_inspections] q WHERE q.grn_id = g.id)
+    ORDER BY g.id DESC
 ";
-$inwStmt = sqlsrv_query($conn, $inwSql);
-$pendingInwardList = [];
-if ($inwStmt) {
-    while ($ir = sqlsrv_fetch_array($inwStmt, SQLSRV_FETCH_ASSOC)) {
-        $pendingInwardList[] = $ir;
+$grnPendingStmt = sqlsrv_query($conn, $grnPendingSql);
+$pendingGrnList = [];
+if ($grnPendingStmt) {
+    while ($gr = sqlsrv_fetch_array($grnPendingStmt, SQLSRV_FETCH_ASSOC)) {
+        $pendingGrnList[] = $gr;
     }
 }
 
@@ -171,9 +173,9 @@ include_once 'viros_includes/viros_header.php';
 
                 <div class="cust-stat-card">
                     <div class="cust-stat-info">
-                        <span class="cust-stat-label">Inwards Pending IQC</span>
+                        <span class="cust-stat-label">GRNs Pending IQC</span>
                         <div class="cust-stat-val-row">
-                            <span class="cust-stat-value"><?= number_format($pendingInwards) ?></span>
+                            <span class="cust-stat-value"><?= number_format($pendingGrns) ?></span>
                             <span class="cust-stat-badge badge-up">In Queue</span>
                         </div>
                     </div>
@@ -232,7 +234,7 @@ include_once 'viros_includes/viros_header.php';
                     <table class="cust-table" id="iqcTable">
                         <thead>
                             <tr>
-                                <th>Inward No &amp; Date</th>
+                                <th>GRN &amp; IQC No</th>
                                 <th>Customer</th>
                                 <th>Inspector</th>
                                 <th>Accepted / Rejected</th>
@@ -244,7 +246,7 @@ include_once 'viros_includes/viros_header.php';
                             <?php if (empty($iqcList)): ?>
                                 <tr class="empty-state-row">
                                     <td colspan="6" style="text-align: center; padding: 36px 20px; color: #64748b;">
-                                        No IQC records found. Click <strong>"Perform IQC"</strong> to inspect a pending Inward.
+                                        No IQC records found. Click <strong>"Perform IQC"</strong> to inspect a pending GRN.
                                     </td>
                                 </tr>
                             <?php else: ?>
@@ -255,8 +257,8 @@ include_once 'viros_includes/viros_header.php';
                                 ?>
                                 <tr data-customer="<?= strtolower(htmlspecialchars($q['customer_code'])) ?>" data-decision="<?= htmlspecialchars($dec) ?>" data-iqc='<?= $rowJson ?>'>
                                     <td>
-                                        <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px; font-weight: 700;"><?= htmlspecialchars($q['inward_no'] ?: $q['grn_no'] ?: '-') ?></span>
-                                        <div style="font-size: 10px; color: #64748b; margin-top: 2px;"><?= htmlspecialchars($q['iqc_date']) ?></div>
+                                        <span class="cust-badge" style="background: #f8fafc; border: 1px solid #cbd5e1; font-family: monospace; font-size: 10.5px; padding: 1px 6px; font-weight: 700;"><?= htmlspecialchars($q['grn_no'] ?: '-') ?></span>
+                                        <div style="font-size: 10px; color: #64748b; margin-top: 2px;"><?= htmlspecialchars($q['iqc_no']) ?> &bull; <?= htmlspecialchars($q['iqc_date']) ?></div>
                                     </td>
                                     <td>
                                         <div style="font-weight: 600; color: #0f172a;"><?= htmlspecialchars($q['customer_name'] ?? $q['customer_code']) ?></div>
@@ -334,16 +336,20 @@ include_once 'viros_includes/viros_header.php';
 
             <form id="iqcForm" class="cust-drawer-body cust-form-simple-body" style="padding-bottom: 30px;">
                 <input type="hidden" id="iqcId" name="iqcId" value="">
-                <input type="hidden" id="iqcInwardId" name="iqcInwardId" value="">
+                <input type="hidden" id="iqcGrnId" name="iqcGrnId" value="">
 
                 <div class="cust-form-block">
-                    <div class="cust-form-block-header">Scan Material Inward Barcode</div>
-                    <div class="cust-form-group full-width">
-                        <label class="cust-form-label" for="iqcInwardScan">Scan Inward No <span class="req">*</span></label>
-                        <div style="display: flex; gap: 8px; align-items: center;">
-                            <input type="text" class="cust-form-input" id="iqcInwardScan" placeholder="Scan barcode and press Enter..." autocomplete="off" style="font-family: monospace; font-weight: 600; flex: 1;">
-                            <button type="button" class="cust-btn cust-btn-primary" id="loadInwardScanBtn" style="height: 32px; padding: 0 14px;">Lookup</button>
-                        </div>
+                    <div class="cust-form-block-header">1. Select Pending GRN for IQC Inspection</div>
+                    <div class="cust-form-group full-width" id="iqcGrnSelectWrap">
+                        <label class="cust-form-label" for="iqcGrnSelect">Pending GRN <span class="req">*</span></label>
+                        <select class="cust-form-select" id="iqcGrnSelect">
+                            <option value=""><?= empty($pendingGrnList) ? '-- No Pending GRN for IQC --' : '-- Select Pending GRN --' ?></option>
+                            <?php foreach ($pendingGrnList as $pg): ?>
+                                <option value="<?= (int)$pg['id'] ?>">
+                                    <?= htmlspecialchars($pg['grn_no']) ?> | Inward: <?= htmlspecialchars($pg['inward_no']) ?> — <?= htmlspecialchars($pg['customer_name'] ?? $pg['customer_code']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                     <div id="iqcScannedInfo" style="display: none; margin-top: 8px; padding: 8px 10px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; font-size: 11px; color: #166534;"></div>
                 </div>
@@ -370,11 +376,12 @@ include_once 'viros_includes/viros_header.php';
                             <table class="cust-table" style="font-size: 10.5px;">
                                 <thead>
                                     <tr style="background: #f8fafc;">
-                                        <th>Item &amp; Lot</th>
-                                        <th style="width: 82px;">Rec Qty</th>
-                                        <th style="width: 100px;">Accepted</th>
-                                        <th style="width: 96px;">Rejected</th>
-                                        <th style="width: 185px;">Reason</th>
+                                        <th>Item &amp; Batch</th>
+                                        <th style="width: 80px;">Rec Qty</th>
+                                        <th style="width: 92px;">Accepted</th>
+                                        <th style="width: 88px;">Rejected</th>
+                                        <th style="width: 96px;">Decision</th>
+                                        <th style="width: 160px;">Reason</th>
                                     </tr>
                                 </thead>
                                 <tbody id="iqcItemsTableBody"></tbody>

@@ -7,6 +7,15 @@ session_start();
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../viros_config/viros_db.php';
 
+sqlsrv_query($conn, "
+IF COL_LENGTH('dbo.ve_grns', 'wh_location') IS NULL
+    ALTER TABLE [dbo].[ve_grns] ADD [wh_location] VARCHAR(50) NULL DEFAULT 'RM-STORE';
+IF COL_LENGTH('dbo.ve_grn_packets', 'bin_location') IS NULL
+    ALTER TABLE [dbo].[ve_grn_packets] ADD [bin_location] VARCHAR(50) NULL;
+IF COL_LENGTH('dbo.ve_grn_packets', 'msl') IS NULL
+    ALTER TABLE [dbo].[ve_grn_packets] ADD [msl] VARCHAR(20) NULL DEFAULT 'N/A';
+");
+
 $action      = trim($_GET['action'] ?? $_POST['action'] ?? '');
 $currentUser = $_SESSION['viros_user_name'] ?? $_SESSION['username'] ?? 'Admin';
 
@@ -109,6 +118,8 @@ if ($action === 'get') {
     $pStmt = sqlsrv_query($conn, "
         SELECT id, grn_id, inward_item_id, line_no, packet_no, unique_reel_id,
                item_code, item_name, mpn, cpn, batch_code,
+               ISNULL(bin_location, '') AS bin_location,
+               ISNULL(msl, 'N/A') AS msl,
                CONVERT(VARCHAR(10), mfg_date, 120) AS mfg_date_str,
                CONVERT(VARCHAR(10), expiry_date, 120) AS expiry_date_str,
                packet_qty, uom, qr_payload, printed_count
@@ -130,9 +141,10 @@ if ($action === 'get') {
 
 // 4. POST: Save GRN & Generate Packet Unique Reel IDs + Store QR Payloads
 if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $inwardId = intval($_POST['grnInwardId'] ?? 0);
-    $grnDate  = trim($_POST['grnDate'] ?? date('Y-m-d'));
-    $remarks  = trim($_POST['grnRemarks'] ?? '');
+    $inwardId   = intval($_POST['grnInwardId'] ?? 0);
+    $grnDate    = trim($_POST['grnDate'] ?? date('Y-m-d'));
+    $whLocation = trim($_POST['grnWhLocation'] ?? 'RM-STORE') ?: 'RM-STORE';
+    $remarks    = trim($_POST['grnRemarks'] ?? '');
     $packetsRaw = $_POST['packets'] ?? '[]';
     $packets  = is_array($packetsRaw) ? $packetsRaw : json_decode($packetsRaw, true);
     if (!is_array($packets)) $packets = [];
@@ -195,14 +207,18 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    $custStmt = sqlsrv_query($conn, "SELECT TOP 1 inventory_locked FROM [dbo].[ve_customers] WHERE customer_code = ?", [$inw['customer_code']]);
+    $custRow  = $custStmt ? sqlsrv_fetch_array($custStmt, SQLSRV_FETCH_ASSOC) : null;
+    $invLocked = $custRow ? (int)($custRow['inventory_locked'] ?? 1) : 1;
+
     sqlsrv_begin_transaction($conn);
     try {
         $insGrn = sqlsrv_query(
             $conn,
-            "INSERT INTO [dbo].[ve_grns] (grn_no, inward_id, inward_no, customer_code, po_number, challan_no, grn_date, total_items, total_packets, total_qty, remarks, created_by)
+            "INSERT INTO [dbo].[ve_grns] (grn_no, inward_id, inward_no, customer_code, po_number, challan_no, grn_date, wh_location, total_items, total_packets, total_qty, remarks, created_by)
              OUTPUT INSERTED.id
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [$grnNo, $inwardId, $inw['inward_no'], $inw['customer_code'], $inw['po_number'] ?? null, $inw['challan_no'], $grnDate, count($uniqueItems), count($validPackets), $totalQty, $remarks, $currentUser]
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [$grnNo, $inwardId, $inw['inward_no'], $inw['customer_code'], $inw['po_number'] ?? null, $inw['challan_no'], $grnDate, $whLocation, count($uniqueItems), count($validPackets), $totalQty, $remarks, $currentUser]
         );
         if ($insGrn === false || !($grnRow = sqlsrv_fetch_array($insGrn, SQLSRV_FETCH_ASSOC))) {
             throw new Exception('Failed to create GRN header.');
@@ -211,8 +227,18 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $pktSql = "
             INSERT INTO [dbo].[ve_grn_packets]
-                (grn_id, inward_item_id, line_no, packet_no, unique_reel_id, item_code, item_name, mpn, cpn, batch_code, mfg_date, expiry_date, packet_qty, uom, qr_payload)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (grn_id, inward_item_id, line_no, packet_no, unique_reel_id, item_code, item_name, mpn, cpn, batch_code, bin_location, msl, mfg_date, expiry_date, packet_qty, uom, qr_payload)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ";
+        $batchSql = "
+            INSERT INTO [dbo].[ve_stock_batches]
+                (batch_barcode, iqc_id, iqc_no, grn_id, grn_no, customer_code, inventory_locked, item_code, item_name, lot_batch_no, bin_location, initial_qty, available_qty, uom, fifo_date, expiry_date, batch_status, created_by)
+            VALUES (?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_iqc', ?)
+        ";
+        $ledgerSql = "
+            INSERT INTO [dbo].[ve_stock_ledger]
+                (txn_ref, txn_type, batch_barcode, customer_code, item_code, item_name, bin_location, qty_in, qty_out, balance_qty, uom, remarks, created_by)
+            VALUES (?, 'GRN_IN', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
         ";
 
         foreach ($validPackets as $idx => $p) {
@@ -223,6 +249,8 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $mpn       = trim($p['mpn'] ?? '');
             $cpn       = trim($p['cpn'] ?? '');
             $batchCode = trim($p['batch_code'] ?? '');
+            $binLoc    = trim($p['bin_location'] ?? '') ?: 'RM-BIN';
+            $msl       = trim($p['msl'] ?? '') ?: 'N/A';
             $mfgDate   = trim($p['mfg_date'] ?? '') !== '' ? trim($p['mfg_date']) : null;
             $expDate   = trim($p['expiry_date'] ?? '') !== '' ? trim($p['expiry_date']) : null;
             $qty       = floatval($p['packet_qty']);
@@ -235,7 +263,7 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             // <UNIQUE REEL ID> <INTERNAL PART NUMBER/ITEM CODE> <BATCH CODE> <MANUFACTURING DATE> <EXPIRY DATE> <QUANTITY>
             $qrPayload = implode(' ', [
                 $reelId,
-                $itemCode,
+                $cpn !== '' ? $cpn : $itemCode,
                 $batchCode !== '' ? $batchCode : '-',
                 $mfgDate !== null ? $mfgDate : '-',
                 $expDate !== null ? $expDate : '-',
@@ -244,12 +272,26 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pStmt = sqlsrv_query($conn, $pktSql, [
                 $grnId, $inwItemId, $lineNo, $pktNo, $reelId,
-                $itemCode, $itemName, $mpn, $cpn, $batchCode,
+                $itemCode, $itemName, $mpn, $cpn, $batchCode, $binLoc, $msl,
                 $mfgDate, $expDate, $qty, $uom, $qrPayload
             ]);
             if ($pStmt === false) {
-                throw new Exception("Failed to save packet #{$pktNo} for {$itemCode}.");
+                throw new Exception("Failed to save Packet/Reel/Box #{$pktNo} for {$itemCode}.");
             }
+
+            $bStmt = sqlsrv_query($conn, $batchSql, [
+                $reelId, $grnId, $grnNo, $inw['customer_code'], $invLocked,
+                $itemCode, $itemName, $batchCode, $binLoc, $qty, $qty,
+                $uom, $grnDate, $expDate, $currentUser
+            ]);
+            if ($bStmt === false) {
+                throw new Exception("Failed to sync stock batch #{$pktNo} for {$itemCode}.");
+            }
+
+            sqlsrv_query($conn, $ledgerSql, [
+                $grnNo, $reelId, $inw['customer_code'], $itemCode, $itemName,
+                $binLoc, $qty, $qty, $uom, "Direct GRN Stock In ({$whLocation})", $currentUser
+            ]);
         }
 
         sqlsrv_commit($conn);
@@ -286,6 +328,12 @@ if ($action === 'delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         echo json_encode(['status' => false, 'message' => 'Invalid GRN ID.']);
         exit;
     }
+    $gRowStmt = sqlsrv_query($conn, "SELECT grn_no FROM [dbo].[ve_grns] WHERE id = ?", [$id]);
+    $gRow = $gRowStmt ? sqlsrv_fetch_array($gRowStmt, SQLSRV_FETCH_ASSOC) : null;
+    if ($gRow) {
+        sqlsrv_query($conn, "DELETE FROM [dbo].[ve_stock_ledger] WHERE txn_ref = ? AND txn_type = 'GRN_IN'", [$gRow['grn_no']]);
+    }
+    sqlsrv_query($conn, "DELETE FROM [dbo].[ve_stock_batches] WHERE grn_id = ?", [$id]);
     $del = sqlsrv_query($conn, "DELETE FROM [dbo].[ve_grns] WHERE id = ?", [$id]);
     if ($del === false) {
         http_response_code(500);

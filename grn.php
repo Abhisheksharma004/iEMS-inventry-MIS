@@ -62,8 +62,19 @@ if ($custStmt) {
     }
 }
 
+// 5. Fetch Storage Bins for GRN Put-away
+$binSql = "SELECT bin_code, bin_name FROM [dbo].[ve_bins] ORDER BY bin_code ASC";
+$binStmt = sqlsrv_query($conn, $binSql);
+$binsList = [];
+if ($binStmt) {
+    while ($br = sqlsrv_fetch_array($binStmt, SQLSRV_FETCH_ASSOC)) {
+        $binsList[] = $br;
+    }
+}
+
 include_once 'viros_includes/viros_header.php';
 ?>
+<script>window.VIROS_BINS_LIST = <?= json_encode($binsList, JSON_UNESCAPED_UNICODE) ?>;</script>
 
     <!-- Page Content Body -->
     <main class="erp-body">
@@ -281,7 +292,7 @@ include_once 'viros_includes/viros_header.php';
             <form id="grnForm" class="cust-drawer-body cust-form-simple-body" style="padding-bottom: 30px;">
                 <div class="cust-form-block">
                     <div class="cust-form-block-header">1. Select Material Inward (Challan)</div>
-                    <div style="display: grid; grid-template-columns: 150px 150px 1fr; gap: 10px; align-items: end;">
+                    <div style="display: grid; grid-template-columns: 135px 135px 125px 1fr; gap: 10px; align-items: end;">
                         <div class="cust-form-group" style="margin-bottom: 0;">
                             <label class="cust-form-label" for="grnNoPreview">GRN No</label>
                             <input type="text" class="cust-form-input" id="grnNoPreview" readonly style="background: #f8fafc; font-family: monospace; font-weight: 700;">
@@ -289,6 +300,10 @@ include_once 'viros_includes/viros_header.php';
                         <div class="cust-form-group" style="margin-bottom: 0;">
                             <label class="cust-form-label" for="grnDate">GRN Date <span class="req">*</span></label>
                             <input type="date" class="cust-form-input" id="grnDate" name="grnDate" value="<?= date('Y-m-d') ?>" required>
+                        </div>
+                        <div class="cust-form-group" style="margin-bottom: 0;">
+                            <label class="cust-form-label" for="grnWhLocation">Warehouse (WH)</label>
+                            <input type="text" class="cust-form-input" id="grnWhLocation" name="grnWhLocation" value="RM-STORE" placeholder="RM-STORE">
                         </div>
                         <div class="cust-form-group" style="margin-bottom: 0;">
                             <label class="cust-form-label" for="grnInwardId">Inward / Challan No <span class="req">*</span></label>
@@ -307,20 +322,22 @@ include_once 'viros_includes/viros_header.php';
                 <!-- Step 2: Inward Items Split Config -->
                 <div class="cust-form-block" id="grnSplitConfigBlock" style="display: none;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                        <div class="cust-form-block-header" style="margin-bottom: 0;">2. Split Inward Items into Packet/Reel/Box</div>
+                        <div class="cust-form-block-header" style="margin-bottom: 0;">2. Split Inward Items into Packet/Reel/Box &amp; Assign Bin</div>
                         <span style="font-size: 10.5px; color: #64748b;">Auto-updates labels below as you edit</span>
                     </div>
                     <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: hidden;">
                         <table class="cust-table" style="font-size: 10.5px; table-layout: fixed; width: 100%;">
                             <thead>
                                 <tr style="background: #f8fafc;">
-                                    <th style="width: 32px; text-align: center;">#</th>
+                                    <th style="width: 28px; text-align: center;">#</th>
                                     <th>Item Code &amp; Name</th>
-                                    <th style="width: 88px;">Rec. Qty</th>
-                                    <th style="width: 112px;">Packet/Reel/Box</th>
-                                    <th style="width: 118px;">Batch / Date Code</th>
-                                    <th style="width: 118px;">Mfg Date</th>
-                                    <th style="width: 118px;">Expiry Date</th>
+                                    <th style="width: 74px;">Rec. Qty</th>
+                                    <th style="width: 96px;">Packet/Reel/Box</th>
+                                    <th style="width: 112px;">Bin Loc</th>
+                                    <th style="width: 68px;">MSL</th>
+                                    <th style="width: 98px;">Batch Code</th>
+                                    <th style="width: 104px;">Mfg Date</th>
+                                    <th style="width: 104px;">Expiry Date</th>
                                 </tr>
                             </thead>
                             <tbody id="grnInwardItemsBody"></tbody>

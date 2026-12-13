@@ -490,13 +490,26 @@ if ($action === 'lookup_issue_batch') {
         exit;
     }
 
+    // Support full Store QR Code ("<REEL_ID> <P/N> ...") or Mounter QR ("<MPN> <REEL_ID> <QTY>") or direct Reel ID
+    $tokens = preg_split('/\s+/', $code);
+    $lookupCode = $tokens[0] ?? $code;
+
     $bStmt = sqlsrv_query($conn, "
         SELECT b.*, c.customer_name
         FROM [dbo].[ve_stock_batches] b
         LEFT JOIN [dbo].[ve_customers] c ON b.customer_code = c.customer_code
         WHERE UPPER(b.batch_barcode) = UPPER(?)
-    ", [$code]);
+    ", [$lookupCode]);
     $batch = $bStmt ? sqlsrv_fetch_array($bStmt, SQLSRV_FETCH_ASSOC) : null;
+    if (!$batch && count($tokens) >= 2) {
+        $bStmt2 = sqlsrv_query($conn, "
+            SELECT b.*, c.customer_name
+            FROM [dbo].[ve_stock_batches] b
+            LEFT JOIN [dbo].[ve_customers] c ON b.customer_code = c.customer_code
+            WHERE UPPER(b.batch_barcode) = UPPER(?)
+        ", [$tokens[1]]);
+        $batch = $bStmt2 ? sqlsrv_fetch_array($bStmt2, SQLSRV_FETCH_ASSOC) : null;
+    }
     if (!$batch) {
         http_response_code(404);
         echo json_encode(['status' => false, 'message' => "Batch Barcode '{$code}' not found."]);

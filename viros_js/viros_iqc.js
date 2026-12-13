@@ -7,9 +7,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const viewDrawerOverlay = document.getElementById('viewIqcDrawerOverlay');
     const iqcForm = document.getElementById('iqcForm');
     const iqcItemsTableBody = document.getElementById('iqcItemsTableBody');
-    const inwardIdInput = document.getElementById('iqcInwardId');
-    const inwardScanInput = document.getElementById('iqcInwardScan');
-    const loadInwardScanBtn = document.getElementById('loadInwardScanBtn');
+    const grnIdInput = document.getElementById('iqcGrnId');
+    const grnSelect = document.getElementById('iqcGrnSelect');
+    const grnSelectWrap = document.getElementById('iqcGrnSelectWrap');
     const iqcScannedInfo = document.getElementById('iqcScannedInfo');
     const iqcDetailsSection = document.getElementById('iqcDetailsSection');
     const saveIqcBtn = document.getElementById('saveIqcBtn');
@@ -56,7 +56,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function renderIqcRows(items, isResolve = false) {
         if (!iqcItemsTableBody) return;
         if (!items || items.length === 0) {
-            iqcItemsTableBody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;color:#94a3b8;">No items in selected Inward.</td></tr>';
+            iqcItemsTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:#94a3b8;">No items in selected GRN.</td></tr>';
             return;
         }
         iqcItemsTableBody.innerHTML = '';
@@ -66,8 +66,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const rejQty = isResolve ? parseFloat(it.rejected_qty ?? 0) : 0;
             const decVal = isResolve ? (it.decision || 'pass').toLowerCase() : 'pass';
             const reasVal = isResolve ? (it.rejection_reason || '') : '';
-            const grnedQty = parseFloat(it.already_grned_qty || 0);
-            const isLockedPass = isResolve && grnedQty > 0 && decVal === 'pass' && accQty <= grnedQty;
+            const issuedQty = parseFloat(it.already_issued_qty || 0);
+            const reelCnt = parseInt(it.reel_count || 0);
 
             const tr = document.createElement('tr');
             tr.className = 'iqc-check-row';
@@ -76,25 +76,45 @@ document.addEventListener('DOMContentLoaded', function () {
             tr.innerHTML = `
                 <td>
                     <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}</div>
-                    <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)} &bull; ${escHtml(it.lot_batch_no || '-')}</div>
-                    ${grnedQty > 0 ? `<div style="font-size:9.5px;color:#0284c7;font-weight:600;margin-top:2px;">Already in GRN: ${grnedQty}</div>` : ''}
-                    <input type="hidden" class="row-decision" value="${decVal || 'pass'}">
+                    <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)} &bull; Batch: ${escHtml(it.lot_batch_no || '-')}${reelCnt > 0 ? ` &bull; ${reelCnt} Packet/Reel/Box` : ''}</div>
+                    ${issuedQty > 0 ? `<div style="font-size:9.5px;color:#0284c7;font-weight:600;margin-top:2px;">Already Issued: ${issuedQty}</div>` : ''}
                 </td>
                 <td><strong>${recQty}</strong> ${escHtml(it.uom)}</td>
-                <td><input type="number" step="0.0001" min="${grnedQty}" max="${recQty}" class="cust-form-input row-acc" value="${accQty}" ${isLockedPass ? 'readonly' : ''} style="height:28px;font-size:11px;padding:0 6px;min-width:82px;"></td>
-                <td><input type="number" step="0.0001" min="0" max="${Math.max(0, recQty - grnedQty)}" class="cust-form-input row-rej" value="${rejQty}" ${isLockedPass ? 'readonly' : ''} style="height:28px;font-size:11px;padding:0 6px;min-width:80px;"></td>
-                <td><input type="text" class="cust-form-input row-reason" value="${escHtml(reasVal)}" placeholder="Optional remarks..." style="height:26px;font-size:10.5px;"></td>
+                <td><input type="number" step="0.0001" min="${issuedQty}" max="${recQty}" class="cust-form-input row-acc" value="${accQty}" style="height:28px;font-size:11px;padding:0 6px;min-width:76px;"></td>
+                <td><input type="number" step="0.0001" min="0" max="${Math.max(0, recQty - issuedQty)}" class="cust-form-input row-rej" value="${rejQty}" style="height:28px;font-size:11px;padding:0 6px;min-width:74px;"></td>
+                <td>
+                    <select class="cust-form-select row-decision" style="height:28px;font-size:11px;">
+                        <option value="pass" ${decVal === 'pass' ? 'selected' : ''}>Pass</option>
+                        <option value="hold" ${decVal === 'hold' ? 'selected' : ''}>Hold</option>
+                        <option value="fail" ${decVal === 'fail' ? 'selected' : ''}>Fail</option>
+                    </select>
+                </td>
+                <td><input type="text" class="cust-form-input row-reason" value="${escHtml(reasVal)}" placeholder="Optional remarks..." style="height:28px;font-size:10.5px;"></td>
             `;
 
             const accEl = tr.querySelector('.row-acc');
             const rejEl = tr.querySelector('.row-rej');
+            const decEl = tr.querySelector('.row-decision');
             accEl.addEventListener('input', function () {
-                const a = Math.min(recQty, Math.max(grnedQty, parseFloat(this.value || 0)));
+                const a = Math.min(recQty, Math.max(issuedQty, parseFloat(this.value || 0)));
                 rejEl.value = parseFloat((recQty - a).toFixed(4));
+                if (a === 0 && decEl) decEl.value = 'fail';
+                else if (a > 0 && decEl && decEl.value === 'fail') decEl.value = 'pass';
             });
             rejEl.addEventListener('input', function () {
-                const r = Math.min(Math.max(0, recQty - grnedQty), Math.max(0, parseFloat(this.value || 0)));
+                const r = Math.min(Math.max(0, recQty - issuedQty), Math.max(0, parseFloat(this.value || 0)));
                 accEl.value = parseFloat((recQty - r).toFixed(4));
+                if (parseFloat(accEl.value) === 0 && decEl) decEl.value = 'fail';
+                else if (parseFloat(accEl.value) > 0 && decEl && decEl.value === 'fail') decEl.value = 'pass';
+            });
+            decEl?.addEventListener('change', function () {
+                if (this.value === 'fail') {
+                    accEl.value = 0;
+                    rejEl.value = recQty;
+                } else if (this.value === 'pass' && parseFloat(accEl.value || 0) === 0) {
+                    accEl.value = recQty;
+                    rejEl.value = 0;
+                }
             });
 
             iqcItemsTableBody.appendChild(tr);
@@ -124,48 +144,40 @@ document.addEventListener('DOMContentLoaded', function () {
         iqcScannedInfo.innerHTML = html;
     }
 
-    function lookupInwardByScan(rawCode) {
-        const code = (rawCode || '').trim();
-        if (!code) {
-            showIqcScanBanner('Please scan or enter an Inward No.', true);
-            toast('Please scan or enter an Inward No.', 'error');
+    function loadGrnForIqc(grnId) {
+        if (!grnId) {
+            if (grnIdInput) grnIdInput.value = '';
+            setDetailsVisible(false);
+            if (iqcScannedInfo) iqcScannedInfo.style.display = 'none';
             return;
         }
-        fetch(`viros_api/viros_iqc.php?action=inward_items&inward_no=${encodeURIComponent(code)}`)
+        fetch(`viros_api/viros_iqc.php?action=grn_items&grn_id=${encodeURIComponent(grnId)}`)
             .then(r => r.json())
             .then(res => {
                 if (res.status && res.data) {
                     const d = res.data;
-                    if (inwardIdInput) inwardIdInput.value = d.id;
-                    if (inwardScanInput) inwardScanInput.value = d.inward_no;
-                    showIqcScanBanner(`<strong>${escHtml(d.inward_no)}</strong> &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; Challan: <strong>${escHtml(d.challan_no)}</strong>${d.po_number ? ` &bull; PO: ${escHtml(d.po_number)}` : ''}`, false);
+                    if (grnIdInput) grnIdInput.value = d.id;
+                    showIqcScanBanner(`<strong>${escHtml(d.grn_no)}</strong> &bull; Inward: <strong>${escHtml(d.inward_no)}</strong> &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; Challan: ${escHtml(d.challan_no || '-')}`, false);
                     setDetailsVisible(true);
                     renderIqcRows(d.items || []);
                 } else {
-                    const errMsg = res.message || 'Material Inward not found.';
-                    if (inwardIdInput) inwardIdInput.value = '';
+                    const errMsg = res.message || 'GRN items not found.';
+                    if (grnIdInput) grnIdInput.value = '';
                     setDetailsVisible(false);
                     showIqcScanBanner(`<strong>Notice:</strong> ${escHtml(errMsg)}`, true);
                     toast(errMsg, 'error');
-                    if (inwardScanInput) { inwardScanInput.focus(); inwardScanInput.select(); }
                 }
             })
             .catch(() => {
-                showIqcScanBanner('Error loading inward items.', true);
-                toast('Error loading inward items.', 'error');
+                showIqcScanBanner('Error loading GRN items.', true);
+                toast('Error loading GRN items.', 'error');
             });
     }
 
-    if (inwardScanInput) {
-        inwardScanInput.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                lookupInwardByScan(this.value);
-            }
+    if (grnSelect) {
+        grnSelect.addEventListener('change', function () {
+            loadGrnForIqc(this.value);
         });
-    }
-    if (loadInwardScanBtn) {
-        loadInwardScanBtn.addEventListener('click', () => lookupInwardByScan(inwardScanInput?.value));
     }
 
     function openIqcDrawer() {
@@ -176,7 +188,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const idEl = document.getElementById('iqcId');
         const noEl = document.getElementById('iqcNo');
         if (idEl) idEl.value = '';
-        if (inwardIdInput) inwardIdInput.value = '';
+        if (grnIdInput) grnIdInput.value = '';
         if (noEl) {
             delete noEl.dataset.manual;
             noEl.readOnly = false;
@@ -186,16 +198,11 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('iqcDate').value = new Date().toISOString().slice(0, 10);
             if (window.VirosDropdown) window.VirosDropdown.sync(iqcForm);
         }
-        if (inwardScanInput) {
-            inwardScanInput.readOnly = false;
-            inwardScanInput.value = '';
-        }
-        if (loadInwardScanBtn) loadInwardScanBtn.style.display = 'inline-flex';
+        if (grnSelectWrap) grnSelectWrap.style.display = '';
         if (iqcScannedInfo) iqcScannedInfo.style.display = 'none';
         if (iqcItemsTableBody) iqcItemsTableBody.innerHTML = '';
         setDetailsVisible(false);
         fetchNextIqcNo();
-        setTimeout(() => inwardScanInput?.focus(), 120);
     }
 
     function openResolveHoldDrawer(iqcId) {
@@ -214,20 +221,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 const idEl = document.getElementById('iqcId');
                 const noEl = document.getElementById('iqcNo');
                 if (idEl) idEl.value = d.id;
-                if (inwardIdInput) inwardIdInput.value = d.inward_id;
+                if (grnIdInput) grnIdInput.value = d.grn_id;
                 if (noEl) {
                     noEl.value = d.iqc_no || '';
                     noEl.readOnly = true;
                     noEl.dataset.manual = '1';
                 }
-                if (inwardScanInput) {
-                    inwardScanInput.value = d.inward_no || '';
-                    inwardScanInput.readOnly = true;
-                }
-                if (loadInwardScanBtn) loadInwardScanBtn.style.display = 'none';
+                if (grnSelectWrap) grnSelectWrap.style.display = 'none';
                 if (iqcScannedInfo) {
                     iqcScannedInfo.style.display = 'block';
-                    iqcScannedInfo.innerHTML = `<strong>${escHtml(d.inward_no)}</strong> &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; <strong>Resolve Hold / Re-Inspect</strong>`;
+                    iqcScannedInfo.innerHTML = `<strong>${escHtml(d.grn_no)}</strong> (Inward: ${escHtml(d.inward_no || '-')}) &bull; ${escHtml(d.customer_name || d.customer_code)} &bull; <strong>Resolve Hold / Re-Inspect</strong>`;
                 }
                 document.getElementById('iqcDate').value = d.iqc_date_str || new Date().toISOString().slice(0, 10);
                 document.getElementById('iqcInspector').value = d.inspector_name || '';
@@ -268,7 +271,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 document.getElementById('prevIqcNo').textContent = d.iqc_no;
                 document.getElementById('prevDecision').innerHTML = `<span class="cust-badge ${badgeClass}"><span class="cust-badge-dot"></span> ${dec.toUpperCase()}</span>`;
                 document.getElementById('prevCustomer').textContent = `${d.customer_name || d.customer_code} (${d.customer_code})`;
-                document.getElementById('prevInwNo').textContent = d.inward_no || d.grn_no || '-';
+                document.getElementById('prevInwNo').textContent = d.grn_no ? `${d.grn_no} (Inw: ${d.inward_no || '-'})` : (d.inward_no || '-');
                 document.getElementById('prevIqcDate').textContent = d.iqc_date_str || '-';
                 document.getElementById('prevInspector').textContent = d.inspector_name || '-';
                 document.getElementById('prevRemarks').textContent = d.remarks || '-';
@@ -497,8 +500,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (iqcForm) {
         iqcForm.addEventListener('submit', function (e) {
             e.preventDefault();
-            if (!inwardIdInput || !inwardIdInput.value) {
-                toast('Please scan or enter a valid Material Inward No first.', 'error');
+            if (!grnIdInput || !grnIdInput.value) {
+                toast('Please select a Pending GRN first.', 'error');
                 return;
             }
 
@@ -508,17 +511,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 const orig = JSON.parse(r.dataset.item || '{}');
                 items.push({
                     iqc_item_id: orig.iqc_id ? orig.id : 0,
-                    inward_item_id: orig.iqc_id ? orig.inward_item_id : orig.id,
+                    grn_item_id: orig.iqc_id ? orig.grn_item_id : orig.grn_item_id,
                     item_code: orig.item_code,
                     item_name: orig.item_name,
-                    item_category: orig.item_category,
-                    mpn: orig.mpn,
                     lot_batch_no: orig.lot_batch_no,
                     reel_count: orig.reel_count,
                     received_qty: orig.received_qty,
                     sample_checked_qty: r.querySelector('.row-sample')?.value || 0,
-                    accepted_qty: r.querySelector('.row-acc')?.value || orig.received_qty,
-                    rejected_qty: r.querySelector('.row-rej')?.value || 0,
+                    accepted_qty: r.querySelector('.row-acc')?.value ?? orig.received_qty,
+                    rejected_qty: r.querySelector('.row-rej')?.value ?? 0,
                     uom: orig.uom,
                     visual_check: 'OK',
                     solderability_check: 'OK',

@@ -3,15 +3,15 @@
  * File: viros_js/viros_grn.js
  */
 document.addEventListener('DOMContentLoaded', function () {
-    const grnDrawerOverlay     = document.getElementById('grnDrawerOverlay');
+    const grnDrawerOverlay = document.getElementById('grnDrawerOverlay');
     const viewGrnDrawerOverlay = document.getElementById('viewGrnDrawerOverlay');
-    const grnForm              = document.getElementById('grnForm');
-    const grnInwardSelect      = document.getElementById('grnInwardId');
-    const grnInwardItemsBody   = document.getElementById('grnInwardItemsBody');
-    const grnSplitConfigBlock  = document.getElementById('grnSplitConfigBlock');
-    const grnPacketsBlock      = document.getElementById('grnPacketsBlock');
-    const grnPacketsBody       = document.getElementById('grnPacketsBody');
-    const grnTableBody         = document.getElementById('grnTableBody');
+    const grnForm = document.getElementById('grnForm');
+    const grnInwardSelect = document.getElementById('grnInwardId');
+    const grnInwardItemsBody = document.getElementById('grnInwardItemsBody');
+    const grnSplitConfigBlock = document.getElementById('grnSplitConfigBlock');
+    const grnPacketsBlock = document.getElementById('grnPacketsBlock');
+    const grnPacketsBody = document.getElementById('grnPacketsBody');
+    const grnTableBody = document.getElementById('grnTableBody');
 
     let currentViewGrn = null;
 
@@ -97,6 +97,8 @@ document.addEventListener('DOMContentLoaded', function () {
         tr.dataset.mpn = pkt.mpn || '';
         tr.dataset.cpn = pkt.cpn || '';
         tr.dataset.uom = pkt.uom || 'Nos';
+        tr.dataset.binLocation = pkt.bin_location || '';
+        tr.dataset.msl = pkt.msl || 'N/A';
 
         tr.innerHTML = `
             <td class="pkt-no-cell" style="text-align:center;font-weight:600;color:#64748b;"></td>
@@ -141,12 +143,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (grnPacketsBody) grnPacketsBody.innerHTML = '';
                 if (grnPacketsBlock) grnPacketsBlock.style.display = 'block';
 
+                const binsList = Array.isArray(window.VIROS_BINS_LIST) ? window.VIROS_BINS_LIST : [];
+                const mslOpts = ['N/A', '1', '2', '2A', '3', '4', '5', '5A'];
                 const today = new Date().toISOString().slice(0, 10);
                 grnInwardItemsBody.innerHTML = items.map((it, idx) => {
                     const recQty = parseFloat(it.received_qty || 0);
                     const defPkts = Math.max(1, parseInt(it.reel_count || 1));
                     const defBatch = it.lot_batch_no || hdr.challan_date || today;
                     const perEach = parseFloat((recQty / defPkts).toFixed(4));
+                    const binHtml = `<option value="RM-BIN">RM-BIN</option>` + binsList.map(b => `<option value="${escHtml(b.bin_code)}">${escHtml(b.bin_code)}</option>`).join('');
+                    const mslHtml = mslOpts.map(m => `<option value="${m}">${m}</option>`).join('');
                     return `
                         <tr data-item='${escHtml(JSON.stringify(it))}'>
                             <td style="text-align:center;font-weight:600;color:#64748b;">${idx + 1}</td>
@@ -159,6 +165,8 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <input type="number" min="1" max="500" class="cust-form-input split-pkt-count" value="${defPkts}" style="height:25px;font-size:10.5px;width:100%;">
                                 <div class="split-per-preview" style="font-size:9.5px;color:#64748b;margin-top:2px;">${perEach} ${escHtml(it.uom)} / each</div>
                             </td>
+                            <td><select class="cust-form-select split-bin" style="height:25px;font-size:10px;width:100%;">${binHtml}</select></td>
+                            <td><select class="cust-form-select split-msl" style="height:25px;font-size:10px;width:100%;">${mslHtml}</select></td>
                             <td><input type="text" class="cust-form-input split-batch" value="${escHtml(defBatch)}" style="height:25px;font-size:10.5px;width:100%;"></td>
                             <td><input type="date" class="cust-form-input split-mfg" value="${today}" style="height:25px;font-size:10px;width:100%;"></td>
                             <td><input type="date" class="cust-form-input split-exp" value="${escHtml(it.expiry_date || '')}" style="height:25px;font-size:10px;width:100%;"></td>
@@ -169,9 +177,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 grnInwardItemsBody.querySelectorAll('tr').forEach(tr => splitItemRow(tr, false));
                 updatePacketSummary();
 
-                // Live auto-update Step 3 whenever count, batch, mfg, or expiry changes in Step 2
-                grnInwardItemsBody.querySelectorAll('.split-pkt-count, .split-batch, .split-mfg, .split-exp').forEach(inp => {
-                    inp.addEventListener('input', function () {
+                // Live auto-update Step 3 whenever count, bin, msl, batch, mfg, or expiry changes in Step 2
+                grnInwardItemsBody.querySelectorAll('.split-pkt-count, .split-bin, .split-msl, .split-batch, .split-mfg, .split-exp').forEach(inp => {
+                    const ev = inp.tagName === 'SELECT' ? 'change' : 'input';
+                    inp.addEventListener(ev, function () {
                         const tr = this.closest('tr');
                         if (!tr) return;
                         const it = JSON.parse(tr.dataset.item || '{}');
@@ -189,9 +198,11 @@ document.addEventListener('DOMContentLoaded', function () {
     function splitItemRow(cfgTr, replaceExistingForLine) {
         const it = JSON.parse(cfgTr.dataset.item || '{}');
         const count = Math.max(1, parseInt(cfgTr.querySelector('.split-pkt-count')?.value || 1));
+        const binLoc = cfgTr.querySelector('.split-bin')?.value || 'RM-BIN';
+        const msl = cfgTr.querySelector('.split-msl')?.value || 'N/A';
         const batch = cfgTr.querySelector('.split-batch')?.value || '';
-        const mfg   = cfgTr.querySelector('.split-mfg')?.value || '';
-        const exp   = cfgTr.querySelector('.split-exp')?.value || '';
+        const mfg = cfgTr.querySelector('.split-mfg')?.value || '';
+        const exp = cfgTr.querySelector('.split-exp')?.value || '';
         const total = parseFloat(it.received_qty || 0);
 
         if (replaceExistingForLine && grnPacketsBody) {
@@ -211,6 +222,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 item_name: it.item_name,
                 mpn: it.mpn || '',
                 cpn: it.cpn || '',
+                bin_location: binLoc,
+                msl: msl,
                 batch_code: batch,
                 mfg_date: mfg,
                 expiry_date: exp,
@@ -236,6 +249,8 @@ document.addEventListener('DOMContentLoaded', function () {
             mpn: tr.dataset.mpn || '',
             cpn: tr.dataset.cpn || '',
             uom: tr.dataset.uom || 'Nos',
+            bin_location: tr.dataset.binLocation || 'RM-BIN',
+            msl: tr.dataset.msl || 'N/A',
             batch_code: tr.querySelector('.pkt-batch')?.value.trim() || '',
             mfg_date: tr.querySelector('.pkt-mfg')?.value || '',
             expiry_date: tr.querySelector('.pkt-exp')?.value || '',
@@ -372,14 +387,17 @@ document.addEventListener('DOMContentLoaded', function () {
                                     <div class="lbl-mid-left">
                                         <div class="lbl-split">
                                             <span><span class="lbl-k">P/N:</span> <strong>${escHtml(partCode)}</strong></span>
-                                            <span><span class="lbl-k">WH:</span> RM-STORE</span>
+                                            <span><span class="lbl-k">WH:</span> ${escHtml(d.wh_location || 'RM-STORE')}</span>
                                         </div>
                                         <div class="lbl-desc"><span class="lbl-k">DESC:</span> ${escHtml(p.item_name)}</div>
                                         <div class="lbl-split">
                                             <span><span class="lbl-k">INV No.:</span> ${escHtml(d.challan_no || '-')}</span>
                                             <span><span class="lbl-k">INV DT:</span> ${escHtml(d.challan_date_str || d.grn_date_str || '-')}</span>
                                         </div>
-                                        <div><span class="lbl-k">BP:</span> ${escHtml(d.customer_code || '-')}</div>
+                                        <div class="lbl-split">
+                                            <span><span class="lbl-k">BP:</span> ${escHtml(d.customer_code || '-')}</span>
+                                            <span><span class="lbl-k">IPN:</span> <strong>${escHtml(p.item_code || '-')}</strong></span>
+                                        </div>
                                         <div class="lbl-desc"><span class="lbl-k">BP Name:</span> ${escHtml(d.customer_name || '-')}</div>
                                     </div>
                                     <div class="lbl-mid-qr">
@@ -392,7 +410,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <div class="lbl-row-bot">
                                     <div class="lbl-bot-col">
                                         <div><span class="lbl-k">Counter:</span> <strong>${idx + 1}/${pkts.length}</strong></div>
-                                        <div><span class="lbl-k">MSL:</span> N/A</div>
+                                        <div><span class="lbl-k">MSL:</span> ${escHtml(p.msl || 'N/A')}</div>
                                         <div><span class="lbl-k">SLED:</span> ${escHtml(p.expiry_date_str || '-')}</div>
                                         <div class="lbl-desc"><span class="lbl-k">MPN:</span> ${escHtml(p.mpn || '-')}</div>
                                     </div>
@@ -401,7 +419,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                         <div><span class="lbl-k">(Q) QTY:</span> <strong>${qtyStr}</strong> ${escHtml(p.uom || '')}</div>
                                         <div style="display:flex;align-items:center;gap:4px;"><span class="lbl-k">INSP:</span> <span class="lbl-chk"></span></div>
                                         <div><span class="lbl-k">MFT DT:</span> ${escHtml(p.mfg_date_str || '-')}</div>
-                                        <div><span class="lbl-k">Bin Loc:</span> RM-BIN</div>
+                                        <div><span class="lbl-k">Bin Loc:</span> ${escHtml(p.bin_location || 'RM-BIN')}</div>
                                     </div>
                                 </div>
                             </div>
@@ -416,17 +434,17 @@ document.addEventListener('DOMContentLoaded', function () {
                     body { font-family: "Courier New", Consolas, monospace; margin: 0; padding: 0; background: #fff; color: #000; }
                     .lbl-page { width: 100mm; height: 65mm; padding: 2mm; page-break-after: always; overflow: hidden; }
                     .lbl-page:last-child { page-break-after: auto; }
-                    .lbl-box { width: 100%; height: 100%; border: 1.5px solid #000; display: flex; flex-direction: column; justify-content: space-between; padding: 1.5mm 2mm; font-size: 7pt; line-height: 1.22; }
+                    .lbl-box { width: 100%; height: 100%; border: none; display: flex; flex-direction: column; justify-content: space-between; padding: 1.5mm 2mm; font-size: 7pt; line-height: 1.22; }
                     .lbl-k { font-weight: 700; }
-                    .lbl-row-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 2mm; border-bottom: 1px solid #000; padding-bottom: 1mm; }
+                    .lbl-row-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 2mm; padding-bottom: 1mm; }
                     .lbl-top-left { flex: 1.1; min-width: 0; }
-                    .lbl-brand { font-family: Arial, sans-serif; font-weight: 800; font-size: 9pt; letter-spacing: 0.4px; border: 1.5px solid #000; display: inline-block; padding: 0.5mm 1.5mm; margin-bottom: 1mm; }
+                    .lbl-brand { font-family: Arial, sans-serif; font-weight: 800; font-size: 9pt; letter-spacing: 0.4px; display: inline-block; margin-bottom: 1mm; }
                     .lbl-skid-lbl { font-size: 6.5pt; font-weight: 700; }
                     .lbl-skid-val { font-size: 8pt; font-weight: 700; }
                     .lbl-top-qr { flex: 0 0 auto; text-align: center; }
                     .lbl-qr-cap { font-family: Arial, sans-serif; font-size: 5.8pt; font-weight: 700; margin-top: 0.5mm; }
                     .lbl-top-right { flex: 1.1; min-width: 0; font-size: 6.8pt; }
-                    .lbl-row-mid { display: flex; align-items: center; justify-content: space-between; gap: 2mm; border-bottom: 1px solid #000; padding: 1mm 0; }
+                    .lbl-row-mid { display: flex; align-items: center; justify-content: space-between; gap: 2mm; padding: 1mm 0; }
                     .lbl-mid-left { flex: 1; min-width: 0; }
                     .lbl-mid-qr { flex: 0 0 auto; text-align: center; }
                     .lbl-split { display: flex; justify-content: space-between; gap: 2mm; }
