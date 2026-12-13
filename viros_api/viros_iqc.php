@@ -400,7 +400,7 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ";
             foreach ($itemsList as $it) {
-                $grnItemId = !empty($it['grn_item_id']) ? intval($it['grn_item_id']) : null;
+                $grnItemId = intval($it['grn_item_id'] ?? 0);
                 $recQty    = floatval($it['received_qty'] ?? 0);
                 $sampleQty = floatval($it['sample_checked_qty'] ?? 0);
                 $accQty    = floatval($it['accepted_qty'] ?? $recQty);

@@ -323,7 +323,7 @@ include_once 'viros_includes/viros_header.php';
 
     <!-- Drawer 1: New RM Requisition -->
     <div class="cust-drawer-overlay" id="reqDrawerOverlay">
-        <div class="cust-drawer" style="max-width: 780px; width: 95%;">
+        <div class="cust-drawer" style="max-width: 880px; width: 96%;">
             <div class="cust-drawer-header">
                 <div class="cust-drawer-title-group">
                     <span class="cust-drawer-title">New RM Requisition (Production Kitting)</span>
@@ -407,16 +407,16 @@ include_once 'viros_includes/viros_header.php';
 
                 <div class="cust-form-block">
                     <div class="cust-form-block-header">Required Components &amp; Store Stock Check</div>
-                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: hidden;">
-                        <table class="cust-table" style="font-size: 10.5px;">
+                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
+                        <table class="cust-table" style="font-size: 10.5px; table-layout: fixed; width: 100%;">
                             <thead>
                                 <tr style="background: #f8fafc;">
-                                    <th style="width: 28px; text-align: center;"></th>
-                                    <th>Item Code &amp; Name</th>
-                                    <th style="width: 65px;">Qty/PCB</th>
-                                    <th style="width: 85px;">In Store</th>
-                                    <th style="width: 85px;">In Prod</th>
-                                    <th style="width: 105px;">Required</th>
+                                    <th style="width: 30px; text-align: center; padding: 6px 4px;"></th>
+                                    <th style="padding: 6px 8px;">Item Code &amp; Name</th>
+                                    <th style="width: 64px; padding: 6px 6px;">Qty/PCB</th>
+                                    <th style="width: 82px; padding: 6px 6px;">In Store</th>
+                                    <th style="width: 74px; padding: 6px 6px;">In Prod</th>
+                                    <th style="width: 118px; padding: 6px 8px;">Required</th>
                                 </tr>
                             </thead>
                             <tbody id="reqPreviewBody">
@@ -428,16 +428,16 @@ include_once 'viros_includes/viros_header.php';
 
                 <div class="cust-form-block" id="reqRelatedPreviewBlock" style="display: none;">
                     <div class="cust-form-block-header">Related Items (Components / Consumables)</div>
-                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: hidden;">
-                        <table class="cust-table" style="font-size: 10.5px;">
+                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
+                        <table class="cust-table" style="font-size: 10.5px; table-layout: fixed; width: 100%;">
                             <thead>
                                 <tr style="background: #f8fafc;">
-                                    <th style="width: 28px; text-align: center;"></th>
-                                    <th>Item Code &amp; Name</th>
-                                    <th style="width: 65px;">Qty/PCB</th>
-                                    <th style="width: 85px;">In Store</th>
-                                    <th style="width: 85px;">In Prod</th>
-                                    <th style="width: 105px;">Required</th>
+                                    <th style="width: 30px; text-align: center; padding: 6px 4px;"></th>
+                                    <th style="padding: 6px 8px;">Item Code &amp; Name</th>
+                                    <th style="width: 64px; padding: 6px 6px;">Qty/PCB</th>
+                                    <th style="width: 82px; padding: 6px 6px;">In Store</th>
+                                    <th style="width: 74px; padding: 6px 6px;">In Prod</th>
+                                    <th style="width: 118px; padding: 6px 8px;">Required</th>
                                 </tr>
                             </thead>
                             <tbody id="reqRelatedPreviewBody"></tbody>

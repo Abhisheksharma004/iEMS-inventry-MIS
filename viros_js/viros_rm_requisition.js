@@ -104,7 +104,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         }).join('');
                         altSwitchHtml = `
                             <div style="margin-top:4px;">
-                                <select class="cust-form-select req-alt-switch" style="height:24px;font-size:10px;padding:1px 6px;max-width:280px;">
+                                <select class="cust-form-select req-alt-switch" style="height:24px;font-size:10px;padding:1px 6px;width:100%;max-width:100%;">
                                     ${mainOpt}${altOpts}
                                 </select>
                             </div>`;
@@ -122,10 +122,10 @@ document.addEventListener('DOMContentLoaded', function () {
                             <td>${it.qty_per_pcb}</td>
                             <td class="req-avail-cell" style="font-weight:700;color:${ok ? '#16a34a' : '#dc2626'};">${it.avail_qty} ${escHtml(it.uom)}</td>
                             <td class="req-inprod-cell" style="font-weight:700;color:${inProd > 0 ? '#1e40af' : '#94a3b8'};">${inProd} ${escHtml(it.uom)}</td>
-                            <td>
+                            <td style="padding:6px 8px;">
                                 <div style="display:flex;align-items:center;gap:4px;">
-                                    <input type="number" step="0.0001" min="0.0001" class="cust-form-input req-qty-in" value="${it.required_qty}" style="width:72px;height:25px;font-size:10.5px;padding:2px 5px;font-weight:700;">
-                                    <span style="font-size:10px;color:#64748b;">${escHtml(it.uom)}</span>
+                                    <input type="number" step="0.0001" min="0.0001" class="cust-form-input req-qty-in" value="${it.required_qty}" style="width:66px;min-width:0;height:25px;font-size:10.5px;padding:2px 5px;font-weight:700;">
+                                    <span style="font-size:10px;color:#64748b;white-space:nowrap;flex-shrink:0;">${escHtml(it.uom)}</span>
                                 </div>
                             </td>
                         </tr>
