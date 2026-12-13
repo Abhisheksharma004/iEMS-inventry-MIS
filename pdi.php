@@ -300,7 +300,7 @@ include_once 'viros_includes/viros_header.php';
                         <div class="cust-form-row" style="margin-bottom:10px;">
                             <div class="cust-form-group">
                                 <label class="cust-form-label" for="pdiNo">PDI No</label>
-                                <input type="text" class="cust-form-input" id="pdiNo" name="pdiNo" placeholder="PDI-001">
+                                <input type="text" class="cust-form-input" id="pdiNo" name="pdiNo" placeholder="Auto-generated" readonly style="background: #f8fafc; font-family: monospace; font-weight: 700;">
                             </div>
                             <div class="cust-form-group">
                                 <label class="cust-form-label" for="pdiDate">PDI Date <span class="req">*</span></label>

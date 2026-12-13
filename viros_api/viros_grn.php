@@ -207,9 +207,11 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    $custStmt = sqlsrv_query($conn, "SELECT TOP 1 inventory_locked FROM [dbo].[ve_customers] WHERE customer_code = ?", [$inw['customer_code']]);
+    $custStmt = sqlsrv_query($conn, "SELECT TOP 1 inventory_locked, ISNULL(party_type, 'Customer') AS party_type FROM [dbo].[ve_customers] WHERE customer_code = ?", [$inw['customer_code']]);
     $custRow  = $custStmt ? sqlsrv_fetch_array($custStmt, SQLSRV_FETCH_ASSOC) : null;
-    $invLocked = $custRow ? (int)($custRow['inventory_locked'] ?? 1) : 1;
+    $invLocked = ($custRow && strcasecmp($custRow['party_type'] ?? '', 'Supplier') === 0)
+        ? 0
+        : ($custRow ? (int)($custRow['inventory_locked'] ?? 1) : 1);
 
     sqlsrv_begin_transaction($conn);
     try {

@@ -97,13 +97,25 @@ function getJobPdiEligibility($conn, $reqId) {
 }
 
 // 1. GET: Next PDI No
-if ($action === 'next_code') {
-    $stmt = sqlsrv_query($conn, "SELECT TOP 1 pdi_no FROM [dbo].[ve_pdi_inspections] WHERE pdi_no LIKE 'PDI-%' ORDER BY id DESC");
-    $nextNum = 1;
-    if ($stmt && $r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-        if (preg_match('/PDI-(\d+)/', $r['pdi_no'], $m)) $nextNum = intval($m[1]) + 1;
+function getNextIemsPdiNo($conn) {
+    $datePart = date('dmy');
+    $prefix = "IEMSPDI-{$datePart}";
+    $stmt = sqlsrv_query($conn, "SELECT pdi_no FROM [dbo].[ve_pdi_inspections] WHERE pdi_no LIKE ?", ["{$prefix}%"]);
+    $maxNum = 0;
+    if ($stmt) {
+        while ($r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+            $tail = substr(trim($r['pdi_no'] ?? ''), strlen($prefix));
+            if (ctype_digit($tail)) {
+                $n = intval($tail);
+                if ($n > $maxNum) $maxNum = $n;
+            }
+        }
     }
-    echo json_encode(['status' => true, 'next_code' => sprintf('PDI-%03d', $nextNum)]);
+    return sprintf('%s%03d', $prefix, $maxNum + 1);
+}
+
+if ($action === 'next_code') {
+    echo json_encode(['status' => true, 'next_code' => getNextIemsPdiNo($conn)]);
     exit;
 }
 
@@ -198,14 +210,7 @@ if ($action === 'save') {
         exit;
     }
 
-    if ($pdiNo === '') {
-        $stmt = sqlsrv_query($conn, "SELECT TOP 1 pdi_no FROM [dbo].[ve_pdi_inspections] WHERE pdi_no LIKE 'PDI-%' ORDER BY id DESC");
-        $nextNum = 1;
-        if ($stmt && $r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-            if (preg_match('/PDI-(\d+)/', $r['pdi_no'], $m)) $nextNum = intval($m[1]) + 1;
-        }
-        $pdiNo = sprintf('PDI-%03d', $nextNum);
-    }
+    $pdiNo = getNextIemsPdiNo($conn);
 
     sqlsrv_begin_transaction($conn);
     try {

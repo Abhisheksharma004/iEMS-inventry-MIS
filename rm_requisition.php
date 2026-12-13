@@ -337,7 +337,7 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="reqNo">Requisition No</label>
-                            <input type="text" class="cust-form-input" id="reqNo" name="reqNo" placeholder="e.g. REQ-001">
+                            <input type="text" class="cust-form-input" id="reqNo" name="reqNo" placeholder="Auto-generated" readonly style="background: #f8fafc; font-family: monospace; font-weight: 700;">
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="reqDate">Date <span class="req">*</span></label>

@@ -195,10 +195,12 @@ if ($action === 'save') {
         $inwardNo = getNextIemsInwardNo($conn);
     }
 
-    // Lookup customer inventory_locked policy
-    $cStmt = sqlsrv_query($conn, "SELECT inventory_locked FROM [dbo].[ve_customers] WHERE customer_code = ?", [$customerCode]);
+    // Lookup customer inventory_locked policy (Supplier stock is always shared: 0)
+    $cStmt = sqlsrv_query($conn, "SELECT inventory_locked, ISNULL(party_type, 'Customer') AS party_type FROM [dbo].[ve_customers] WHERE customer_code = ?", [$customerCode]);
     $cRow = $cStmt ? sqlsrv_fetch_array($cStmt, SQLSRV_FETCH_ASSOC) : null;
-    $invLocked = $cRow ? (int)($cRow['inventory_locked'] ?? 1) : 1;
+    $invLocked = ($cRow && strcasecmp($cRow['party_type'] ?? '', 'Supplier') === 0)
+        ? 0
+        : ($cRow ? (int)($cRow['inventory_locked'] ?? 1) : 1);
 
     // Lookup PO Number if poId set
     $poNumber = null;
@@ -577,7 +579,7 @@ if ($action === 'import') {
     sqlsrv_begin_transaction($conn);
     try {
         foreach ($groups as $g) {
-            $cStmt = sqlsrv_query($conn, "SELECT TOP 1 customer_code, inventory_locked FROM [dbo].[ve_customers] WHERE customer_code = ? OR customer_name = ?", [$g['customer_code'], $g['customer_code']]);
+            $cStmt = sqlsrv_query($conn, "SELECT TOP 1 customer_code, inventory_locked, ISNULL(party_type, 'Customer') AS party_type FROM [dbo].[ve_customers] WHERE customer_code = ? OR customer_name = ?", [$g['customer_code'], $g['customer_code']]);
             $cRow = $cStmt ? sqlsrv_fetch_array($cStmt, SQLSRV_FETCH_ASSOC) : null;
             if (!$cRow) {
                 $skipped++;
@@ -585,7 +587,9 @@ if ($action === 'import') {
                 continue;
             }
             $custCode  = $cRow['customer_code'];
-            $invLocked = (int)($cRow['inventory_locked'] ?? 1);
+            $invLocked = (strcasecmp($cRow['party_type'] ?? '', 'Supplier') === 0)
+                ? 0
+                : (int)($cRow['inventory_locked'] ?? 1);
 
             $poId = null; $poNumber = null;
             if ($g['po_number'] !== '') {

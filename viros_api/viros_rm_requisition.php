@@ -25,16 +25,25 @@ $action = $_GET['action'] ?? $_POST['action'] ?? '';
 $currentUser = $_SESSION['user_name'] ?? $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Store';
 
 // 1. GET: Next Requisition No
-if ($action === 'next_code') {
-    $sql = "SELECT TOP 1 req_no FROM [dbo].[ve_rm_requisitions] WHERE req_no LIKE 'REQ-%' ORDER BY id DESC";
-    $stmt = sqlsrv_query($conn, $sql);
-    $nextNum = 1;
-    if ($stmt && $row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-        if (preg_match('/REQ-(\d+)/', $row['req_no'], $m)) {
-            $nextNum = intval($m[1]) + 1;
+function getNextIemsReqNo($conn) {
+    $datePart = date('dmy');
+    $prefix = "IEMSRQ-{$datePart}";
+    $stmt = sqlsrv_query($conn, "SELECT req_no FROM [dbo].[ve_rm_requisitions] WHERE req_no LIKE ?", ["{$prefix}%"]);
+    $maxNum = 0;
+    if ($stmt) {
+        while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+            $tail = substr(trim($row['req_no'] ?? ''), strlen($prefix));
+            if (ctype_digit($tail)) {
+                $n = intval($tail);
+                if ($n > $maxNum) $maxNum = $n;
+            }
         }
     }
-    echo json_encode(['status' => true, 'next_code' => sprintf('REQ-%03d', $nextNum)]);
+    return sprintf('%s%03d', $prefix, $maxNum + 1);
+}
+
+if ($action === 'next_code') {
+    echo json_encode(['status' => true, 'next_code' => getNextIemsReqNo($conn)]);
     exit;
 }
 
@@ -365,14 +374,7 @@ if ($action === 'save') {
         exit;
     }
 
-    if ($reqNo === '') {
-        $stmt = sqlsrv_query($conn, "SELECT TOP 1 req_no FROM [dbo].[ve_rm_requisitions] WHERE req_no LIKE 'REQ-%' ORDER BY id DESC");
-        $nextNum = 1;
-        if ($stmt && $r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-            if (preg_match('/REQ-(\d+)/', $r['req_no'], $m)) $nextNum = intval($m[1]) + 1;
-        }
-        $reqNo = sprintf('REQ-%03d', $nextNum);
-    }
+    $reqNo = getNextIemsReqNo($conn);
 
     $calc = computeBomRequisitionItems($conn, $bom, $pcbQty, $reqMode);
     if (!empty($calc['error'])) {

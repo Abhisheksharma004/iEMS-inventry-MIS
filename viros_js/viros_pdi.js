@@ -229,30 +229,43 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!res.status || !res.data) { toast('Unable to print PDI.', 'error'); return; }
                 const d = res.data;
                 const barcodeSvg = renderCode128Svg(d.pdi_no, 28);
+                const logoUrl = new URL('viros_images/viros_logo.png', window.location.href).href;
                 const w = window.open('', '_blank', 'width=900,height=700');
                 if (!w) { toast('Popup blocked.', 'error'); return; }
                 w.document.write(`
                     <!DOCTYPE html>
                     <html>
                     <head>
-                        <title>PDI Certificate - ${escHtml(d.pdi_no)}</title>
+                        <title>PDI Certificate - ${escHtml(d.pdi_no)} - IntegralEMS</title>
                         <style>
                             @page { size: A4 portrait; margin: 14mm; }
                             body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 11px; margin: 0; padding: 12px; }
-                            .cert-header { text-align: center; border-bottom: 2px solid #111827; padding-bottom: 8px; margin-bottom: 14px; }
-                            .cert-header h1 { font-size: 16px; margin: 0 0 3px 0; text-transform: uppercase; }
-                            .cert-header p { font-size: 10.5px; margin: 0; color: #4b5563; }
+                            .hdr { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 14px; }
+                            .hdr-brand { display: flex; align-items: center; gap: 10px; }
+                            .hdr-logo { height: 34px; width: auto; object-fit: contain; }
+                            .co { font-size: 14px; font-weight: 700; letter-spacing: 0.2px; }
+                            .sub { font-size: 11px; font-weight: 600; color: #1e293b; margin-top: 2px; }
                             table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
                             th, td { border: 1px solid #374151; padding: 6px 8px; text-align: left; }
                             th { background: #f3f4f6; font-weight: bold; font-size: 10px; }
                             .section-title { font-size: 11px; font-weight: bold; text-transform: uppercase; margin: 12px 0 6px 0; }
                             .sign-table td { height: 55px; vertical-align: bottom; text-align: center; font-weight: bold; width: 33.33%; }
+                            @media print { body { padding: 0; } }
                         </style>
                     </head>
                     <body>
-                        <div class="cert-header">
-                            <h1>PRE-DISPATCH INSPECTION (PDI) CERTIFICATE</h1>
-                            <p>VIROS iEMS &bull; Final Quality Assurance &amp; Release</p>
+                        <div class="hdr">
+                            <div class="hdr-brand">
+                                <img src="${logoUrl}" class="hdr-logo" alt="IntegralEMS" onerror="this.style.display='none'">
+                                <div>
+                                    <div class="co">IntegralEMS</div>
+                                    <div class="sub">Pre-Dispatch Inspection (PDI) Certificate</div>
+                                </div>
+                            </div>
+                            <div style="text-align:right;font-size:10px;color:#475569;line-height:1.45;">
+                                <div><strong>PDI No:</strong> ${escHtml(d.pdi_no)}</div>
+                                <div><strong>PDI Date:</strong> ${escHtml(d.pdi_date_str || '-')} | <strong>Printed:</strong> ${new Date().toLocaleDateString()}</div>
+                            </div>
                         </div>
                         <div class="section-title">1. Inspection &amp; Job Card Details</div>
                         <table>
