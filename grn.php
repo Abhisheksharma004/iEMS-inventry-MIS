@@ -320,24 +320,30 @@ include_once 'viros_includes/viros_header.php';
                 </div>
 
                 <!-- Step 2: Inward Items Split Config -->
+                <style>
+                    .grn-compact-table th, .grn-compact-table td { padding: 5px 4px !important; vertical-align: middle; }
+                    .grn-compact-table th:first-child, .grn-compact-table td:first-child { padding-left: 6px !important; }
+                    .grn-compact-table th:last-child, .grn-compact-table td:last-child { padding-right: 6px !important; }
+                    .grn-compact-table .cust-form-input { padding: 0 5px !important; min-width: 0 !important; }
+                </style>
                 <div class="cust-form-block" id="grnSplitConfigBlock" style="display: none;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                         <div class="cust-form-block-header" style="margin-bottom: 0;">2. Split Inward Items into Packet/Reel/Box &amp; Assign Bin</div>
                         <span style="font-size: 10.5px; color: #64748b;">Auto-updates labels below as you edit</span>
                     </div>
-                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: hidden;">
-                        <table class="cust-table" style="font-size: 10.5px; table-layout: fixed; width: 100%;">
+                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
+                        <table class="cust-table grn-compact-table" style="font-size: 10.5px; table-layout: fixed; width: 100%;">
                             <thead>
                                 <tr style="background: #f8fafc;">
-                                    <th style="width: 28px; text-align: center;">#</th>
+                                    <th style="width: 24px; text-align: center;">#</th>
                                     <th>Item Code &amp; Name</th>
-                                    <th style="width: 74px;">Rec. Qty</th>
-                                    <th style="width: 96px;">Packet/Reel/Box</th>
-                                    <th style="width: 112px;">Bin Loc</th>
-                                    <th style="width: 68px;">MSL</th>
-                                    <th style="width: 98px;">Batch Code</th>
-                                    <th style="width: 104px;">Mfg Date</th>
-                                    <th style="width: 104px;">Expiry Date</th>
+                                    <th style="width: 68px;">Rec. Qty</th>
+                                    <th style="width: 96px;">Pkt/Reel/Box</th>
+                                    <th style="width: 82px;">Bin Loc</th>
+                                    <th style="width: 56px;">MSL</th>
+                                    <th style="width: 96px;">Batch Code</th>
+                                    <th style="width: 118px;">Mfg Date</th>
+                                    <th style="width: 118px;">Expiry Date</th>
                                 </tr>
                             </thead>
                             <tbody id="grnInwardItemsBody"></tbody>
@@ -354,18 +360,20 @@ include_once 'viros_includes/viros_header.php';
                             <button type="button" class="cust-btn cust-btn-secondary" id="toggleGrnPacketsBtn" style="height: 24px; font-size: 10px; padding: 0 8px;">Hide Details</button>
                         </div>
                     </div>
-                    <div id="grnPacketsTableWrap" style="border: 1px solid #e2e8f0; border-radius: 4px; overflow-y: auto; overflow-x: hidden; max-height: 260px;">
-                        <table class="cust-table" style="font-size: 10.5px; table-layout: fixed; width: 100%;">
+                    <div id="grnPacketsTableWrap" style="border: 1px solid #e2e8f0; border-radius: 4px; overflow-y: auto; overflow-x: visible; min-height: 180px; max-height: 280px;">
+                        <table class="cust-table grn-compact-table" style="font-size: 10.5px; table-layout: fixed; width: 100%;">
                             <thead>
                                 <tr style="background: #f8fafc;">
-                                    <th style="width: 44px; text-align: center;">#</th>
+                                    <th style="width: 26px; text-align: center;">#</th>
                                     <th>Item Code &amp; Name</th>
-                                    <th style="width: 115px;">Batch Code</th>
+                                    <th style="width: 82px;">Bin Loc</th>
+                                    <th style="width: 56px;">MSL</th>
+                                    <th style="width: 96px;">Batch Code</th>
                                     <th style="width: 118px;">Mfg Date</th>
                                     <th style="width: 118px;">Expiry Date</th>
-                                    <th style="width: 96px;">Qty</th>
-                                    <th style="width: 48px;">UOM</th>
-                                    <th style="width: 30px;"></th>
+                                    <th style="width: 72px;">Qty</th>
+                                    <th style="width: 42px;">UOM</th>
+                                    <th style="width: 24px;"></th>
                                 </tr>
                             </thead>
                             <tbody id="grnPacketsBody"></tbody>
@@ -427,12 +435,14 @@ include_once 'viros_includes/viros_header.php';
                         <table class="cust-table" style="font-size: 10.5px; table-layout: fixed; width: 100%;">
                             <thead>
                                 <tr style="background: #f8fafc;">
-                                    <th style="width: 48px; text-align: center;">#</th>
-                                    <th style="width: 115px;">Unique Reel ID</th>
+                                    <th style="width: 38px; text-align: center;">#</th>
+                                    <th style="width: 104px;">Unique Reel ID</th>
                                     <th>Item Code &amp; Name</th>
-                                    <th style="width: 110px;">Batch</th>
-                                    <th style="width: 135px;">Mfg / Exp</th>
-                                    <th style="width: 90px;">Qty</th>
+                                    <th style="width: 88px;">Bin Loc</th>
+                                    <th style="width: 58px;">MSL</th>
+                                    <th style="width: 96px;">Batch</th>
+                                    <th style="width: 122px;">Mfg / Exp</th>
+                                    <th style="width: 82px;">Qty</th>
                                 </tr>
                             </thead>
                             <tbody id="vGrnPacketsBody"></tbody>

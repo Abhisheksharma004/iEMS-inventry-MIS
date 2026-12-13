@@ -119,7 +119,7 @@ if ($action === 'get') {
         SELECT id, grn_id, inward_item_id, line_no, packet_no, unique_reel_id,
                item_code, item_name, mpn, cpn, batch_code,
                ISNULL(bin_location, '') AS bin_location,
-               ISNULL(msl, 'N/A') AS msl,
+               ISNULL(msl, '') AS msl,
                CONVERT(VARCHAR(10), mfg_date, 120) AS mfg_date_str,
                CONVERT(VARCHAR(10), expiry_date, 120) AS expiry_date_str,
                packet_qty, uom, qr_payload, printed_count
@@ -249,8 +249,9 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $mpn       = trim($p['mpn'] ?? '');
             $cpn       = trim($p['cpn'] ?? '');
             $batchCode = trim($p['batch_code'] ?? '');
-            $binLoc    = trim($p['bin_location'] ?? '') ?: 'RM-BIN';
-            $msl       = trim($p['msl'] ?? '') ?: 'N/A';
+            $binLoc    = trim($p['bin_location'] ?? '');
+            $stockBin  = $binLoc !== '' ? $binLoc : 'RM-BIN';
+            $msl       = trim($p['msl'] ?? '');
             $mfgDate   = trim($p['mfg_date'] ?? '') !== '' ? trim($p['mfg_date']) : null;
             $expDate   = trim($p['expiry_date'] ?? '') !== '' ? trim($p['expiry_date']) : null;
             $qty       = floatval($p['packet_qty']);
@@ -281,7 +282,7 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $bStmt = sqlsrv_query($conn, $batchSql, [
                 $reelId, $grnId, $grnNo, $inw['customer_code'], $invLocked,
-                $itemCode, $itemName, $batchCode, $binLoc, $qty, $qty,
+                $itemCode, $itemName, $batchCode, $stockBin, $qty, $qty,
                 $uom, $grnDate, $expDate, $currentUser
             ]);
             if ($bStmt === false) {
@@ -290,7 +291,7 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             sqlsrv_query($conn, $ledgerSql, [
                 $grnNo, $reelId, $inw['customer_code'], $itemCode, $itemName,
-                $binLoc, $qty, $qty, $uom, "Direct GRN Stock In ({$whLocation})", $currentUser
+                $stockBin, $qty, $qty, $uom, "Direct GRN Stock In ({$whLocation})", $currentUser
             ]);
         }
 

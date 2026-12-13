@@ -87,6 +87,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (sumEl) sumEl.textContent = `Total: ${parseFloat(sum.toFixed(4))}`;
     }
 
+
+
     function appendPacketRow(pkt) {
         if (!grnPacketsBody) return;
         const tr = document.createElement('tr');
@@ -97,8 +99,6 @@ document.addEventListener('DOMContentLoaded', function () {
         tr.dataset.mpn = pkt.mpn || '';
         tr.dataset.cpn = pkt.cpn || '';
         tr.dataset.uom = pkt.uom || 'Nos';
-        tr.dataset.binLocation = pkt.bin_location || '';
-        tr.dataset.msl = pkt.msl || 'N/A';
 
         tr.innerHTML = `
             <td class="pkt-no-cell" style="text-align:center;font-weight:600;color:#64748b;"></td>
@@ -106,6 +106,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div style="font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escHtml(pkt.item_name)}">${escHtml(pkt.item_name)}</div>
                 <div style="font-size:10px;color:#64748b;font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(pkt.item_code)}${pkt.mpn ? ' | MPN: ' + escHtml(pkt.mpn) : ''}</div>
             </td>
+            <td><input type="text" autocomplete="off" class="cust-form-input pkt-bin" value="${escHtml(pkt.bin_location || '')}" placeholder="Bin Loc" style="height:24px;font-size:10.5px;width:100%;"></td>
+            <td><input type="text" autocomplete="off" class="cust-form-input pkt-msl" value="${escHtml(pkt.msl || '')}" placeholder="MSL" style="height:24px;font-size:10.5px;width:100%;"></td>
             <td><input type="text" class="cust-form-input pkt-batch" value="${escHtml(pkt.batch_code || '')}" style="height:24px;font-size:10.5px;width:100%;"></td>
             <td><input type="date" class="cust-form-input pkt-mfg" value="${escHtml(pkt.mfg_date || '')}" style="height:24px;font-size:10px;width:100%;"></td>
             <td><input type="date" class="cust-form-input pkt-exp" value="${escHtml(pkt.expiry_date || '')}" style="height:24px;font-size:10px;width:100%;"></td>
@@ -143,16 +145,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (grnPacketsBody) grnPacketsBody.innerHTML = '';
                 if (grnPacketsBlock) grnPacketsBlock.style.display = 'block';
 
-                const binsList = Array.isArray(window.VIROS_BINS_LIST) ? window.VIROS_BINS_LIST : [];
-                const mslOpts = ['N/A', '1', '2', '2A', '3', '4', '5', '5A'];
                 const today = new Date().toISOString().slice(0, 10);
                 grnInwardItemsBody.innerHTML = items.map((it, idx) => {
                     const recQty = parseFloat(it.received_qty || 0);
                     const defPkts = Math.max(1, parseInt(it.reel_count || 1));
                     const defBatch = it.lot_batch_no || hdr.challan_date || today;
                     const perEach = parseFloat((recQty / defPkts).toFixed(4));
-                    const binHtml = `<option value="RM-BIN">RM-BIN</option>` + binsList.map(b => `<option value="${escHtml(b.bin_code)}">${escHtml(b.bin_code)}</option>`).join('');
-                    const mslHtml = mslOpts.map(m => `<option value="${m}">${m}</option>`).join('');
                     return `
                         <tr data-item='${escHtml(JSON.stringify(it))}'>
                             <td style="text-align:center;font-weight:600;color:#64748b;">${idx + 1}</td>
@@ -160,13 +158,15 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <div style="font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escHtml(it.item_name)}">${escHtml(it.item_name)}</div>
                                 <div style="font-size:10px;color:#64748b;font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(it.item_code)}${it.mpn ? ' | ' + escHtml(it.mpn) : ''}</div>
                             </td>
-                            <td><strong>${recQty}</strong> ${escHtml(it.uom)}</td>
+                            <td>
+                                <div><strong>${recQty}</strong> ${escHtml(it.uom)}</div>
+                                <div class="split-per-preview" style="font-size:9px;color:#64748b;line-height:1.1;">${perEach}/each</div>
+                            </td>
                             <td>
                                 <input type="number" min="1" max="500" class="cust-form-input split-pkt-count" value="${defPkts}" style="height:25px;font-size:10.5px;width:100%;">
-                                <div class="split-per-preview" style="font-size:9.5px;color:#64748b;margin-top:2px;">${perEach} ${escHtml(it.uom)} / each</div>
                             </td>
-                            <td><select class="cust-form-select split-bin" style="height:25px;font-size:10px;width:100%;">${binHtml}</select></td>
-                            <td><select class="cust-form-select split-msl" style="height:25px;font-size:10px;width:100%;">${mslHtml}</select></td>
+                            <td><input type="text" autocomplete="off" class="cust-form-input split-bin" value="" placeholder="Bin Loc" style="height:25px;font-size:10.5px;width:100%;"></td>
+                            <td><input type="text" autocomplete="off" class="cust-form-input split-msl" value="" placeholder="MSL" style="height:25px;font-size:10.5px;width:100%;"></td>
                             <td><input type="text" class="cust-form-input split-batch" value="${escHtml(defBatch)}" style="height:25px;font-size:10.5px;width:100%;"></td>
                             <td><input type="date" class="cust-form-input split-mfg" value="${today}" style="height:25px;font-size:10px;width:100%;"></td>
                             <td><input type="date" class="cust-form-input split-exp" value="${escHtml(it.expiry_date || '')}" style="height:25px;font-size:10px;width:100%;"></td>
@@ -179,8 +179,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 // Live auto-update Step 3 whenever count, bin, msl, batch, mfg, or expiry changes in Step 2
                 grnInwardItemsBody.querySelectorAll('.split-pkt-count, .split-bin, .split-msl, .split-batch, .split-mfg, .split-exp').forEach(inp => {
-                    const ev = inp.tagName === 'SELECT' ? 'change' : 'input';
-                    inp.addEventListener(ev, function () {
+                    inp.addEventListener('input', function () {
                         const tr = this.closest('tr');
                         if (!tr) return;
                         const it = JSON.parse(tr.dataset.item || '{}');
@@ -198,8 +197,8 @@ document.addEventListener('DOMContentLoaded', function () {
     function splitItemRow(cfgTr, replaceExistingForLine) {
         const it = JSON.parse(cfgTr.dataset.item || '{}');
         const count = Math.max(1, parseInt(cfgTr.querySelector('.split-pkt-count')?.value || 1));
-        const binLoc = cfgTr.querySelector('.split-bin')?.value || 'RM-BIN';
-        const msl = cfgTr.querySelector('.split-msl')?.value || 'N/A';
+        const binLoc = cfgTr.querySelector('.split-bin')?.value || '';
+        const msl = cfgTr.querySelector('.split-msl')?.value || '';
         const batch = cfgTr.querySelector('.split-batch')?.value || '';
         const mfg = cfgTr.querySelector('.split-mfg')?.value || '';
         const exp = cfgTr.querySelector('.split-exp')?.value || '';
@@ -249,8 +248,8 @@ document.addEventListener('DOMContentLoaded', function () {
             mpn: tr.dataset.mpn || '',
             cpn: tr.dataset.cpn || '',
             uom: tr.dataset.uom || 'Nos',
-            bin_location: tr.dataset.binLocation || 'RM-BIN',
-            msl: tr.dataset.msl || 'N/A',
+            bin_location: tr.querySelector('.pkt-bin')?.value.trim() || '',
+            msl: tr.querySelector('.pkt-msl')?.value.trim() || '',
             batch_code: tr.querySelector('.pkt-batch')?.value.trim() || '',
             mfg_date: tr.querySelector('.pkt-mfg')?.value || '',
             expiry_date: tr.querySelector('.pkt-exp')?.value || '',
@@ -307,6 +306,8 @@ document.addEventListener('DOMContentLoaded', function () {
                             <div style="font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escHtml(p.item_name)}">${escHtml(p.item_name)}</div>
                             <div style="font-size:10px;color:#64748b;font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(p.item_code)}${p.mpn ? ' | ' + escHtml(p.mpn) : ''}</div>
                         </td>
+                        <td style="font-family:monospace;">${escHtml(p.bin_location || '-')}</td>
+                        <td style="font-family:monospace;">${escHtml(p.msl || '-')}</td>
                         <td style="font-family:monospace;">${escHtml(p.batch_code || '-')}</td>
                         <td style="font-size:10px;">Mfg: ${escHtml(p.mfg_date_str || '-')}<br>Exp: ${escHtml(p.expiry_date_str || '-')}</td>
                         <td><strong>${parseFloat(p.packet_qty)}</strong> ${escHtml(p.uom)}</td>
@@ -410,7 +411,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <div class="lbl-row-bot">
                                     <div class="lbl-bot-col">
                                         <div><span class="lbl-k">Counter:</span> <strong>${idx + 1}/${pkts.length}</strong></div>
-                                        <div><span class="lbl-k">MSL:</span> ${escHtml(p.msl || 'N/A')}</div>
+                                        <div><span class="lbl-k">MSL:</span> ${escHtml(p.msl || '-')}</div>
                                         <div><span class="lbl-k">SLED:</span> ${escHtml(p.expiry_date_str || '-')}</div>
                                         <div class="lbl-desc"><span class="lbl-k">MPN:</span> ${escHtml(p.mpn || '-')}</div>
                                     </div>
@@ -419,7 +420,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                         <div><span class="lbl-k">(Q) QTY:</span> <strong>${qtyStr}</strong> ${escHtml(p.uom || '')}</div>
                                         <div style="display:flex;align-items:center;gap:4px;"><span class="lbl-k">INSP:</span> <span class="lbl-chk"></span></div>
                                         <div><span class="lbl-k">MFT DT:</span> ${escHtml(p.mfg_date_str || '-')}</div>
-                                        <div><span class="lbl-k">Bin Loc:</span> ${escHtml(p.bin_location || 'RM-BIN')}</div>
+                                        <div><span class="lbl-k">Bin Loc:</span> ${escHtml(p.bin_location || '-')}</div>
                                     </div>
                                 </div>
                             </div>
