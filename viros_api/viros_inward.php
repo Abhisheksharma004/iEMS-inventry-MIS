@@ -20,16 +20,22 @@ $currentUser = $_SESSION['user_name'] ?? $_SESSION['full_name'] ?? $_SESSION['us
 // --------------------------------------------------------------------------
 // 1. GET: Next Inward No
 // --------------------------------------------------------------------------
-if ($action === 'next_code') {
-    $sql = "SELECT TOP 1 inward_no FROM [dbo].[ve_inwards] WHERE inward_no LIKE 'INW-%' ORDER BY id DESC";
-    $stmt = sqlsrv_query($conn, $sql);
-    $nextNum = 1;
-    if ($stmt && $row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-        if (preg_match('/INW-(\d+)/', $row['inward_no'], $m)) {
-            $nextNum = intval($m[1]) + 1;
+function getNextIemsInwardNo($conn) {
+    $stmt = sqlsrv_query($conn, "SELECT inward_no FROM [dbo].[ve_inwards] WHERE inward_no LIKE 'IEMS-INW-%'");
+    $maxNum = 0;
+    if ($stmt) {
+        while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+            if (preg_match('/^IEMS-INW-(\d+)/i', trim($row['inward_no'] ?? ''), $m)) {
+                $n = intval($m[1]);
+                if ($n > $maxNum) $maxNum = $n;
+            }
         }
     }
-    echo json_encode(['status' => true, 'next_code' => sprintf('INW-%03d', $nextNum)]);
+    return sprintf('IEMS-INW-%03d', $maxNum + 1);
+}
+
+if ($action === 'next_code') {
+    echo json_encode(['status' => true, 'next_code' => getNextIemsInwardNo($conn)]);
     exit;
 }
 
@@ -55,10 +61,11 @@ if ($action === 'list') {
         FROM [dbo].[ve_inwards] i
         LEFT JOIN [dbo].[ve_customers] c ON i.customer_code = c.customer_code
         OUTER APPLY (
-            SELECT TOP 1 id, iqc_no, overall_decision
-            FROM [dbo].[ve_iqc_inspections]
-            WHERE inward_id = i.id
-            ORDER BY id DESC
+            SELECT TOP 1 iq.id, iq.iqc_no, iq.overall_decision
+            FROM [dbo].[ve_iqc_inspections] iq
+            INNER JOIN [dbo].[ve_grns] g ON iq.grn_id = g.id
+            WHERE g.inward_id = i.id
+            ORDER BY iq.id DESC
         ) q
         ORDER BY i.id DESC
     ";
@@ -103,10 +110,11 @@ if ($action === 'get') {
         FROM [dbo].[ve_inwards] i
         LEFT JOIN [dbo].[ve_customers] c ON i.customer_code = c.customer_code
         OUTER APPLY (
-            SELECT TOP 1 id, iqc_no, overall_decision, iqc_date, inspector_name
-            FROM [dbo].[ve_iqc_inspections]
-            WHERE inward_id = i.id
-            ORDER BY id DESC
+            SELECT TOP 1 iq.id, iq.iqc_no, iq.overall_decision, iq.iqc_date, iq.inspector_name
+            FROM [dbo].[ve_iqc_inspections] iq
+            INNER JOIN [dbo].[ve_grns] g ON iq.grn_id = g.id
+            WHERE g.inward_id = i.id
+            ORDER BY iq.id DESC
         ) q
         WHERE i.id = ?
     ";
@@ -126,7 +134,13 @@ if ($action === 'get') {
                qi.rejected_qty AS iqc_rejected_qty,
                qi.rejection_reason AS iqc_rejection_reason
         FROM [dbo].[ve_inward_items] ii
-        LEFT JOIN [dbo].[ve_iqc_items] qi ON qi.iqc_id = ? AND qi.inward_item_id = ii.id
+        OUTER APPLY (
+            SELECT TOP 1 qi.decision, qi.accepted_qty, qi.rejected_qty, qi.rejection_reason
+            FROM [dbo].[ve_grn_items] gi
+            INNER JOIN [dbo].[ve_iqc_items] qi ON qi.grn_item_id = gi.id
+            WHERE gi.inward_item_id = ii.id AND qi.iqc_id = ?
+            ORDER BY qi.id DESC
+        ) qi
         WHERE ii.inward_id = ?
         ORDER BY ii.line_no ASC, ii.id ASC
     ";
@@ -178,12 +192,7 @@ if ($action === 'save') {
     }
 
     if (empty($inwardNo)) {
-        $stmt = sqlsrv_query($conn, "SELECT TOP 1 inward_no FROM [dbo].[ve_inwards] WHERE inward_no LIKE 'INW-%' ORDER BY id DESC");
-        $nextNum = 1;
-        if ($stmt && $r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-            if (preg_match('/INW-(\d+)/', $r['inward_no'], $m)) $nextNum = intval($m[1]) + 1;
-        }
-        $inwardNo = sprintf('INW-%03d', $nextNum);
+        $inwardNo = getNextIemsInwardNo($conn);
     }
 
     // Lookup customer inventory_locked policy
@@ -611,12 +620,7 @@ if ($action === 'import') {
                 $updated++;
             } else {
                 if ($inwardNo === '') {
-                    $nStmt = sqlsrv_query($conn, "SELECT TOP 1 inward_no FROM [dbo].[ve_inwards] WHERE inward_no LIKE 'INW-%' ORDER BY id DESC");
-                    $nextNum = 1;
-                    if ($nStmt && $nr = sqlsrv_fetch_array($nStmt, SQLSRV_FETCH_ASSOC)) {
-                        if (preg_match('/INW-(\d+)/', $nr['inward_no'], $m)) $nextNum = intval($m[1]) + 1;
-                    }
-                    $inwardNo = sprintf('INW-%03d', $nextNum);
+                    $inwardNo = getNextIemsInwardNo($conn);
                 }
                 $insStmt = sqlsrv_query(
                     $conn,

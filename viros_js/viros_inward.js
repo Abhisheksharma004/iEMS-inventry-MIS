@@ -73,7 +73,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const itemMpn = it.mpn || it.make_model || '';
             const itemCpn = it.cpn || '';
             const optLabel = [it.consumable_code, itemMpn, itemCpn, it.consumable_name].filter(Boolean).join(', ');
-            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" ${sel}>${escHtml(optLabel)}</option>`;
+            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" data-mpn="${escHtml(itemMpn)}" ${sel}>${escHtml(optLabel)}</option>`;
         });
         if (code && !matched) {
             optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" selected>${escHtml(name || code)} (${escHtml(code)})</option>`;
@@ -81,8 +81,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         row.innerHTML = `
             <td style="text-align: center; font-weight: 600; color: #64748b;" class="row-line-no">${lineNo}</td>
-            <td>
-                <select class="cust-form-select row-item-select" style="height: 26px; font-size: 10.5px;">
+            <td style="min-width: 0;">
+                <select class="cust-form-select row-item-select" style="height: 26px; font-size: 10.5px; width: 100%; max-width: 100%;">
                     ${optionsHtml}
                 </select>
                 <input type="hidden" class="row-item-name" value="${escHtml(name)}">
@@ -105,6 +105,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 row.querySelector('.row-item-name').value = opt.dataset.name || opt.textContent;
                 row.querySelector('.row-item-cat').value = opt.dataset.cat || 'Component';
                 row.querySelector('.row-uom').value = opt.dataset.uom || 'Nos';
+                const mpnEl = row.querySelector('.row-mpn');
+                if (mpnEl && opt.dataset.mpn !== undefined) mpnEl.value = opt.dataset.mpn;
             }
         });
 

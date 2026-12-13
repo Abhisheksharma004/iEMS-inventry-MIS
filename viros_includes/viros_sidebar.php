@@ -210,8 +210,8 @@ $page_title = $page_title ?? '';
         <?php endif; ?>
 
         <!-- 4. Inventory & RM Store (Customer-locked & FIFO) -->
-        <?php if (viros_can_access_any(['inward.php','putaway.php','rm_issue.php','stock_ledger.php','customer_rm_stock.php','material_return.php','rm_rgp.php','rm_nrgp.php'])): ?>
-        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'Rack Put-away', 'Material Issue', 'Stock Ledger', 'Customer RM Stock', 'Material Return', 'RM RGP', 'RM NRGP']) ? 'open' : '' ?>" id="inventoryMenu">
+        <?php if (viros_can_access_any(['inward.php','grn.php','putaway.php','rm_issue.php','stock_ledger.php','customer_rm_stock.php','material_return.php','rm_rgp.php','rm_nrgp.php'])): ?>
+        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'GRN', 'Rack Put-away', 'Material Issue', 'Stock Ledger', 'Customer RM Stock', 'Material Return', 'RM RGP', 'RM NRGP']) ? 'open' : '' ?>" id="inventoryMenu">
             <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="RM Store">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -235,7 +235,19 @@ $page_title = $page_title ?? '';
                             <polyline points="17 8 12 3 7 8"></polyline>
                             <line x1="12" y1="3" x2="12" y2="15"></line>
                         </svg>
-                        <span>Material Inward (GRN)</span>
+                        <span>Material Inward</span>
+                    </a>
+                </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('grn.php')): ?>
+                <li>
+                    <a href="grn.php" class="submenu-link <?= ($page_title === 'GRN') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                            <polyline points="14 2 14 8 20 8"></polyline>
+                            <line x1="9" y1="15" x2="15" y2="15"></line>
+                        </svg>
+                        <span>GRN</span>
                     </a>
                 </li>
                 <?php endif; ?>

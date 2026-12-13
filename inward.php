@@ -43,10 +43,11 @@ $inwSql = "
     FROM [dbo].[ve_inwards] i
     LEFT JOIN [dbo].[ve_customers] c ON i.customer_code = c.customer_code
     OUTER APPLY (
-        SELECT TOP 1 id, iqc_no, overall_decision
-        FROM [dbo].[ve_iqc_inspections]
-        WHERE inward_id = i.id
-        ORDER BY id DESC
+        SELECT TOP 1 iq.id, iq.iqc_no, iq.overall_decision
+        FROM [dbo].[ve_iqc_inspections] iq
+        INNER JOIN [dbo].[ve_grns] g ON iq.grn_id = g.id
+        WHERE g.inward_id = i.id
+        ORDER BY iq.id DESC
     ) q
     ORDER BY i.id DESC
 ";
@@ -405,18 +406,15 @@ include_once 'viros_includes/viros_header.php';
                 <!-- Block 1: Shipment & Challan Details -->
                 <div class="cust-form-block">
                     <div class="cust-form-block-header">Customer Shipment &amp; Challan Header</div>
-                    <div class="cust-form-row">
+                    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px;">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="inwardNo">Inward Number</label>
-                            <input type="text" class="cust-form-input" id="inwardNo" name="inwardNo" placeholder="e.g. INW-001">
+                            <input type="text" class="cust-form-input" id="inwardNo" name="inwardNo" placeholder="Auto-generated (e.g. IEMS-INW-001)" readonly style="background: #f8fafc; cursor: not-allowed; font-weight: 600; font-family: monospace;">
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="inwDate">Inward Date <span class="req">*</span></label>
                             <input type="date" class="cust-form-input" id="inwDate" name="inwDate" value="<?= date('Y-m-d') ?>" required>
                         </div>
-                    </div>
-
-                    <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="inwCustomerCode">Customer (Inventory Owner) <span class="req">*</span></label>
                             <select class="cust-form-select" id="inwCustomerCode" name="inwCustomerCode" required>
@@ -435,9 +433,6 @@ include_once 'viros_includes/viros_header.php';
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                    </div>
-
-                    <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="inwChallanNo">Customer Challan / Invoice No. <span class="req">*</span></label>
                             <input type="text" class="cust-form-input" id="inwChallanNo" name="inwChallanNo" placeholder="e.g. DC-2026-8821" required>
@@ -446,9 +441,6 @@ include_once 'viros_includes/viros_header.php';
                             <label class="cust-form-label" for="inwChallanDate">Challan Date <span class="req">*</span></label>
                             <input type="date" class="cust-form-input" id="inwChallanDate" name="inwChallanDate" value="<?= date('Y-m-d') ?>" required>
                         </div>
-                    </div>
-
-                    <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="inwVehicleNo">Vehicle No.</label>
                             <input type="text" class="cust-form-input" id="inwVehicleNo" name="inwVehicleNo" placeholder="e.g. MH-12-AB-1234">
@@ -478,18 +470,22 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                     </div>
 
+                    <style>
+                        .inw-manifest-table th, .inw-manifest-table td { padding: 5px 5px !important; }
+                        .inw-manifest-table input, .inw-manifest-table select { box-sizing: border-box; width: 100%; }
+                    </style>
                     <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: visible;">
-                        <table class="cust-table" style="font-size: 10.5px;">
+                        <table class="cust-table inw-manifest-table" style="font-size: 10.5px; table-layout: fixed; width: 100%;">
                             <thead>
                                 <tr style="background: #f8fafc;">
-                                    <th style="width: 28px;">#</th>
-                                    <th style="min-width: 180px;">Item (Component/Consumable)</th>
-                                    <th style="width: 105px;">MPN</th>
-                                    <th style="width: 105px;">Lot / Batch No</th>
-                                    <th style="width: 75px;">Challan Qty</th>
-                                    <th style="width: 75px;">Rec Qty</th>
-                                    <th style="width: 52px;">UOM</th>
-                                    <th style="width: 28px;"></th>
+                                    <th style="width: 26px;">#</th>
+                                    <th>Item (Component/Consumable)</th>
+                                    <th style="width: 138px;">MPN</th>
+                                    <th style="width: 92px;">Lot / Batch No</th>
+                                    <th style="width: 72px;">Challan Qty</th>
+                                    <th style="width: 72px;">Rec Qty</th>
+                                    <th style="width: 60px;">UOM</th>
+                                    <th style="width: 24px;"></th>
                                 </tr>
                             </thead>
                             <tbody id="inwItemsTableBody">

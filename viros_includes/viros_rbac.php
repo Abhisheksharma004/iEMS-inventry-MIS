@@ -26,7 +26,8 @@ function viros_get_page_groups(): array
             'customer_pos.php' => 'Customer POs',
         ],
         'RM Store' => [
-            'inward.php'            => 'Material Inward (GRN)',
+            'inward.php'            => 'Material Inward',
+            'grn.php'               => 'GRN',
             'putaway.php'           => 'Rack Put-away',
             'rm_issue.php'          => 'Material Issue (FIFO)',
             'stock_ledger.php'      => 'Stock Ledger (FIFO)',
