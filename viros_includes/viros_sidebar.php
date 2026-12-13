@@ -210,8 +210,8 @@ $page_title = $page_title ?? '';
         <?php endif; ?>
 
         <!-- 4. Inventory & RM Store (Customer-locked & FIFO) -->
-        <?php if (viros_can_access_any(['inward.php','grn.php','putaway.php','rm_issue.php','stock_ledger.php','customer_rm_stock.php','material_return.php','rm_rgp.php','rm_nrgp.php'])): ?>
-        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'GRN', 'Rack Put-away', 'Material Issue', 'Stock Ledger', 'Customer RM Stock', 'Material Return', 'RM RGP', 'RM NRGP']) ? 'open' : '' ?>" id="inventoryMenu">
+        <?php if (viros_can_access_any(['inward.php','grn.php','putaway.php','rm_issue.php','stock_ledger.php','customer_rm_stock.php','component_stock.php','consumable_stock.php','material_return.php','rm_rgp.php','rm_nrgp.php'])): ?>
+        <li class="menu-item <?= in_array($page_title, ['Material Inward', 'GRN', 'Rack Put-away', 'Material Issue', 'Stock Ledger', 'Customer RM Stock', 'Component Stock', 'Consumable Stock', 'Material Return', 'RM RGP', 'RM NRGP']) ? 'open' : '' ?>" id="inventoryMenu">
             <div class="menu-link" onclick="toggleSubmenu('inventoryMenu')" title="RM Store">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -294,6 +294,34 @@ $page_title = $page_title ?? '';
                             <circle cx="12" cy="7" r="4"></circle>
                         </svg>
                         <span>Customer RM Stock</span>
+                    </a>
+                </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('component_stock.php')): ?>
+                <li>
+                    <a href="component_stock.php" class="submenu-link <?= ($page_title === 'Component Stock') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                            <rect x="9" y="9" width="6" height="6"></rect>
+                            <line x1="9" y1="1" x2="9" y2="4"></line>
+                            <line x1="15" y1="1" x2="15" y2="4"></line>
+                            <line x1="9" y1="20" x2="9" y2="23"></line>
+                            <line x1="15" y1="20" x2="15" y2="23"></line>
+                        </svg>
+                        <span>Component Stock</span>
+                    </a>
+                </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('consumable_stock.php')): ?>
+                <li>
+                    <a href="consumable_stock.php" class="submenu-link <?= ($page_title === 'Consumable Stock') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M10 2v7.31"></path>
+                            <path d="M14 9.3V2"></path>
+                            <path d="M8.5 2h7"></path>
+                            <path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path>
+                        </svg>
+                        <span>Consumable Stock</span>
                     </a>
                 </li>
                 <?php endif; ?>
