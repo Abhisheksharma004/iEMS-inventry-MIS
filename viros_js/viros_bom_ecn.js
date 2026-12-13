@@ -120,29 +120,43 @@ document.addEventListener('DOMContentLoaded', function () {
                 const items = d.items || [];
                 document.getElementById('prevItemsCount').textContent = items.length;
                 document.getElementById('prevItemsTableBody').innerHTML = items.length === 0
-                    ? '<tr><td colspan="6" style="text-align:center;color:#94a3b8;">No items.</td></tr>'
+                    ? '<tr><td colspan="7" style="text-align:center;color:#94a3b8;">No items.</td></tr>'
                     : items.map(it => {
-                        const alts = [];
+                        let altRowsHtml = '';
                         for (let a = 1; a <= 7; a++) {
                             if (it['alt_item_' + a]) {
-                                const mp = it['alt_mpn_' + a] ? ` [${escHtml(it['alt_mpn_' + a])}]` : '';
-                                alts.push(`Alt${a}: ${escHtml(it['alt_item_' + a])}${mp}`);
+                                const ac = it['alt_item_' + a];
+                                const an = it['alt_name_' + a] || ac;
+                                const cat = it['alt_cat_' + a] || 'Alternate';
+                                const au = it['alt_uom_' + a] || it.uom || 'Nos';
+                                altRowsHtml += `
+                                    <tr style="background:#f8fafc;color:#334155;">
+                                        <td style="text-align:center;"><span class="cust-badge" style="background:#e2e8f0;color:#334155;font-size:9.5px;padding:1px 5px;">Alt ${a}</span></td>
+                                        <td>
+                                            <div style="font-weight:600;color:#0f172a;">${escHtml(an)}</div>
+                                            <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(ac)} (${escHtml(cat)})</div>
+                                        </td>
+                                        <td style="font-family:monospace;">${escHtml(it['alt_mpn_' + a] || '-')}</td>
+                                        <td style="font-family:monospace;">${escHtml(it['alt_cpn_' + a] || '-')}</td>
+                                        <td style="color:#64748b;">${escHtml(it.designators || '-')}</td>
+                                        <td><strong>${parseFloat(it.qty_per_pcb)}</strong> ${escHtml(au)}</td>
+                                        <td><span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10px;padding:1px 5px;">${escHtml(it.mount_side)}</span></td>
+                                    </tr>`;
                             }
                         }
-                        const altHtml = alts.length ? `<div style="font-size:9.5px;color:#475569;margin-top:2px;">${alts.join(' | ')}</div>` : '';
                         return `
                         <tr>
                             <td>${it.line_no}</td>
                             <td>
                                 <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}</div>
                                 <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)} (${escHtml(it.item_category)})</div>
-                                ${altHtml}
                             </td>
-                            <td>${escHtml(it.mpn || '-')}</td>
+                            <td style="font-family:monospace;">${escHtml(it.mpn || '-')}</td>
+                            <td style="font-family:monospace;">${escHtml(it.cpn || '-')}</td>
                             <td>${escHtml(it.designators || '-')}</td>
                             <td><strong>${parseFloat(it.qty_per_pcb)}</strong> ${escHtml(it.uom)}</td>
                             <td><span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10px;padding:1px 5px;">${escHtml(it.mount_side)}</span></td>
-                        </tr>
+                        </tr>${altRowsHtml}
                     `; }).join('');
 
                 const logs = d.ecn_logs || [];

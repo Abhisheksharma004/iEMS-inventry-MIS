@@ -70,7 +70,10 @@ document.addEventListener('DOMContentLoaded', function () {
         itemLib.forEach(it => {
             const sel = (it.consumable_code === code) ? 'selected' : '';
             if (sel) matched = true;
-            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" ${sel}>${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
+            const itemMpn = it.mpn || it.make_model || '';
+            const itemCpn = it.cpn || '';
+            const optLabel = [it.consumable_code, itemMpn, itemCpn, it.consumable_name].filter(Boolean).join(', ');
+            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" ${sel}>${escHtml(optLabel)}</option>`;
         });
         if (code && !matched) {
             optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" selected>${escHtml(name || code)} (${escHtml(code)})</option>`;

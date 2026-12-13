@@ -83,7 +83,8 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         sortedParts.forEach(p => {
             const sel = String(p.id) === String(partId) ? 'selected' : '';
-            partOptions += `<option value="${p.id}" ${sel}>${escHtml(p.part_number)} (${escHtml(p.customer_code)})</option>`;
+            const mbTxt = p.motherboard_name ? ` [${p.motherboard_name}]` : '';
+            partOptions += `<option value="${p.id}" ${sel}>${escHtml(p.part_number)}${escHtml(mbTxt)} (${escHtml(p.customer_code)})</option>`;
         });
 
         const bomOptions = buildBomOptions(partId, bomId);

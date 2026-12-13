@@ -23,7 +23,7 @@ if ($partsStmt) {
 }
 
 // 2. Fetch Active Components & Consumables Library
-$itemSql = "SELECT consumable_code, consumable_name, category, uom, make_model, mpn FROM [dbo].[ve_consumables] WHERE status = 'active' ORDER BY category ASC, consumable_name ASC";
+$itemSql = "SELECT consumable_code, consumable_name, category, uom, make_model, mpn, cpn FROM [dbo].[ve_consumables] WHERE status = 'active' ORDER BY category ASC, consumable_name ASC";
 $itemStmt = sqlsrv_query($conn, $itemSql);
 $itemLibrary = [];
 if ($itemStmt) {
@@ -33,19 +33,19 @@ if ($itemStmt) {
 }
 
 // 3. Compute next BOM Code for immediate display in Add mode
-$nextBomCode = 'BOM-001';
+$nextBomCode = 'IEMS-BOM-001';
 if ($editBomId === 0) {
-    $bcStmt = sqlsrv_query($conn, "SELECT bom_code FROM [dbo].[ve_boms] WHERE bom_code LIKE 'BOM-%'");
+    $bcStmt = sqlsrv_query($conn, "SELECT bom_code FROM [dbo].[ve_boms] WHERE bom_code LIKE 'IEMS-BOM-%'");
     $maxBomNum = 0;
     if ($bcStmt) {
         while ($bcr = sqlsrv_fetch_array($bcStmt, SQLSRV_FETCH_ASSOC)) {
-            if (preg_match('/^BOM-(\d+)/i', trim($bcr['bom_code'] ?? ''), $m)) {
+            if (preg_match('/^IEMS-BOM-(\d+)/i', trim($bcr['bom_code'] ?? ''), $m)) {
                 $n = intval($m[1]);
                 if ($n > $maxBomNum) $maxBomNum = $n;
             }
         }
     }
-    $nextBomCode = sprintf('BOM-%03d', $maxBomNum + 1);
+    $nextBomCode = sprintf('IEMS-BOM-%03d', $maxBomNum + 1);
 }
 
 include_once 'viros_includes/viros_header.php';
@@ -84,28 +84,12 @@ include_once 'viros_includes/viros_header.php';
 
                     <!-- Block 1: BOM Header -->
                     <div class="cust-form-block">
-                        <div class="cust-form-block-header">BOM &amp; ECN Header Details</div>
+                        <div class="cust-form-block-header">BOM Header Details</div>
+                        <input type="hidden" id="bomEcnVersion" name="bomEcnVersion" value="R0">
                         <div class="cust-form-row">
                             <div class="cust-form-group">
                                 <label class="cust-form-label" for="bomCode">BOM Code</label>
-                                <input type="text" class="cust-form-input" id="bomCode" name="bomCode" value="<?= $editBomId > 0 ? '' : htmlspecialchars($nextBomCode) ?>" placeholder="Auto-generated (e.g. BOM-001)" readonly style="background: #f8fafc; cursor: not-allowed; font-weight: 600; font-family: monospace; color: #0f172a;">
-                            </div>
-                            <div class="cust-form-group">
-                                <label class="cust-form-label" for="bomEcnVersion">ECN Revision <span class="req">*</span></label>
-                                <input type="text" class="cust-form-input" id="bomEcnVersion" name="bomEcnVersion" value="R0" required>
-                            </div>
-                        </div>
-
-                        <div class="cust-form-row">
-                            <div class="cust-form-group">
-                                <label class="cust-form-label" for="bomPartId">Part Number <span class="req">*</span></label>
-                                <select class="cust-form-select" id="bomPartId" name="bomPartId" required>
-                                    <option value="">-- Select Part Number --</option>
-                                    <?php foreach ($partsList as $p): ?>
-                                        <?php $mbLabel = !empty($p['motherboard_name']) ? ' [' . $p['motherboard_name'] . ']' : ''; ?>
-                                        <option value="<?= (int)$p['id'] ?>"><?= htmlspecialchars($p['part_number']) ?><?= htmlspecialchars($mbLabel) ?> — <?= htmlspecialchars($p['part_name']) ?> (<?= htmlspecialchars($p['customer_name'] ?? $p['customer_code']) ?>)</option>
-                                    <?php endforeach; ?>
-                                </select>
+                                <input type="text" class="cust-form-input" id="bomCode" name="bomCode" value="<?= $editBomId > 0 ? '' : htmlspecialchars($nextBomCode) ?>" placeholder="Auto-generated (e.g. IEMS-BOM-001)" readonly style="background: #f8fafc; cursor: not-allowed; font-weight: 600; font-family: monospace; color: #0f172a;">
                             </div>
                             <div class="cust-form-group">
                                 <label class="cust-form-label" for="bomStatus">Status</label>
@@ -117,8 +101,14 @@ include_once 'viros_includes/viros_header.php';
                         </div>
 
                         <div class="cust-form-group full-width">
-                            <label class="cust-form-label" for="bomEcnReason">ECN Change Reason / Reference</label>
-                            <input type="text" class="cust-form-input" id="bomEcnReason" name="bomEcnReason" placeholder="e.g. Initial Release R0 or C14 capacitor value updated per customer mail">
+                            <label class="cust-form-label" for="bomPartId">Part Number <span class="req">*</span></label>
+                            <select class="cust-form-select" id="bomPartId" name="bomPartId" required>
+                                <option value="">-- Select Part Number --</option>
+                                <?php foreach ($partsList as $p): ?>
+                                    <?php $mbLabel = !empty($p['motherboard_name']) ? ' [' . $p['motherboard_name'] . ']' : ''; ?>
+                                    <option value="<?= (int)$p['id'] ?>"><?= htmlspecialchars($p['part_number']) ?><?= htmlspecialchars($mbLabel) ?> — <?= htmlspecialchars($p['part_name']) ?> (<?= htmlspecialchars($p['customer_name'] ?? $p['customer_code']) ?>)</option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                     </div>
 
@@ -126,7 +116,14 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-block">
                         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
                             <div class="cust-form-block-header" style="margin-bottom: 0;">Bill of Materials Line Items</div>
-                            <div style="display: flex; align-items: center; gap: 6px;">
+                            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                <a href="viros_api/viros_bom.php?action=sample_csv" class="cust-btn cust-btn-secondary" download="viros_bom_items_template.csv" style="font-size: 10.5px; padding: 2px 10px; height: 24px;" title="Download Sample CSV for BOM Line Items">
+                                    <span>Sample CSV</span>
+                                </a>
+                                <label for="bomCsvInput" class="cust-btn cust-btn-secondary" style="font-size: 10.5px; padding: 2px 10px; height: 24px; cursor: pointer; margin: 0;" title="Import Component Rows from CSV">
+                                    <span>Import BOM Components</span>
+                                </label>
+                                <input type="file" id="bomCsvInput" accept=".csv, text/csv" style="display: none;">
                                 <button type="button" class="cust-btn cust-btn-primary" id="addBomRowBtn" style="font-size: 10.5px; padding: 2px 10px; height: 24px;">
                                     + Add Item Row
                                 </button>
@@ -140,7 +137,8 @@ include_once 'viros_includes/viros_header.php';
                                         <th style="width: 34px;">#</th>
                                         <th style="min-width: 190px;">Component / Consumable</th>
                                         <th style="min-width: 120px;">MPN / Spec</th>
-                                        <th style="min-width: 130px;">Designators</th>
+                                        <th style="min-width: 120px;">CPN</th>
+                                        <th style="min-width: 120px;">Designators</th>
                                         <th style="min-width: 72px;">Qty/PCB</th>
                                         <th style="min-width: 64px;">UOM</th>
                                         <th style="min-width: 90px;">Mount Side</th>

@@ -461,6 +461,7 @@ if ($action === 'import') {
         elseif (in_array($clean, ['item name', 'name', 'description'])) $colMap['name'] = $idx;
         elseif (in_array($clean, ['category', 'type'])) $colMap['cat'] = $idx;
         elseif (in_array($clean, ['mpn', 'mpn / spec', 'spec'])) $colMap['mpn'] = $idx;
+        elseif (in_array($clean, ['cpn', 'customer part no', 'customer part number'])) $colMap['cpn'] = $idx;
         elseif (in_array($clean, ['lot', 'lot / batch no', 'lot no', 'batch', 'batch no'])) $colMap['lot'] = $idx;
         elseif (in_array($clean, ['reels', 'reel count', 'boxes'])) $colMap['reels'] = $idx;
         elseif (in_array($clean, ['challan qty', 'doc qty'])) $colMap['ch_qty'] = $idx;
@@ -477,15 +478,48 @@ if ($action === 'import') {
         exit;
     }
 
+    // Preload Items Master lookup for Code / Name / MPN / CPN auto-fill
+    $itemByCode = []; $itemByName = []; $itemByMpn = []; $itemByCpn = [];
+    $imQ = sqlsrv_query($conn, "SELECT consumable_code, consumable_name, item_category, category, uom, make_model, mpn, cpn FROM [dbo].[ve_consumables]");
+    if ($imQ) {
+        while ($ir = sqlsrv_fetch_array($imQ, SQLSRV_FETCH_ASSOC)) {
+            $ck = strtolower(trim($ir['consumable_code'] ?? ''));
+            $nk = preg_replace('/\s+/', ' ', strtolower(trim($ir['consumable_name'] ?? '')));
+            $mk = strtolower(trim($ir['mpn'] ?? '') ?: trim($ir['make_model'] ?? ''));
+            $pk = strtolower(trim($ir['cpn'] ?? ''));
+            if ($ck !== '') $itemByCode[$ck] = $ir;
+            if ($nk !== '') $itemByName[$nk] = $ir;
+            if ($mk !== '' && !isset($itemByMpn[$mk])) $itemByMpn[$mk] = $ir;
+            if ($pk !== '' && !isset($itemByCpn[$pk])) $itemByCpn[$pk] = $ir;
+        }
+    }
+
     $groups = [];
     while (($row = fgetcsv($handle)) !== false) {
-        if (count(array_filter($row)) === 0) continue;
+        if (count(array_filter($row, fn($v) => trim((string)$v) !== '')) === 0) continue;
         $inwNo     = isset($colMap['inw_no']) ? trim($row[$colMap['inw_no']] ?? '') : '';
         $custCode  = trim($row[$colMap['cust']] ?? '');
         $challanNo = trim($row[$colMap['challan']] ?? '');
         $code      = isset($colMap['code']) ? trim($row[$colMap['code']] ?? '') : '';
         $name      = isset($colMap['name']) ? trim($row[$colMap['name']] ?? '') : '';
-        if ($custCode === '' || $challanNo === '' || ($code === '' && $name === '')) continue;
+        $mpnCell   = isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '';
+        $cpnCell   = isset($colMap['cpn']) ? trim($row[$colMap['cpn']] ?? '') : '';
+        if ($custCode === '' || $challanNo === '' || ($code === '' && $name === '' && $mpnCell === '' && $cpnCell === '')) continue;
+
+        $mItem = null;
+        if ($code !== '' && isset($itemByCode[strtolower($code)])) $mItem = $itemByCode[strtolower($code)];
+        elseif ($name !== '' && isset($itemByCode[strtolower($name)])) $mItem = $itemByCode[strtolower($name)];
+        elseif ($name !== '' && isset($itemByName[preg_replace('/\s+/', ' ', strtolower($name))])) $mItem = $itemByName[preg_replace('/\s+/', ' ', strtolower($name))];
+        elseif ($mpnCell !== '' && isset($itemByMpn[strtolower($mpnCell)])) $mItem = $itemByMpn[strtolower($mpnCell)];
+        elseif ($cpnCell !== '' && isset($itemByCpn[strtolower($cpnCell)])) $mItem = $itemByCpn[strtolower($cpnCell)];
+
+        if ($mItem) {
+            if ($code === '') $code = trim($mItem['consumable_code'] ?? '');
+            if ($name === '') $name = trim($mItem['consumable_name'] ?? '');
+        }
+        $catVal = isset($colMap['cat']) && trim($row[$colMap['cat']] ?? '') !== '' ? trim($row[$colMap['cat']]) : ($mItem ? (trim($mItem['item_category'] ?? '') ?: trim($mItem['category'] ?? 'Component')) : 'Component');
+        $mpnVal = $mpnCell !== '' ? $mpnCell : ($mItem ? (trim($mItem['mpn'] ?? '') ?: trim($mItem['make_model'] ?? '')) : '');
+        $uomVal = isset($colMap['uom']) && trim($row[$colMap['uom']] ?? '') !== '' ? trim($row[$colMap['uom']]) : ($mItem && !empty($mItem['uom']) ? trim($mItem['uom']) : 'Nos');
 
         $gKey = $inwNo !== '' ? ('NO::' . $inwNo) : ('CH::' . $custCode . '||' . $challanNo);
         if (!isset($groups[$gKey])) {
@@ -507,13 +541,13 @@ if ($action === 'import') {
         $groups[$gKey]['items'][] = [
             'item_code'     => $code,
             'item_name'     => $name ?: $code,
-            'item_category' => isset($colMap['cat']) && trim($row[$colMap['cat']] ?? '') !== '' ? trim($row[$colMap['cat']]) : 'Component',
-            'mpn'           => isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '',
+            'item_category' => $catVal,
+            'mpn'           => $mpnVal,
             'lot_batch_no'  => isset($colMap['lot']) ? trim($row[$colMap['lot']] ?? '') : '',
             'reel_count'    => isset($colMap['reels']) && is_numeric($row[$colMap['reels']] ?? '') ? max(1, intval($row[$colMap['reels']])) : 1,
             'challan_qty'   => $chQty,
             'received_qty'  => $rcQty,
-            'uom'           => isset($colMap['uom']) && trim($row[$colMap['uom']] ?? '') !== '' ? trim($row[$colMap['uom']]) : 'Nos',
+            'uom'           => $uomVal,
             'expiry_date'   => isset($colMap['expiry']) && trim($row[$colMap['expiry']] ?? '') !== '' ? trim($row[$colMap['expiry']]) : null,
             'remarks'       => isset($colMap['rem']) ? trim($row[$colMap['rem']] ?? '') : ''
         ];

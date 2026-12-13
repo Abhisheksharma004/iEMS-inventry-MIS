@@ -308,9 +308,9 @@ if ($action === 'import_sample_csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="customer_pos_import_sample.csv"');
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['PO Number', 'Customer Code', 'PO Date', 'Due Date', 'Priority', 'Part Number', 'BOM Code', 'Order Qty', 'Schedule Date', 'Remarks']);
-    fputcsv($out, ['PO-2026-001', 'CUST-001', date('Y-m-d'), date('Y-m-d', strtotime('+14 days')), 'Normal', 'PCB-1001', '', '100', date('Y-m-d', strtotime('+10 days')), 'First batch']);
-    fputcsv($out, ['PO-2026-001', 'CUST-001', date('Y-m-d'), date('Y-m-d', strtotime('+14 days')), 'Normal', 'PCB-1002', '', '50', date('Y-m-d', strtotime('+12 days')), 'Second item in same PO']);
+    fputcsv($out, ['PO Number', 'Customer Code', 'PO Date', 'Due Date', 'Priority', 'Part Number', 'Motherboard Name', 'BOM Code', 'Order Qty', 'Schedule Date', 'Remarks']);
+    fputcsv($out, ['PO-2026-001', 'CUST-001', date('Y-m-d'), date('Y-m-d', strtotime('+14 days')), 'Normal', 'PCB-1001', 'DCDC Ver D M3', '', '100', date('Y-m-d', strtotime('+10 days')), 'First batch']);
+    fputcsv($out, ['PO-2026-001', 'CUST-001', date('Y-m-d'), date('Y-m-d', strtotime('+14 days')), 'Normal', 'PCB-1002', '', '', '50', date('Y-m-d', strtotime('+12 days')), 'Second item in same PO']);
     fclose($out);
     exit;
 }
@@ -349,6 +349,7 @@ if ($action === 'import') {
         elseif (in_array($clean, ['due date', 'delivery due date', 'delivery date'])) $colMap['due_date'] = $idx;
         elseif (in_array($clean, ['priority'])) $colMap['priority'] = $idx;
         elseif (in_array($clean, ['part number', 'part no', 'part'])) $colMap['part'] = $idx;
+        elseif (in_array($clean, ['motherboard name', 'motherboard', 'board name', 'board'])) $colMap['motherboard'] = $idx;
         elseif (in_array($clean, ['bom code', 'bom'])) $colMap['bom'] = $idx;
         elseif (in_array($clean, ['order qty', 'qty', 'quantity'])) $colMap['qty'] = $idx;
         elseif (in_array($clean, ['schedule date', 'sched date'])) $colMap['sched'] = $idx;
@@ -382,10 +383,11 @@ if ($action === 'import') {
             ];
         }
         $groups[$poNum]['items'][] = [
-            'part_number'   => $partNum,
-            'bom_code'      => isset($colMap['bom']) ? trim($row[$colMap['bom']] ?? '') : '',
-            'order_qty'     => $qty,
-            'schedule_date' => isset($colMap['sched']) && trim($row[$colMap['sched']] ?? '') !== '' ? trim($row[$colMap['sched']]) : null
+            'part_number'      => $partNum,
+            'motherboard_name' => isset($colMap['motherboard']) ? trim($row[$colMap['motherboard']] ?? '') : '',
+            'bom_code'         => isset($colMap['bom']) ? trim($row[$colMap['bom']] ?? '') : '',
+            'order_qty'        => $qty,
+            'schedule_date'    => isset($colMap['sched']) && trim($row[$colMap['sched']] ?? '') !== '' ? trim($row[$colMap['sched']]) : null
         ];
     }
     fclose($handle);
@@ -409,11 +411,33 @@ if ($action === 'import') {
             $fallbackCustomer = '';
 
             foreach ($g['items'] as $it) {
-                $pStmt = sqlsrv_query($conn, "SELECT TOP 1 id, part_number, customer_code FROM [dbo].[ve_parts] WHERE part_number = ?", [$it['part_number']]);
-                $pRow = $pStmt ? sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC) : null;
-                if (!$pRow) {
-                    $errors[] = "PO {$poNumber}: Part not found ({$it['part_number']})";
-                    continue;
+                $mbName = $it['motherboard_name'] ?? '';
+                if ($mbName !== '') {
+                    $pStmt = sqlsrv_query(
+                        $conn,
+                        "SELECT TOP 1 id, part_number, customer_code FROM [dbo].[ve_parts] WHERE part_number = ? AND LOWER(LTRIM(RTRIM(ISNULL(motherboard_name, '')))) = LOWER(?)",
+                        [$it['part_number'], $mbName]
+                    );
+                    $pRow = $pStmt ? sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC) : null;
+                    if (!$pRow) {
+                        $errors[] = "PO {$poNumber}: Part + Motherboard not found ({$it['part_number']} [{$mbName}])";
+                        continue;
+                    }
+                } else {
+                    $pStmt = sqlsrv_query($conn, "SELECT id, part_number, customer_code FROM [dbo].[ve_parts] WHERE part_number = ?", [$it['part_number']]);
+                    $matchedParts = [];
+                    if ($pStmt) {
+                        while ($pr = sqlsrv_fetch_array($pStmt, SQLSRV_FETCH_ASSOC)) $matchedParts[] = $pr;
+                    }
+                    if (count($matchedParts) === 0) {
+                        $errors[] = "PO {$poNumber}: Part not found ({$it['part_number']})";
+                        continue;
+                    }
+                    if (count($matchedParts) > 1) {
+                        $errors[] = "PO {$poNumber}: Multiple boards exist for {$it['part_number']}; specify Motherboard Name.";
+                        continue;
+                    }
+                    $pRow = $matchedParts[0];
                 }
                 if ($fallbackCustomer === '' && !empty($pRow['customer_code'])) {
                     $fallbackCustomer = $pRow['customer_code'];

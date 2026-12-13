@@ -63,6 +63,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const name = data?.item_name || '';
         const cat = data?.item_category || 'Component';
         const mpn = data?.mpn || '';
+        const cpn = data?.cpn || '';
         const desig = data?.designators || '';
         const qty = data?.qty_per_pcb !== undefined ? data.qty_per_pcb : '1';
         const uom = data?.uom || 'Nos';
@@ -75,53 +76,31 @@ document.addEventListener('DOMContentLoaded', function () {
             const sel = (it.consumable_code === code) ? 'selected' : '';
             if (sel) matched = true;
             const itemMpn = it.mpn || it.make_model || '';
-            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" data-mpn="${escHtml(itemMpn)}" ${sel}>${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
+            const itemCpn = it.cpn || '';
+            const optLabel = [it.consumable_code, itemMpn, itemCpn, it.consumable_name].filter(Boolean).join(', ');
+            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" data-mpn="${escHtml(itemMpn)}" data-cpn="${escHtml(itemCpn)}" ${sel}>${escHtml(optLabel)}</option>`;
         });
         if (code && !matched) {
-            optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" data-mpn="${escHtml(mpn)}" selected>${escHtml(name || code)} (${escHtml(code)})</option>`;
+            optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" data-mpn="${escHtml(mpn)}" data-cpn="${escHtml(cpn)}" selected>${escHtml(name || code)} (${escHtml(code)})</option>`;
         }
 
-        let altBoxesHtml = '';
-        for (let a = 1; a <= 7; a++) {
-            const altCode = data ? (data['alt_item_' + a] || '') : '';
-            const altMpn  = data ? (data['alt_mpn_' + a] || '') : '';
-            let altOpts = `<option value="">-- Alt ${a} --</option>`;
-            let altMatched = false;
-            itemLib.forEach(it => {
-                const sel = (it.consumable_code === altCode) ? 'selected' : '';
-                if (sel) altMatched = true;
-                const itemMpn = it.mpn || it.make_model || '';
-                altOpts += `<option value="${escHtml(it.consumable_code)}" data-mpn="${escHtml(itemMpn)}" ${sel}>${escHtml(it.consumable_name)} (${escHtml(it.consumable_code)})</option>`;
-            });
-            if (altCode && !altMatched) {
-                altOpts += `<option value="${escHtml(altCode)}" data-mpn="${escHtml(altMpn)}" selected>${escHtml(altCode)}</option>`;
-            }
-            altBoxesHtml += `
-                <div style="min-width: 0; display: flex; flex-direction: column; gap: 4px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 4px; padding: 6px 8px; box-sizing: border-box;">
-                    <div style="font-size: 9.5px; font-weight: 600; color: #475569;">Alternate ${a}</div>
-                    <div style="width: 100%; min-width: 0;">
-                        <select class="cust-form-select row-alt-item" data-alt-idx="${a}" style="height: 25px; font-size: 10px; width: 100%; box-sizing: border-box;">${altOpts}</select>
-                    </div>
-                    <div style="width: 100%; min-width: 0;">
-                        <input type="text" class="cust-form-input row-alt-mpn" data-alt-idx="${a}" value="${escHtml(altMpn)}" placeholder="Alt ${a} MPN / Spec" style="display: block; height: 24px; font-size: 10px; width: 100%; box-sizing: border-box;">
-                    </div>
-                </div>`;
-        }
-
+        const itemErr = data?.item_error || '';
         row.innerHTML = `
-            <td style="text-align: center; font-weight: 600; color: #64748b; border-bottom: none;" class="row-line-no">${lineNo}</td>
-            <td style="border-bottom: none;">
-                <select class="cust-form-select row-item-select" style="height: 26px; font-size: 10.5px;">
+            <td style="text-align: center; font-weight: 600; color: #64748b;" class="row-line-no">${lineNo}</td>
+            <td style="${itemErr ? 'background:#fef2f2;' : ''}">
+                <select class="cust-form-select row-item-select" style="height: 26px; font-size: 10.5px; ${itemErr ? 'border-color:#dc2626;' : ''}">
                     ${optionsHtml}
                 </select>
+                ${itemErr ? `<div class="row-item-error" style="color:#dc2626;font-size:10px;font-weight:600;margin-top:2px;">&#9888; ${escHtml(itemErr)}</div>` : ''}
                 <input type="hidden" class="row-item-name" value="${escHtml(name)}">
                 <input type="hidden" class="row-item-cat" value="${escHtml(cat)}">
             </td>
-            <td style="border-bottom: none;"><input type="text" class="cust-form-input row-mpn" value="${escHtml(mpn)}" placeholder="e.g. 10K 0603" style="height: 26px; font-size: 10.5px;"></td>
-            <td style="border-bottom: none;"><input type="text" class="cust-form-input row-desig" value="${escHtml(desig)}" placeholder="R1, R2, R5" style="height: 26px; font-size: 10.5px;"></td>
-            <td style="border-bottom: none;"><input type="number" step="0.0001" min="0.0001" class="cust-form-input row-qty" value="${escHtml(qty)}" style="height: 26px; font-size: 10.5px;"></td>
-            <td style="border-bottom: none;"><input type="text" class="cust-form-input row-uom" value="${escHtml(uom)}" style="height: 26px; font-size: 10.5px; background: #f8fafc;" readonly></td>
-            <td style="border-bottom: none;">
+            <td><input type="text" class="cust-form-input row-mpn" value="${escHtml(mpn)}" placeholder="e.g. 10K 0603" style="height: 26px; font-size: 10.5px;"></td>
+            <td><input type="text" class="cust-form-input row-cpn" value="${escHtml(cpn)}" placeholder="Customer Part No" style="height: 26px; font-size: 10.5px;"></td>
+            <td><input type="text" class="cust-form-input row-desig" value="${escHtml(desig)}" placeholder="R1, R2, R5" style="height: 26px; font-size: 10.5px;"></td>
+            <td><input type="number" step="0.0001" min="0.0001" class="cust-form-input row-qty" value="${escHtml(qty)}" style="height: 26px; font-size: 10.5px;"></td>
+            <td><input type="text" class="cust-form-input row-uom" value="${escHtml(uom)}" style="height: 26px; font-size: 10.5px; background: #f8fafc;" readonly></td>
+            <td>
                 <select class="cust-form-select row-side" style="height: 26px; font-size: 10.5px;">
                     <option value="TOP" ${side === 'TOP' ? 'selected' : ''}>TOP</option>
                     <option value="BOTTOM" ${side === 'BOTTOM' ? 'selected' : ''}>BOTTOM</option>
@@ -129,21 +108,52 @@ document.addEventListener('DOMContentLoaded', function () {
                     <option value="MI / THT" ${side === 'MI / THT' ? 'selected' : ''}>MI / THT</option>
                 </select>
             </td>
-            <td style="text-align: center; border-bottom: none;">
+            <td style="text-align: center;">
                 <button type="button" class="btn-remove-bom-row" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 14px;" title="Remove Row">&times;</button>
             </td>
         `;
 
-        const altRow = document.createElement('tr');
-        altRow.className = 'bom-item-alt-row';
-        altRow.style.background = '#f8fafc';
-        altRow.innerHTML = `
-            <td colspan="8" style="padding: 8px 10px 10px 36px; border-top: 1px dashed #e2e8f0;">
-                <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;">
-                    ${altBoxesHtml}
-                </div>
-            </td>
-        `;
+        const altRows = [];
+        for (let a = 1; a <= 7; a++) {
+            const altCode = data ? (data['alt_item_' + a] || '') : '';
+            const altMpn  = data ? (data['alt_mpn_' + a] || '') : '';
+            const altCpn  = data ? (data['alt_cpn_' + a] || '') : '';
+            let altOpts = `<option value="">-- Alt ${a} --</option>`;
+            let altMatched = false;
+            let altUom = '';
+            itemLib.forEach(it => {
+                const sel = (it.consumable_code === altCode) ? 'selected' : '';
+                if (sel) { altMatched = true; altUom = it.uom || ''; }
+                const itemMpn = it.mpn || it.make_model || '';
+                const itemCpn = it.cpn || '';
+                const optLabel = [it.consumable_code, itemMpn, itemCpn, it.consumable_name].filter(Boolean).join(', ');
+                altOpts += `<option value="${escHtml(it.consumable_code)}" data-mpn="${escHtml(itemMpn)}" data-cpn="${escHtml(itemCpn)}" data-uom="${escHtml(it.uom || 'Nos')}" ${sel}>${escHtml(optLabel)}</option>`;
+            });
+            if (altCode && !altMatched) {
+                altOpts += `<option value="${escHtml(altCode)}" data-mpn="${escHtml(altMpn)}" data-cpn="${escHtml(altCpn)}" data-uom="Nos" selected>${escHtml(altCode)}</option>`;
+                altUom = 'Nos';
+            }
+
+            const altErr = data ? (data['alt_error_' + a] || '') : '';
+            const altTr = document.createElement('tr');
+            altTr.className = 'bom-item-alt-row';
+            altTr.style.background = altErr ? '#fef2f2' : '#f8fafc';
+            altTr.innerHTML = `
+                <td style="text-align: center; font-size: 10px; font-weight: 600; color: ${altErr ? '#dc2626' : '#64748b'};">Alt ${a}</td>
+                <td>
+                    <select class="cust-form-select row-alt-item" data-alt-idx="${a}" style="height: 26px; font-size: 10.5px; ${altErr ? 'border-color:#dc2626;' : ''}">${altOpts}</select>
+                    ${altErr ? `<div class="row-alt-error" style="color:#dc2626;font-size:10px;font-weight:600;margin-top:2px;">&#9888; ${escHtml(altErr)}</div>` : ''}
+                </td>
+                <td><input type="text" class="cust-form-input row-alt-mpn" data-alt-idx="${a}" value="${escHtml(altMpn)}" placeholder="Alt ${a} MPN / Spec" style="height: 26px; font-size: 10.5px;"></td>
+                <td><input type="text" class="cust-form-input row-alt-cpn" data-alt-idx="${a}" value="${escHtml(altCpn)}" placeholder="Alt ${a} CPN" style="height: 26px; font-size: 10.5px;"></td>
+                <td><input type="text" class="cust-form-input" value="-" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9; color: #94a3b8; text-align: center;"></td>
+                <td><input type="text" class="cust-form-input" value="-" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9; color: #94a3b8; text-align: center;"></td>
+                <td><input type="text" class="cust-form-input row-alt-uom" data-alt-idx="${a}" value="${escHtml(altUom)}" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9;"></td>
+                <td><input type="text" class="cust-form-input" value="-" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9; color: #94a3b8; text-align: center;"></td>
+                <td></td>
+            `;
+            altRows.push(altTr);
+        }
 
         const itemSel = row.querySelector('.row-item-select');
         itemSel.addEventListener('change', function () {
@@ -153,34 +163,46 @@ document.addEventListener('DOMContentLoaded', function () {
                 row.querySelector('.row-item-cat').value = opt.dataset.cat || (isRelated ? 'Sub-Assembly' : 'Component');
                 row.querySelector('.row-uom').value = opt.dataset.uom || 'Nos';
                 const mpnInput = row.querySelector('.row-mpn');
-                if (mpnInput && opt.dataset.mpn !== undefined) {
-                    mpnInput.value = opt.dataset.mpn;
-                }
+                if (mpnInput && opt.dataset.mpn !== undefined) mpnInput.value = opt.dataset.mpn;
+                const cpnInput = row.querySelector('.row-cpn');
+                if (cpnInput && opt.dataset.cpn !== undefined) cpnInput.value = opt.dataset.cpn;
+                const errDiv = row.querySelector('.row-item-error');
+                if (errDiv) errDiv.remove();
+                const td = this.closest('td');
+                if (td) td.style.background = '';
+                this.style.borderColor = '';
             }
         });
 
-        altRow.querySelectorAll('.row-alt-item').forEach(altSel => {
-            altSel.addEventListener('change', function () {
-                const opt = this.options[this.selectedIndex];
-                const idx = this.dataset.altIdx;
-                const altMpnInput = altRow.querySelector(`.row-alt-mpn[data-alt-idx="${idx}"]`);
-                if (altMpnInput) {
-                    altMpnInput.value = (opt && opt.value) ? (opt.dataset.mpn || '') : '';
-                }
-            });
-        });
-
         row.querySelector('.btn-remove-bom-row').addEventListener('click', function () {
-            altRow.remove();
+            altRows.forEach(ar => ar.remove());
             row.remove();
             renumberBomRows(targetBody);
         });
 
         targetBody.appendChild(row);
-        targetBody.appendChild(altRow);
+        altRows.forEach(ar => {
+            targetBody.appendChild(ar);
+            const altSel = ar.querySelector('.row-alt-item');
+            if (altSel) {
+                altSel.addEventListener('change', function () {
+                    const opt = this.options[this.selectedIndex];
+                    const altMpnInput = ar.querySelector('.row-alt-mpn');
+                    const altCpnInput = ar.querySelector('.row-alt-cpn');
+                    const altUomInput = ar.querySelector('.row-alt-uom');
+                    if (altMpnInput) altMpnInput.value = (opt && opt.value) ? (opt.dataset.mpn || '') : '';
+                    if (altCpnInput) altCpnInput.value = (opt && opt.value) ? (opt.dataset.cpn || '') : '';
+                    if (altUomInput) altUomInput.value = (opt && opt.value) ? (opt.dataset.uom || 'Nos') : '';
+                    const errDiv = ar.querySelector('.row-alt-error');
+                    if (errDiv) errDiv.remove();
+                    ar.style.background = '#f8fafc';
+                    this.style.borderColor = '';
+                });
+            }
+        });
         if (window.VirosDropdown) {
             row.querySelectorAll('select:not([data-viros-upgraded="true"])').forEach(s => window.VirosDropdown.upgrade(s));
-            altRow.querySelectorAll('select:not([data-viros-upgraded="true"])').forEach(s => window.VirosDropdown.upgrade(s));
+            altRows.forEach(ar => ar.querySelectorAll('select:not([data-viros-upgraded="true"])').forEach(s => window.VirosDropdown.upgrade(s)));
         }
     }
 
@@ -193,9 +215,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function openBomDrawer(mode = 'add', bomId = 0) {
-        if (!bomDrawerOverlay) return;
-        bomDrawerOverlay.classList.add('open');
-        document.body.style.overflow = 'hidden';
+        if (!bomDrawerOverlay && !window.BOM_PAGE_MODE) return;
+        if (bomDrawerOverlay) {
+            bomDrawerOverlay.classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
 
         const codeEl = document.getElementById('bomCode');
         const idEl = document.getElementById('bomId');
@@ -213,13 +237,22 @@ document.addEventListener('DOMContentLoaded', function () {
                         return;
                     }
                     const d = res.data;
-                    document.getElementById('bomCode').value = d.bom_code || '';
-                    document.getElementById('bomEcnVersion').value = d.ecn_version || 'R0';
-                    document.getElementById('bomPartId').value = d.part_id || '';
-                    document.getElementById('bomStatus').value = d.status || 'active';
-                    document.getElementById('bomEcnReason').value = d.ecn_reason || '';
-                    document.getElementById('bomRemarks').value = d.remarks || '';
+                    const setEl = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+                    setEl('bomCode', d.bom_code || '');
+                    setEl('bomEcnVersion', d.ecn_version || 'R0');
+                    setEl('bomPartId', d.part_id || '');
+                    setEl('bomStatus', d.status || 'active');
+                    setEl('bomEcnReason', d.ecn_reason || '');
+                    setEl('bomRemarks', d.remarks || '');
                     if (window.VirosDropdown && bomForm) window.VirosDropdown.sync(bomForm);
+
+                    if (parseInt(d.is_locked) === 1) {
+                        const s1 = document.getElementById('saveBomBtn');
+                        const s2 = document.getElementById('saveBomBtnTop');
+                        if (s1) { s1.disabled = true; s1.title = 'BOM is QC Approved & Locked'; }
+                        if (s2) { s2.disabled = true; s2.title = 'BOM is QC Approved & Locked'; }
+                        toast('This BOM is QC Approved & Locked (read-only). Create a New ECN Revision to modify.', 'warning');
+                    }
 
                     if (bomItemsTableBody) bomItemsTableBody.innerHTML = '';
                     if (relatedItemsTableBody) relatedItemsTableBody.innerHTML = '';
@@ -271,7 +304,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 const isLocked = parseInt(d.is_locked) === 1;
                 const qc = (d.qc_status || 'pending').toLowerCase();
 
-                document.getElementById('prevPartTitle').textContent = `${d.part_number} — ${d.part_name || ''}`;
+                const mbTxt = d.motherboard_name ? ` [${d.motherboard_name}]` : '';
+                document.getElementById('prevPartTitle').textContent = `${d.part_number}${mbTxt} — ${d.part_name || ''}`;
                 document.getElementById('prevBomCode').textContent = d.bom_code;
                 document.getElementById('prevEcnVer').textContent = d.ecn_version;
 
@@ -282,6 +316,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 document.getElementById('prevLockBadge').innerHTML = isLocked ? '&#128274; Locked' : '&#128275; Unlocked';
                 document.getElementById('prevCustomer').textContent = `${d.customer_name || d.customer_code} (${d.customer_code})`;
                 document.getElementById('prevEcnReason').textContent = d.ecn_reason || '-';
+                const remEl = document.getElementById('prevRemarks');
+                if (remEl) remEl.textContent = d.remarks || '-';
                 document.getElementById('prevApprovedBy').textContent = d.approved_by || '-';
                 document.getElementById('prevApprovedAt').textContent = d.approved_at_str || '-';
 
@@ -306,33 +342,47 @@ document.addEventListener('DOMContentLoaded', function () {
                 const relItems = allItems.filter(it => it.item_kind === 'related');
 
                 const renderPreviewRows = (list) => list.map((it, idx) => {
-                    const alts = [];
+                    let altRowsHtml = '';
                     for (let a = 1; a <= 7; a++) {
                         if (it['alt_item_' + a]) {
-                            const mpnPart = it['alt_mpn_' + a] ? ` [${escHtml(it['alt_mpn_' + a])}]` : '';
-                            alts.push(`Alt${a}: ${escHtml(it['alt_item_' + a])}${mpnPart}`);
+                            const altCode = it['alt_item_' + a];
+                            const altName = it['alt_name_' + a] || altCode;
+                            const altCat  = it['alt_cat_' + a] || 'Alternate';
+                            const altUom  = it['alt_uom_' + a] || it.uom || 'Nos';
+                            altRowsHtml += `
+                                <tr style="background:#f8fafc;color:#334155;">
+                                    <td style="text-align:center;"><span class="cust-badge" style="background:#e2e8f0;color:#334155;font-size:9.5px;padding:1px 5px;">Alt ${a}</span></td>
+                                    <td>
+                                        <div style="font-weight:600;color:#0f172a;">${escHtml(altName)}</div>
+                                        <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(altCode)} (${escHtml(altCat)})</div>
+                                    </td>
+                                    <td style="font-family:monospace;">${escHtml(it['alt_mpn_' + a] || '-')}</td>
+                                    <td style="font-family:monospace;">${escHtml(it['alt_cpn_' + a] || '-')}</td>
+                                    <td style="max-width:160px;word-break:break-word;color:#64748b;">${escHtml(it.designators || '-')}</td>
+                                    <td><strong>${parseFloat(it.qty_per_pcb)}</strong> ${escHtml(altUom)}</td>
+                                    <td><span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10px;padding:1px 5px;">${escHtml(it.mount_side)}</span></td>
+                                </tr>`;
                         }
                     }
-                    const altHtml = alts.length ? `<div style="font-size:9.5px;color:#475569;margin-top:2px;">${alts.join(' | ')}</div>` : '';
                     return `
                         <tr>
                             <td>${idx + 1}</td>
                             <td>
-                                <div style="font-weight:600;color:#0f172a;">${it.item_name}</div>
-                                <div style="font-size:10px;color:#64748b;font-family:monospace;">${it.item_code} (${it.item_category})</div>
-                                ${altHtml}
+                                <div style="font-weight:600;color:#0f172a;">${escHtml(it.item_name)}</div>
+                                <div style="font-size:10px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)} (${escHtml(it.item_category)})</div>
                             </td>
-                            <td>${it.mpn || '-'}</td>
-                            <td style="max-width:160px;word-break:break-word;">${it.designators || '-'}</td>
+                            <td style="font-family:monospace;">${escHtml(it.mpn || '-')}</td>
+                            <td style="font-family:monospace;">${escHtml(it.cpn || '-')}</td>
+                            <td style="max-width:160px;word-break:break-word;">${escHtml(it.designators || '-')}</td>
                             <td><strong>${parseFloat(it.qty_per_pcb)}</strong> ${escHtml(it.uom)}</td>
                             <td><span class="cust-badge" style="background:#f8fafc;border:1px solid #cbd5e1;font-family:monospace;font-size:10px;padding:1px 5px;">${escHtml(it.mount_side)}</span></td>
-                        </tr>`;
+                        </tr>${altRowsHtml}`;
                 }).join('');
 
                 document.getElementById('prevItemsCount').textContent = items.length;
                 const tbody = document.getElementById('prevItemsTableBody');
                 if (items.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;">No line items.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#94a3b8;">No line items.</td></tr>';
                 } else {
                     tbody.innerHTML = renderPreviewRows(items);
                 }
@@ -440,8 +490,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 .then(res => {
                     if (res.status && res.items) {
                         if (bomItemsTableBody) bomItemsTableBody.innerHTML = '';
-                        res.items.forEach(it => renderBomItemRow(it));
-                        toast(`Loaded ${res.count} BOM items from CSV.`, 'success');
+                        let errCount = 0;
+                        res.items.forEach(it => {
+                            if (it.item_error) errCount++;
+                            for (let a = 1; a <= 7; a++) { if (it['alt_error_' + a]) errCount++; }
+                            renderBomItemRow(it);
+                        });
+                        if (errCount > 0) {
+                            toast(`Loaded ${res.count} items — ${errCount} item(s) not found in Items Master (marked in red).`, 'warning');
+                        } else {
+                            toast(`Loaded ${res.count} BOM items from CSV.`, 'success');
+                        }
                     } else {
                         toast(res.message || 'CSV parse failed.', 'error');
                     }
@@ -469,6 +528,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     const name = r.querySelector('.row-item-name')?.value || '';
                     const cat = r.querySelector('.row-item-cat')?.value || defaultCat;
                     const mpn = r.querySelector('.row-mpn')?.value || '';
+                    const cpn = r.querySelector('.row-cpn')?.value || '';
                     const desig = r.querySelector('.row-desig')?.value || '';
                     const qty = r.querySelector('.row-qty')?.value || '1';
                     const uom = r.querySelector('.row-uom')?.value || 'Nos';
@@ -476,17 +536,21 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (code || name) {
                         const rowObj = {
                             line_no: items.length + 1, item_code: code, item_name: name || code,
-                            item_category: cat, item_kind: kind, mpn, designators: desig, qty_per_pcb: qty, uom, mount_side: side
+                            item_category: cat, item_kind: kind, mpn, cpn, designators: desig, qty_per_pcb: qty, uom, mount_side: side
                         };
-                        const altContainer = (r.nextElementSibling && r.nextElementSibling.classList.contains('bom-item-alt-row')) ? r.nextElementSibling : r;
-                        altContainer.querySelectorAll('.row-alt-item').forEach(sel => {
-                            const idx = sel.dataset.altIdx;
-                            if (idx) rowObj['alt_item_' + idx] = sel.value || '';
-                        });
-                        altContainer.querySelectorAll('.row-alt-mpn').forEach(inp => {
-                            const idx = inp.dataset.altIdx;
-                            if (idx) rowObj['alt_mpn_' + idx] = inp.value.trim();
-                        });
+                        let sib = r.nextElementSibling;
+                        while (sib && sib.classList.contains('bom-item-alt-row')) {
+                            const sel = sib.querySelector('.row-alt-item');
+                            const mpnInp = sib.querySelector('.row-alt-mpn');
+                            const cpnInp = sib.querySelector('.row-alt-cpn');
+                            const idx = sel?.dataset.altIdx;
+                            if (idx) {
+                                rowObj['alt_item_' + idx] = sel.value || '';
+                                rowObj['alt_mpn_' + idx] = mpnInp ? mpnInp.value.trim() : '';
+                                rowObj['alt_cpn_' + idx] = cpnInp ? cpnInp.value.trim() : '';
+                            }
+                            sib = sib.nextElementSibling;
+                        }
                         items.push(rowObj);
                     }
                 });
@@ -535,6 +599,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (e.target.closest('.btn-view')) {
                 openViewDrawer(bom.id);
+            } else if (e.target.closest('.btn-print')) {
+                printSingleBom(bom.id);
             } else if (e.target.closest('.btn-edit')) {
                 window.location.href = `bom_form.php?id=${bom.id}`;
             } else if (e.target.closest('.btn-delete')) {
@@ -556,7 +622,112 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // View Drawer Actions (QC Approve, Reject, New ECN, Edit)
+    function printSingleBom(bomId) {
+        fetch(`viros_api/viros_bom.php?action=get&id=${bomId}`)
+            .then(r => r.json())
+            .then(res => {
+                if (!res.status || !res.data) {
+                    toast(res.message || 'Unable to load BOM for print.', 'error');
+                    return;
+                }
+                const d = res.data;
+                const items = (d.items || []).filter(it => (it.item_kind || 'bom') !== 'related');
+                const mbTxt = d.motherboard_name ? ` [${d.motherboard_name}]` : '';
+                const rowsHtml = items.map((it, idx) => {
+                    let altHtml = '';
+                    for (let a = 1; a <= 7; a++) {
+                        if (it['alt_item_' + a]) {
+                            const ac = it['alt_item_' + a];
+                            const an = it['alt_name_' + a] || ac;
+                            const au = it['alt_uom_' + a] || it.uom || 'Nos';
+                            altHtml += `
+                                <tr style="background:#f8fafc;color:#334155;">
+                                    <td style="text-align:center;font-weight:600;">Alt ${a}</td>
+                                    <td><strong>${escHtml(an)}</strong><br><span style="font-size:9px;color:#64748b;font-family:monospace;">${escHtml(ac)}</span></td>
+                                    <td style="font-family:monospace;">${escHtml(it['alt_mpn_' + a] || '-')}</td>
+                                    <td style="font-family:monospace;">${escHtml(it['alt_cpn_' + a] || '-')}</td>
+                                    <td>${escHtml(it.designators || '-')}</td>
+                                    <td style="text-align:right;"><strong>${parseFloat(it.qty_per_pcb)}</strong> ${escHtml(au)}</td>
+                                    <td style="text-align:center;">${escHtml(it.mount_side || 'TOP')}</td>
+                                </tr>`;
+                        }
+                    }
+                    return `
+                        <tr>
+                            <td style="text-align:center;font-weight:600;">${idx + 1}</td>
+                            <td><strong>${escHtml(it.item_name)}</strong><br><span style="font-size:9px;color:#64748b;font-family:monospace;">${escHtml(it.item_code)} (${escHtml(it.item_category || 'Component')})</span></td>
+                            <td style="font-family:monospace;">${escHtml(it.mpn || '-')}</td>
+                            <td style="font-family:monospace;">${escHtml(it.cpn || '-')}</td>
+                            <td>${escHtml(it.designators || '-')}</td>
+                            <td style="text-align:right;"><strong>${parseFloat(it.qty_per_pcb)}</strong> ${escHtml(it.uom || 'Nos')}</td>
+                            <td style="text-align:center;">${escHtml(it.mount_side || 'TOP')}</td>
+                        </tr>${altHtml}`;
+                }).join('');
+
+                const logoUrl = new URL('viros_images/viros_logo.png', window.location.href).href;
+                const w = window.open('', '_blank', 'width=980,height=720');
+                if (!w) { toast('Popup blocked! Allow popups to print.', 'error'); return; }
+                w.document.write(`<!DOCTYPE html><html><head><title>BOM ${escHtml(d.bom_code)} - IntegralEMS</title><style>
+                    @page { size: A4 portrait; margin: 10mm; }
+                    body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #0f172a; margin: 0; padding: 12px; }
+                    .hdr { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; }
+                    .hdr-brand { display: flex; align-items: center; gap: 10px; }
+                    .hdr-logo { height: 34px; width: auto; object-fit: contain; }
+                    .co { font-size: 14px; font-weight: 700; letter-spacing: 0.2px; }
+                    .sub { font-size: 11px; font-weight: 600; color: #1e293b; margin-top: 2px; }
+                    .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 8px 10px; border-radius: 4px; margin-bottom: 10px; font-size: 10px; }
+                    .meta div strong { color: #334155; }
+                    table { width: 100%; border-collapse: collapse; font-size: 10px; }
+                    th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: left; vertical-align: top; }
+                    th { background: #f1f5f9; font-weight: 700; color: #0f172a; }
+                    @media print { body { padding: 0; } }
+                </style></head><body>
+                    <div class="hdr">
+                        <div class="hdr-brand">
+                            <img src="${logoUrl}" class="hdr-logo" alt="IntegralEMS" onerror="this.style.display='none'">
+                            <div>
+                                <div class="co">IntegralEMS</div>
+                                <div class="sub">Bill of Materials (BOM) Sheet</div>
+                            </div>
+                        </div>
+                        <div style="text-align:right;font-size:10px;color:#475569;line-height:1.45;">
+                            <div><strong>BOM Code:</strong> ${escHtml(d.bom_code)}</div>
+                            <div><strong>ECN Rev:</strong> ${escHtml(d.ecn_version || 'R0')} | <strong>Printed:</strong> ${new Date().toLocaleDateString()}</div>
+                        </div>
+                    </div>
+                    <div class="meta">
+                        <div><strong>Part Number:</strong> ${escHtml(d.part_number)}${escHtml(mbTxt)}</div>
+                        <div><strong>Part Name:</strong> ${escHtml(d.part_name || '-')}</div>
+                        <div><strong>Customer:</strong> ${escHtml(d.customer_name || d.customer_code || '-')}</div>
+                        <div><strong>QC Status:</strong> ${escHtml((d.qc_status || 'pending').toUpperCase())}</div>
+                        <div><strong>Status:</strong> ${escHtml((d.status || 'active').toUpperCase())}</div>
+                        <div><strong>Total Items:</strong> ${items.length}</div>
+                        ${d.remarks ? `<div style="grid-column: 1 / -1;"><strong>Remarks:</strong> ${escHtml(d.remarks)}</div>` : ''}
+                    </div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="width:36px;text-align:center;">#</th>
+                                <th>Item Code &amp; Name</th>
+                                <th>MPN / Spec</th>
+                                <th>CPN</th>
+                                <th>Designators</th>
+                                <th style="text-align:right;">Qty/PCB</th>
+                                <th style="text-align:center;">Side</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml || '<tr><td colspan="7" style="text-align:center;">No line items.</td></tr>'}</tbody>
+                    </table>
+                    <script>window.onload = function(){ window.print(); };<\/script>
+                </body></html>`);
+                w.document.close();
+            });
+    }
+
+    // View Drawer Actions (QC Approve, Reject, New ECN, Edit, Print)
+    document.getElementById('printFromViewBtn')?.addEventListener('click', () => {
+        if (currentViewBom) printSingleBom(currentViewBom.id);
+    });
     document.getElementById('editFromViewBtn')?.addEventListener('click', () => {
         if (currentViewBom) {
             window.location.href = `bom_form.php?id=${currentViewBom.id}`;
@@ -671,152 +842,18 @@ document.addEventListener('DOMContentLoaded', function () {
         filterRows();
     });
 
-    // Export CSV
+    // Export CSV (Full BOM + Line Items + Alternates)
     document.getElementById('exportBtn')?.addEventListener('click', () => {
-        const rows = Array.from(bomTableBody.querySelectorAll('tr:not(.empty-state-row)'));
-        const csv = [['BOM Code', 'Part Number', 'Part Name', 'Customer', 'ECN Version', 'Line Items', 'QC Status', 'Locked']];
+        const rows = Array.from(bomTableBody?.querySelectorAll('tr:not(.empty-state-row)') || []);
+        const visibleIds = [];
         rows.forEach(tr => {
-            if (tr.style.display === 'none') return;
-            const d = JSON.parse(tr.dataset.bom || '{}');
-            csv.push([
-                d.bom_code, d.part_number, d.part_name || '', d.customer_name || d.customer_code,
-                d.ecn_version, d.item_count || 0, d.qc_status, parseInt(d.is_locked) === 1 ? 'Locked' : 'Unlocked'
-            ]);
-        });
-        const content = '\uFEFF' + csv.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-        const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = `viros_boms_${new Date().toISOString().slice(0, 10)}.csv`;
-        link.click();
-    });
-
-    // Import BOMs Drawer
-    const importDrawerOverlay = document.getElementById('importDrawerOverlay');
-    const openImportBtn = document.getElementById('openImportBtn');
-    const closeImportDrawerBtn = document.getElementById('closeImportDrawerBtn');
-    const cancelImportDrawerBtn = document.getElementById('cancelImportDrawerBtn');
-    const submitImportDrawerBtn = document.getElementById('submitImportDrawerBtn');
-    const importDropzone = document.getElementById('importDropzone');
-    const importFileInput = document.getElementById('bomImportFileInput');
-    const importFileNameText = document.getElementById('importFileNameText');
-    const importStatusBox = document.getElementById('importStatusBox');
-
-    function openImportDrawer() {
-        if (!importDrawerOverlay) return;
-        importDrawerOverlay.classList.add('open');
-        document.body.style.overflow = 'hidden';
-        if (importStatusBox) {
-            importStatusBox.style.display = 'none';
-            importStatusBox.textContent = '';
-        }
-        if (importFileNameText) {
-            importFileNameText.textContent = 'Click or Drag CSV file here to upload';
-        }
-        if (importFileInput) importFileInput.value = '';
-    }
-
-    function closeImportDrawer() {
-        if (!importDrawerOverlay) return;
-        importDrawerOverlay.classList.remove('open');
-        document.body.style.overflow = '';
-    }
-
-    openImportBtn?.addEventListener('click', openImportDrawer);
-    closeImportDrawerBtn?.addEventListener('click', closeImportDrawer);
-    cancelImportDrawerBtn?.addEventListener('click', closeImportDrawer);
-    importDrawerOverlay?.addEventListener('click', (e) => {
-        if (e.target === importDrawerOverlay) closeImportDrawer();
-    });
-
-    function handleImportFileSelect(file) {
-        if (!file || !importFileNameText) return;
-        importFileNameText.textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
-    }
-
-    if (importDropzone && importFileInput) {
-        importDropzone.addEventListener('click', () => importFileInput.click());
-        importDropzone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            importDropzone.style.borderColor = '#0f172a';
-            importDropzone.style.background = '#f1f5f9';
-        });
-        importDropzone.addEventListener('dragleave', () => {
-            importDropzone.style.borderColor = '#cbd5e1';
-            importDropzone.style.background = '';
-        });
-        importDropzone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            importDropzone.style.borderColor = '#cbd5e1';
-            importDropzone.style.background = '';
-            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                importFileInput.files = e.dataTransfer.files;
-                handleImportFileSelect(e.dataTransfer.files[0]);
+            if (tr.style.display !== 'none') {
+                const d = JSON.parse(tr.dataset.bom || '{}');
+                if (d.id) visibleIds.push(d.id);
             }
         });
-        importFileInput.addEventListener('change', function () {
-            if (this.files && this.files.length > 0) handleImportFileSelect(this.files[0]);
-        });
-    }
-
-    submitImportDrawerBtn?.addEventListener('click', function () {
-        if (!importFileInput || !importFileInput.files || importFileInput.files.length === 0) {
-            toast('Please select a CSV file first.', 'error');
-            return;
-        }
-        const fd = new FormData();
-        fd.append('csv_file', importFileInput.files[0]);
-
-        submitImportDrawerBtn.disabled = true;
-        submitImportDrawerBtn.innerHTML = 'Importing...';
-
-        if (importStatusBox) {
-            importStatusBox.style.display = 'block';
-            importStatusBox.style.background = '#f8fafc';
-            importStatusBox.style.color = '#334155';
-            importStatusBox.style.border = '1px solid #e2e8f0';
-            importStatusBox.innerHTML = 'Uploading and processing CSV rows...';
-        }
-
-        fetch('viros_api/viros_bom.php?action=import', { method: 'POST', body: fd })
-            .then(r => r.json())
-            .then(res => {
-                if (res.status) {
-                    const hasErrors = Array.isArray(res.errors) && res.errors.length > 0;
-                    if (importStatusBox) {
-                        importStatusBox.style.background = hasErrors ? '#fffbeb' : '#ecfdf5';
-                        importStatusBox.style.color = hasErrors ? '#92400e' : '#065f46';
-                        importStatusBox.style.border = hasErrors ? '1px solid #fde68a' : '1px solid #a7f3d0';
-                        const errNote = hasErrors ? `<br><small>${res.errors.join('<br>')}</small>` : '';
-                        importStatusBox.innerHTML = `<strong>${hasErrors ? 'Import Completed with Skipped Rows' : 'Import Successful!'}</strong><br>${res.imported} BOM(s) created, ${res.updated} updated, ${res.skipped} skipped.${errNote}`;
-                    }
-                    toast(res.message || 'Import completed!', hasErrors ? 'warning' : 'success');
-                    if (!hasErrors) {
-                        setTimeout(() => location.reload(), 1200);
-                    }
-                } else {
-                    if (importStatusBox) {
-                        importStatusBox.style.background = '#fef2f2';
-                        importStatusBox.style.color = '#991b1b';
-                        importStatusBox.style.border = '1px solid #fecaca';
-                        importStatusBox.innerHTML = `<strong>Import Failed:</strong> ${res.message || 'Unknown error'}`;
-                    }
-                    toast(res.message || 'Import error.', 'error');
-                }
-            })
-            .catch(() => {
-                if (importStatusBox) {
-                    importStatusBox.style.background = '#fef2f2';
-                    importStatusBox.style.color = '#991b1b';
-                    importStatusBox.style.border = '1px solid #fecaca';
-                    importStatusBox.innerHTML = 'Network or server error while importing file.';
-                }
-                toast('Network error during import.', 'error');
-            })
-            .finally(() => {
-                submitImportDrawerBtn.disabled = false;
-                submitImportDrawerBtn.innerHTML = 'Upload &amp; Import';
-            });
+        const q = visibleIds.length > 0 && visibleIds.length < rows.length ? `&ids=${encodeURIComponent(visibleIds.join(','))}` : '';
+        window.location.href = `viros_api/viros_bom.php?action=export_csv${q}`;
     });
 
     filterRows();

@@ -75,7 +75,7 @@ if ($custStmt) {
 }
 
 // 5. Fetch Active Components & Consumables Library
-$itemSql = "SELECT consumable_code, consumable_name, category, uom, make_model, mpn FROM [dbo].[ve_consumables] WHERE status = 'active' ORDER BY category ASC, consumable_name ASC";
+$itemSql = "SELECT consumable_code, consumable_name, category, uom, make_model, mpn, cpn FROM [dbo].[ve_consumables] WHERE status = 'active' ORDER BY category ASC, consumable_name ASC";
 $itemStmt = sqlsrv_query($conn, $itemSql);
 $itemLibrary = [];
 if ($itemStmt) {
@@ -119,15 +119,6 @@ include_once 'viros_includes/viros_header.php';
                             <line x1="12" y1="15" x2="12" y2="3"></line>
                         </svg>
                         <span>Export CSV</span>
-                    </button>
-
-                    <button type="button" class="cust-btn cust-btn-secondary" id="openImportBtn" title="Import BOMs from CSV">
-                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                            <polyline points="17 8 12 3 7 8"></polyline>
-                            <line x1="12" y1="3" x2="12" y2="15"></line>
-                        </svg>
-                        <span>Import</span>
                     </button>
 
                     <a href="bom_form.php" class="cust-btn cust-btn-primary" id="addBomBtn">
@@ -322,6 +313,13 @@ include_once 'viros_includes/viros_header.php';
                                                     <circle cx="12" cy="12" r="3"></circle>
                                                 </svg>
                                             </button>
+                                            <button type="button" class="cust-row-btn btn-print" title="Print BOM (A4)">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                                                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                                                    <rect x="6" y="14" width="12" height="8"></rect>
+                                                </svg>
+                                            </button>
                                             <?php if (!$locked): ?>
                                             <button type="button" class="cust-row-btn btn-edit" title="Edit BOM">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -382,7 +380,7 @@ include_once 'viros_includes/viros_header.php';
                     <div class="cust-form-row">
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="bomCode">BOM Code</label>
-                            <input type="text" class="cust-form-input" id="bomCode" name="bomCode" placeholder="Auto-generated (e.g. BOM-001)" readonly style="background: #f8fafc; cursor: not-allowed;">
+                            <input type="text" class="cust-form-input" id="bomCode" name="bomCode" placeholder="Auto-generated (e.g. IEMS-BOM-001)" readonly style="background: #f8fafc; cursor: not-allowed;">
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label" for="bomEcnVersion">ECN Revision <span class="req">*</span></label>
@@ -474,7 +472,7 @@ include_once 'viros_includes/viros_header.php';
     <!-- Slide-Over Drawer: Quick View, QC Approval & ECN History               -->
     <!-- ====================================================================== -->
     <div class="cust-drawer-overlay" id="viewBomDrawerOverlay">
-        <div class="cust-drawer" style="max-width: 720px; width: 95%;">
+        <div class="cust-drawer" style="max-width: 940px; width: 95%;">
             <div class="cust-drawer-header">
                 <div class="cust-drawer-title-group">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -535,6 +533,10 @@ include_once 'viros_includes/viros_header.php';
                             <span class="cust-view-lbl">ECN Change Reason</span>
                             <span class="cust-view-txt" id="prevEcnReason">-</span>
                         </div>
+                        <div class="cust-view-cell full-span">
+                            <span class="cust-view-lbl">Engineering Notes / Remarks</span>
+                            <span class="cust-view-txt" id="prevRemarks">-</span>
+                        </div>
                     </div>
                 </div>
 
@@ -544,13 +546,14 @@ include_once 'viros_includes/viros_header.php';
                 <!-- Line Items Preview -->
                 <div class="cust-view-block">
                     <div class="cust-view-block-header">BOM Line Items (<span id="prevItemsCount">0</span>)</div>
-                    <div class="cust-table-wrap" style="max-height: 220px; overflow-y: auto;">
+                    <div class="cust-table-wrap" style="max-height: 360px; overflow-y: auto;">
                         <table class="cust-table" style="font-size: 10.5px;">
                             <thead>
                                 <tr style="background: #f8fafc;">
                                     <th>#</th>
                                     <th>Item Code &amp; Name</th>
                                     <th>MPN / Spec</th>
+                                    <th>CPN</th>
                                     <th>Designators</th>
                                     <th>Qty/PCB</th>
                                     <th>Side</th>
@@ -590,95 +593,8 @@ include_once 'viros_includes/viros_header.php';
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="closeViewDrawerFooterBtn">Close</button>
+                <button type="button" class="cust-btn cust-btn-secondary" id="printFromViewBtn">Print A4</button>
                 <button type="button" class="cust-btn cust-btn-primary" id="editFromViewBtn" style="display: none;">Edit BOM</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ========================================================================
-         10. Slide-over Drawer (Import BOMs Modal)
-         ======================================================================== -->
-    <div class="cust-drawer-overlay" id="importDrawerOverlay">
-        <div class="cust-drawer">
-            <div class="cust-drawer-header">
-                <div class="cust-drawer-title-group">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                        <polyline points="17 8 12 3 7 8"></polyline>
-                        <line x1="12" y1="3" x2="12" y2="15"></line>
-                    </svg>
-                    <span class="cust-drawer-title">Import BOMs from CSV</span>
-                </div>
-                <button type="button" class="cust-drawer-close" id="closeImportDrawerBtn" aria-label="Close Drawer">&times;</button>
-            </div>
-
-            <div class="cust-drawer-body cust-form-simple-body">
-                <div class="cust-form-block">
-                    <div class="cust-form-block-header">Upload CSV File</div>
-                    <div class="cust-import-dropzone" id="importDropzone">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                            <polyline points="17 8 12 3 7 8"></polyline>
-                            <line x1="12" y1="3" x2="12" y2="15"></line>
-                        </svg>
-                        <div style="font-weight: 500; font-size: 11.5px; color: #0f172a;" id="importFileNameText">Click or Drag CSV file here to upload</div>
-                        <div style="font-size: 10px; color: #64748b; margin-top: 4px;">Supports standard comma-separated .csv files (Max 10MB)</div>
-                        <input type="file" id="bomImportFileInput" accept=".csv, text/csv" style="display: none;">
-                    </div>
-                    <div id="importStatusBox" style="display: none; margin-top: 12px; padding: 10px 12px; border-radius: 4px; font-size: 11.5px; line-height: 1.4;"></div>
-                </div>
-
-                <div class="cust-form-block">
-                    <div class="cust-form-block-header">Template &amp; Column Guide</div>
-                    <div style="font-size: 11px; color: #475569; line-height: 1.5; margin-bottom: 8px;">
-                        Enter <strong>Part Number</strong>, <strong>Motherboard Name</strong> (if part has multiple boards), <strong>Item Code</strong> (from Items Master), and <strong>Qty Per PCB</strong>. Fields like Item Name, Category, MPN/Spec, and UOM auto-fill from Items Master if left blank.
-                    </div>
-                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow: hidden; margin-bottom: 10px;">
-                        <table style="width: 100%; border-collapse: collapse; font-size: 10.5px;">
-                            <thead>
-                                <tr style="background: #f8fafc; color: #334155; text-align: left; border-bottom: 1px solid #e2e8f0;">
-                                    <th style="padding: 5px 6px;">Column</th>
-                                    <th style="padding: 5px 6px;">Rule / Example</th>
-                                </tr>
-                            </thead>
-                            <tbody style="color: #475569;">
-                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">BOM Code</td><td style="padding: 4px 6px;">Optional (auto BOM-xxx; ECN defaults to R0)</td></tr>
-                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Part Number *</td><td style="padding: 4px 6px;">Must exist in Parts Master (e.g. SLDC6-106SA-00)</td></tr>
-                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Motherboard Name</td><td style="padding: 4px 6px;">Required if same Part Number has multiple boards (e.g. DCDC Ver D M3)</td></tr>
-                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Item Code *</td><td style="padding: 4px 6px;">Item ID from Items Master (auto-fills Name, Category, MPN, UOM)</td></tr>
-                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Designators / Qty Per PCB</td><td style="padding: 4px 6px;">e.g. R1, R2 | Numeric qty (default: 1)</td></tr>
-                                <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 4px 6px; font-weight: 600;">Mount Side</td><td style="padding: 4px 6px;">TOP / BOTTOM / BOTH / MI / THT (default: TOP)</td></tr>
-                                <tr><td style="padding: 4px 6px; font-weight: 600;">Alternate 1..7 / Alt MPN</td><td style="padding: 4px 6px;">Optional alternate Item Codes &amp; MPN (auto-fills MPN from Items Master if blank)</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                    <div>
-                        <a href="viros_api/viros_bom.php?action=import_sample_csv" class="cust-btn cust-btn-secondary" id="downloadSampleCsvBtn" download="bom_import_sample.csv">
-                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                            <span>Download Sample CSV Template</span>
-                        </a>
-                    </div>
-                </div>
-
-                <div class="cust-form-block" style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 10px 12px;">
-                    <div class="cust-form-block-header" style="color: #92400e; margin-bottom: 6px;">Important Instructions for BOM CSV Data Entry</div>
-                    <p style="font-size: 10.5px; color: #78350f; line-height: 1.45; margin: 0 0 6px 0;">
-                        If a BOM contains multiple components or consumables, enter each item in a separate row and save the file as <strong>.csv (CSV UTF-8)</strong> before uploading.
-                    </p>
-                    <ul style="font-size: 10.5px; color: #78350f; line-height: 1.5; margin: 0; padding-left: 16px;">
-                        <li><strong>Consistent BOM Details:</strong> <code>BOM Code</code> (leave blank for auto-generation, or keep identical across all rows of the same BOM), <code>Part Number</code>, and <code>Motherboard Name</code> (required if the same Part Number has multiple boards) must remain <strong>exactly the same</strong> across all rows of that BOM.</li>
-                        <li><strong>Separate Component Entries:</strong> Enter each component/consumable in a separate row with its <code>Designators</code>, <code>Qty Per PCB</code>, and <code>Mount Side</code>.</li>
-                        <li><strong>Use Registered Item Code (Recommended):</strong> Search the item in <strong>Items Master</strong> and enter its exact <code>Item Code</code>. When valid, <code>Item Name</code>, <code>Category</code>, <code>MPN / Spec</code>, and <code>UOM</code> auto-fill if left blank.</li>
-                        <li><strong>Alternates (Optional):</strong> Add up to 7 alternates (<code>Alternate 1</code> to <code>Alternate 7</code>) using their registered <code>Item Code</code>; their <code>Alternate MPN</code> also auto-fills from Items Master if blank.</li>
-                        <li><strong>Exact Names:</strong> If not using <code>Item Code</code>, enter the exact registered <code>Item Name</code> without abbreviations or spelling changes.</li>
-                        <li><strong>Pre-Import Check:</strong> Verify <code>BOM Code</code> (no duplicate across different parts), <code>Part Number</code>, <code>Motherboard Name</code>, and <code>Item Code</code> against software records before importing.</li>
-                    </ul>
-                </div>
-            </div>
-
-            <div class="cust-drawer-footer">
-                <button type="button" class="cust-btn cust-btn-secondary" id="cancelImportDrawerBtn">Cancel</button>
-                <button type="button" class="cust-btn cust-btn-primary" id="submitImportDrawerBtn">Upload &amp; Import</button>
             </div>
         </div>
     </div>

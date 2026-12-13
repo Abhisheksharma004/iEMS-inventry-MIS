@@ -70,8 +70,8 @@ if ($custStmt) {
     }
 }
 
-// 4. Fetch Active Parts
-$partsSql = "SELECT id, part_number, part_name, customer_code FROM [dbo].[ve_parts] WHERE status = 'active' ORDER BY part_number ASC";
+// 4. Fetch Active Parts (including Motherboard Name)
+$partsSql = "SELECT id, part_number, part_name, motherboard_name, customer_code FROM [dbo].[ve_parts] WHERE status = 'active' ORDER BY part_number ASC, motherboard_name ASC";
 $partsStmt = sqlsrv_query($conn, $partsSql);
 $partsList = [];
 if ($partsStmt) {

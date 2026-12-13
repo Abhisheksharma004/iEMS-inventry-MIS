@@ -358,7 +358,7 @@ include_once 'viros_includes/viros_header.php';
 
     <!-- Drawer 2: View ECN Diff & Audit History -->
     <div class="cust-drawer-overlay" id="viewEcnDrawerOverlay">
-        <div class="cust-drawer" style="max-width: 820px; width: 95%;">
+        <div class="cust-drawer" style="max-width: 920px; width: 95%;">
             <div class="cust-drawer-header">
                 <div class="cust-drawer-title-group">
                     <span class="cust-drawer-title">ECN Revision Details &amp; Diff</span>
@@ -404,6 +404,7 @@ include_once 'viros_includes/viros_header.php';
                                     <th>#</th>
                                     <th>Item Code &amp; Name</th>
                                     <th>MPN / Spec</th>
+                                    <th>CPN</th>
                                     <th>Designators</th>
                                     <th>Qty/PCB</th>
                                     <th>Side</th>

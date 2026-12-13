@@ -79,7 +79,7 @@ if ($poStmt) {
 }
 
 // 5. Fetch Active Components & Consumables Library
-$itemSql = "SELECT consumable_code, consumable_name, category, uom FROM [dbo].[ve_consumables] WHERE status = 'active' ORDER BY category ASC, consumable_name ASC";
+$itemSql = "SELECT consumable_code, consumable_name, category, uom, make_model, mpn, cpn FROM [dbo].[ve_consumables] WHERE status = 'active' ORDER BY category ASC, consumable_name ASC";
 $itemStmt = sqlsrv_query($conn, $itemSql);
 $itemLibrary = [];
 if ($itemStmt) {

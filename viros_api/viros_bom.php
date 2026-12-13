@@ -28,18 +28,22 @@ function isQcAuthorized() {
 // --------------------------------------------------------------------------
 // 1. GET: Next BOM Code
 // --------------------------------------------------------------------------
-if ($action === 'next_code') {
-    $stmt = sqlsrv_query($conn, "SELECT bom_code FROM [dbo].[ve_boms] WHERE bom_code LIKE 'BOM-%'");
+function getNextIemsBomCode($conn) {
+    $stmt = sqlsrv_query($conn, "SELECT bom_code FROM [dbo].[ve_boms] WHERE bom_code LIKE 'IEMS-BOM-%'");
     $maxNum = 0;
     if ($stmt) {
         while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-            if (preg_match('/^BOM-(\d+)/i', trim($row['bom_code'] ?? ''), $m)) {
+            if (preg_match('/^IEMS-BOM-(\d+)/i', trim($row['bom_code'] ?? ''), $m)) {
                 $n = intval($m[1]);
                 if ($n > $maxNum) $maxNum = $n;
             }
         }
     }
-    echo json_encode(['status' => true, 'next_code' => sprintf('BOM-%03d', $maxNum + 1)]);
+    return sprintf('IEMS-BOM-%03d', $maxNum + 1);
+}
+
+if ($action === 'next_code') {
+    echo json_encode(['status' => true, 'next_code' => getNextIemsBomCode($conn)]);
     exit;
 }
 
@@ -55,6 +59,7 @@ if ($action === 'list') {
             b.is_locked, b.status, b.remarks,
             CONVERT(VARCHAR(10), b.created_at, 120) AS created_date,
             p.part_name,
+            p.motherboard_name,
             c.customer_name,
             (SELECT COUNT(*) FROM [dbo].[ve_bom_items] bi WHERE bi.bom_id = b.id) AS item_count
         FROM [dbo].[ve_boms] b
@@ -94,6 +99,7 @@ if ($action === 'get') {
             CONVERT(VARCHAR(19), b.approved_at, 120) AS approved_at_str,
             CONVERT(VARCHAR(19), b.created_at, 120) AS created_at_str,
             p.part_name,
+            p.motherboard_name,
             c.customer_name
         FROM [dbo].[ve_boms] b
         LEFT JOIN [dbo].[ve_parts] p ON b.part_id = p.id
@@ -108,11 +114,25 @@ if ($action === 'get') {
         exit;
     }
 
-    // Items
+    // Items (enriched with Alternate Item Name / Category / UOM from ve_consumables)
+    [$itemByCode] = loadConsumablesLookup($conn);
     $itemStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_bom_items] WHERE bom_id = ? ORDER BY line_no ASC, id ASC", [$id]);
     $bomItems = [];
     if ($itemStmt) {
         while ($ir = sqlsrv_fetch_array($itemStmt, SQLSRV_FETCH_ASSOC)) {
+            for ($a = 1; $a <= 7; $a++) {
+                $ac = trim($ir["alt_item_{$a}"] ?? '');
+                if ($ac !== '' && isset($itemByCode[strtolower($ac)])) {
+                    $m = $itemByCode[strtolower($ac)];
+                    $ir["alt_name_{$a}"] = $m['consumable_name'] ?? $ac;
+                    $ir["alt_cat_{$a}"]  = $m['item_category'] ?: ($m['category'] ?? 'Component');
+                    $ir["alt_uom_{$a}"]  = $m['uom'] ?? ($ir['uom'] ?? 'Nos');
+                } else {
+                    $ir["alt_name_{$a}"] = $ac;
+                    $ir["alt_cat_{$a}"]  = 'Alternate';
+                    $ir["alt_uom_{$a}"]  = $ir['uom'] ?? 'Nos';
+                }
+            }
             $bomItems[] = $ir;
         }
     }
@@ -182,7 +202,8 @@ if ($action === 'save') {
     $id           = intval($_POST['id'] ?? $_POST['bomId'] ?? 0);
     $bomCode      = trim($_POST['bomCode'] ?? '');
     $partId       = intval($_POST['bomPartId'] ?? 0);
-    $ecnVersion   = trim($_POST['bomEcnVersion'] ?? 'R0');
+    $ecnVersion   = trim($_POST['bomEcnVersion'] ?? '');
+    if ($ecnVersion === '') $ecnVersion = 'R0';
     $ecnReason    = trim($_POST['bomEcnReason'] ?? '');
     $status       = strtolower(trim($_POST['bomStatus'] ?? 'active'));
     $remarks      = trim($_POST['bomRemarks'] ?? '');
@@ -213,12 +234,7 @@ if ($action === 'save') {
     $customerCode = $partRow['customer_code'];
 
     if (empty($bomCode)) {
-        $stmt = sqlsrv_query($conn, "SELECT TOP 1 bom_code FROM [dbo].[ve_boms] WHERE bom_code LIKE 'BOM-%' ORDER BY id DESC");
-        $nextNum = 1;
-        if ($stmt && $r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-            if (preg_match('/BOM-(\d+)/', $r['bom_code'], $m)) $nextNum = intval($m[1]) + 1;
-        }
-        $bomCode = sprintf('BOM-%03d', $nextNum);
+        $bomCode = getNextIemsBomCode($conn);
     }
 
     sqlsrv_begin_transaction($conn);
@@ -287,10 +303,11 @@ if ($action === 'save') {
         $itemSql = "
             INSERT INTO [dbo].[ve_bom_items] (
                 bom_id, line_no, item_code, item_name, item_category, item_kind,
-                mpn, designators, qty_per_pcb, uom, mount_side, remarks,
+                mpn, cpn, designators, qty_per_pcb, uom, mount_side, remarks,
                 alt_item_1, alt_item_2, alt_item_3, alt_item_4, alt_item_5, alt_item_6, alt_item_7,
-                alt_mpn_1, alt_mpn_2, alt_mpn_3, alt_mpn_4, alt_mpn_5, alt_mpn_6, alt_mpn_7
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                alt_mpn_1, alt_mpn_2, alt_mpn_3, alt_mpn_4, alt_mpn_5, alt_mpn_6, alt_mpn_7,
+                alt_cpn_1, alt_cpn_2, alt_cpn_3, alt_cpn_4, alt_cpn_5, alt_cpn_6, alt_cpn_7
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ";
         foreach ($itemsList as $idx => $it) {
             $lineNo   = intval($it['line_no'] ?? ($idx + 1));
@@ -299,6 +316,7 @@ if ($action === 'save') {
             $itemCat  = trim($it['item_category'] ?? 'Component');
             $itemKind = (trim($it['item_kind'] ?? 'bom') === 'related') ? 'related' : 'bom';
             $mpn      = trim($it['mpn'] ?? '');
+            $cpn      = trim($it['cpn'] ?? '');
             $desig    = trim($it['designators'] ?? '');
             $qty      = floatval($it['qty_per_pcb'] ?? 1);
             $uom      = trim($it['uom'] ?? 'Nos');
@@ -306,9 +324,11 @@ if ($action === 'save') {
             $itRem    = trim($it['remarks'] ?? '');
             $alts     = [];
             $altMpns  = [];
+            $altCpns  = [];
             for ($a = 1; $a <= 7; $a++) {
                 $alts[]    = trim($it["alt_item_{$a}"] ?? '');
                 $altMpns[] = trim($it["alt_mpn_{$a}"] ?? '');
+                $altCpns[] = trim($it["alt_cpn_{$a}"] ?? '');
             }
 
             if (empty($itemCode) && empty($itemName)) continue;
@@ -316,8 +336,8 @@ if ($action === 'save') {
 
             $iStmt = sqlsrv_query($conn, $itemSql, array_merge([
                 $bomId, $lineNo, $itemCode, $itemName, $itemCat, $itemKind,
-                $mpn, $desig, $qty, $uom, $side, $itRem
-            ], $alts, $altMpns));
+                $mpn, $cpn, $desig, $qty, $uom, $side, $itRem
+            ], $alts, $altMpns, $altCpns));
             if ($iStmt === false) throw new Exception('Failed to insert BOM line item #' . $lineNo);
         }
 
@@ -560,14 +580,16 @@ if ($action === 'new_ecn') {
         $copySql = "
             INSERT INTO [dbo].[ve_bom_items] (
                 bom_id, line_no, item_code, item_name, item_category,
-                mpn, designators, qty_per_pcb, uom, mount_side, remarks,
+                mpn, cpn, designators, qty_per_pcb, uom, mount_side, remarks,
                 alt_item_1, alt_item_2, alt_item_3, alt_item_4, alt_item_5, alt_item_6, alt_item_7,
-                alt_mpn_1, alt_mpn_2, alt_mpn_3, alt_mpn_4, alt_mpn_5, alt_mpn_6, alt_mpn_7
+                alt_mpn_1, alt_mpn_2, alt_mpn_3, alt_mpn_4, alt_mpn_5, alt_mpn_6, alt_mpn_7,
+                alt_cpn_1, alt_cpn_2, alt_cpn_3, alt_cpn_4, alt_cpn_5, alt_cpn_6, alt_cpn_7
             )
             SELECT ?, line_no, item_code, item_name, item_category,
-                   mpn, designators, qty_per_pcb, uom, mount_side, remarks,
+                   mpn, cpn, designators, qty_per_pcb, uom, mount_side, remarks,
                    alt_item_1, alt_item_2, alt_item_3, alt_item_4, alt_item_5, alt_item_6, alt_item_7,
-                   alt_mpn_1, alt_mpn_2, alt_mpn_3, alt_mpn_4, alt_mpn_5, alt_mpn_6, alt_mpn_7
+                   alt_mpn_1, alt_mpn_2, alt_mpn_3, alt_mpn_4, alt_mpn_5, alt_mpn_6, alt_mpn_7,
+                   alt_cpn_1, alt_cpn_2, alt_cpn_3, alt_cpn_4, alt_cpn_5, alt_cpn_6, alt_cpn_7
             FROM [dbo].[ve_bom_items]
             WHERE bom_id = ?
         ";
@@ -636,11 +658,37 @@ if ($action === 'sample_csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="viros_bom_items_template.csv"');
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['Line No', 'Item Code', 'Item Name', 'Category', 'MPN / Spec', 'Designators', 'Qty Per PCB', 'UOM', 'Mount Side', 'Remarks']);
-    fputcsv($out, ['1', 'CMP-001', 'SMD Resistor 10K 0603', 'Component', 'RC0603FR-0710KL', 'R1, R2, R5, R10', '4', 'Nos', 'TOP', '1% Tolerance']);
-    fputcsv($out, ['2', 'CNS-001', 'SAC305 Solder Paste', 'Consumable', 'Type 4 No-Clean', 'SMT Stencil', '0.0025', 'Kg', 'TOP', 'Reflow profile A']);
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, [
+        'Item Name', 'Designators', 'Qty Per PCB', 'Mount Side',
+        'Alternate 1', 'Alternate 2', 'Alternate 3', 'Alternate 4', 'Alternate 5', 'Alternate 6', 'Alternate 7'
+    ]);
+    fputcsv($out, [
+        'CMP-005', 'R1, R2, R5', '3', 'TOP',
+        'CMP-001', '', '', '', '', '', ''
+    ]);
+    fputcsv($out, [
+        'SAC305 Lead-Free Solder Paste Type 4', 'SMT Stencil', '0.0025', 'TOP',
+        'SAC305 Lead-Free Solder Paste Type 4', '', '', '', '', '', ''
+    ]);
     fclose($out);
     exit;
+}
+
+// Helper: Preload Item Master (ve_consumables) lookup maps
+function loadConsumablesLookup($conn) {
+    $byCode = [];
+    $byName = [];
+    $q = sqlsrv_query($conn, "SELECT consumable_code, consumable_name, item_category, category, uom, make_model, mpn, cpn FROM [dbo].[ve_consumables]");
+    if ($q) {
+        while ($ir = sqlsrv_fetch_array($q, SQLSRV_FETCH_ASSOC)) {
+            $cKey = strtolower(trim($ir['consumable_code'] ?? ''));
+            $nKey = preg_replace('/\s+/', ' ', strtolower(trim($ir['consumable_name'] ?? '')));
+            if ($cKey !== '') $byCode[$cKey] = $ir;
+            if ($nKey !== '') $byName[$nKey] = $ir;
+        }
+    }
+    return [$byCode, $byName];
 }
 
 // --------------------------------------------------------------------------
@@ -672,42 +720,120 @@ if ($action === 'parse_csv') {
     foreach ($headers as $idx => $h) {
         $clean = strtolower(trim(preg_replace('/[\x{FEFF}]/u', '', $h)));
         if (in_array($clean, ['line', 'line no', 'sr', 'sr no'])) $colMap['line'] = $idx;
-        elseif (in_array($clean, ['item code', 'code', 'part code'])) $colMap['code'] = $idx;
-        elseif (in_array($clean, ['item name', 'name', 'description'])) $colMap['name'] = $idx;
-        elseif (in_array($clean, ['category', 'type'])) $colMap['cat'] = $idx;
-        elseif (in_array($clean, ['mpn', 'mpn / spec', 'spec', 'value'])) $colMap['mpn'] = $idx;
+        elseif (in_array($clean, ['item code', 'item id', 'code', 'part code'])) $colMap['code'] = $idx;
+        elseif (in_array($clean, ['item name', 'name', 'description', 'item description'])) $colMap['name'] = $idx;
+        elseif (in_array($clean, ['category', 'type', 'item category'])) $colMap['cat'] = $idx;
+        elseif (in_array($clean, ['mpn', 'mpn / spec', 'mpn/spec', 'spec', 'value', 'make/model', 'make / model'])) $colMap['mpn'] = $idx;
+        elseif (in_array($clean, ['cpn', 'customerpartnumber', 'custpartno', 'customer part no', 'customer part number'])) $colMap['cpn'] = $idx;
         elseif (in_array($clean, ['designators', 'ref', 'refdes'])) $colMap['desig'] = $idx;
         elseif (in_array($clean, ['qty', 'qty per pcb', 'quantity'])) $colMap['qty'] = $idx;
         elseif (in_array($clean, ['uom', 'unit'])) $colMap['uom'] = $idx;
         elseif (in_array($clean, ['side', 'mount side'])) $colMap['side'] = $idx;
         elseif (in_array($clean, ['remarks', 'notes'])) $colMap['rem'] = $idx;
-        elseif (preg_match('/^(?:alternate|alt)\s*([1-7])$/', $clean, $am)) $colMap['alt_' . $am[1]] = $idx;
+        elseif (preg_match('/^(?:alternate|alt)\s*([1-7])(?:\s*(?:code|id))?$/', $clean, $am)) $colMap['alt_' . $am[1]] = $idx;
+        elseif (preg_match('/^(?:alternate|alt)\s*([1-7])\s*name$/', $clean, $amn)) $colMap['alt_name_' . $amn[1]] = $idx;
         elseif (preg_match('/^(?:alternate|alt)\s*([1-7])\s*(?:mpn|spec|make\/model|make)$/', $clean, $amm)) $colMap['alt_mpn_' . $amm[1]] = $idx;
     }
+
+    [$itemByCode, $itemByName] = loadConsumablesLookup($conn);
 
     $parsed = [];
     $lineCounter = 1;
     while (($row = fgetcsv($handle)) !== false) {
-        if (count(array_filter($row)) === 0) continue;
+        if (count(array_filter($row, fn($v) => trim((string)$v) !== '')) === 0) continue;
         $code = isset($colMap['code']) ? trim($row[$colMap['code']] ?? '') : '';
         $name = isset($colMap['name']) ? trim($row[$colMap['name']] ?? '') : '';
-        if (empty($code) && empty($name)) continue;
+        if ($code === '' && $name === '') continue;
 
-        $parsed[] = [
-            'line_no'       => isset($colMap['line']) && is_numeric($row[$colMap['line']]) ? intval($row[$colMap['line']]) : $lineCounter,
+        $normName = preg_replace('/\s+/', ' ', strtolower($name));
+        $masterItem = null;
+        if ($code !== '' && isset($itemByCode[strtolower($code)])) {
+            $masterItem = $itemByCode[strtolower($code)];
+        } elseif ($name !== '' && isset($itemByCode[strtolower($name)])) {
+            $masterItem = $itemByCode[strtolower($name)];
+            $code = trim($masterItem['consumable_code'] ?? '');
+            $name = trim($masterItem['consumable_name'] ?? $name);
+        } elseif ($normName !== '' && isset($itemByName[$normName])) {
+            $masterItem = $itemByName[$normName];
+            if ($code === '') $code = trim($masterItem['consumable_code'] ?? '');
+        }
+        if ($masterItem && $name === '') {
+            $name = trim($masterItem['consumable_name'] ?? '');
+        }
+        $itemError = $masterItem ? '' : ('Not found in Items Master: ' . ($name !== '' ? $name : $code));
+
+        $catVal = isset($colMap['cat']) ? trim($row[$colMap['cat']] ?? '') : '';
+        if ($catVal === '' && $masterItem) {
+            $catVal = trim($masterItem['item_category'] ?? '') ?: trim($masterItem['category'] ?? '');
+        }
+        $mpnVal = isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '';
+        if ($mpnVal === '' && $masterItem) {
+            $mpnVal = trim($masterItem['mpn'] ?? '') ?: trim($masterItem['make_model'] ?? '');
+        }
+        $cpnVal = isset($colMap['cpn']) ? trim($row[$colMap['cpn']] ?? '') : '';
+        if ($cpnVal === '' && $masterItem) {
+            $cpnVal = trim($masterItem['cpn'] ?? '');
+        }
+        $uomVal = isset($colMap['uom']) ? trim($row[$colMap['uom']] ?? '') : '';
+        if ($uomVal === '' && $masterItem) {
+            $uomVal = trim($masterItem['uom'] ?? '');
+        }
+
+        $sideRaw = isset($colMap['side']) && trim($row[$colMap['side']] ?? '') !== '' ? strtoupper(trim($row[$colMap['side']])) : 'TOP';
+        if ($sideRaw === 'BOT') $sideRaw = 'BOTTOM';
+        elseif ($sideRaw === 'TH' || $sideRaw === 'THT' || $sideRaw === 'MI') $sideRaw = 'MI / THT';
+
+        $rowItem = [
+            'line_no'       => isset($colMap['line']) && is_numeric($row[$colMap['line']] ?? '') ? intval($row[$colMap['line']]) : $lineCounter,
             'item_code'     => $code,
             'item_name'     => $name ?: $code,
-            'item_category' => isset($colMap['cat']) ? (trim($row[$colMap['cat']] ?? '') ?: 'Component') : 'Component',
-            'mpn'           => isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '',
+            'item_error'    => $itemError,
+            'item_category' => $catVal !== '' ? $catVal : 'Component',
+            'mpn'           => $mpnVal,
+            'cpn'           => $cpnVal,
             'designators'   => isset($colMap['desig']) ? trim($row[$colMap['desig']] ?? '') : '',
-            'qty_per_pcb'   => isset($colMap['qty']) ? floatval($row[$colMap['qty']] ?? 1) : 1,
-            'uom'           => isset($colMap['uom']) ? (trim($row[$colMap['uom']] ?? '') ?: 'Nos') : 'Nos',
-            'mount_side'    => isset($colMap['side']) ? (trim($row[$colMap['side']] ?? '') ?: 'TOP') : 'TOP',
+            'qty_per_pcb'   => isset($colMap['qty']) && is_numeric($row[$colMap['qty']] ?? '') ? floatval($row[$colMap['qty']]) : 1,
+            'uom'           => $uomVal !== '' ? $uomVal : 'Nos',
+            'mount_side'    => $sideRaw,
             'remarks'       => isset($colMap['rem']) ? trim($row[$colMap['rem']] ?? '') : ''
         ];
+        for ($a = 1; $a <= 7; $a++) {
+            $altRaw     = isset($colMap["alt_{$a}"]) ? trim($row[$colMap["alt_{$a}"]] ?? '') : '';
+            $altNameRaw = isset($colMap["alt_name_{$a}"]) ? trim($row[$colMap["alt_name_{$a}"]] ?? '') : '';
+            if ($altRaw === '' && $altNameRaw !== '') $altRaw = $altNameRaw;
+            $altMpnVal = isset($colMap["alt_mpn_{$a}"]) ? trim($row[$colMap["alt_mpn_{$a}"]] ?? '') : '';
+            $altCpnVal = '';
+            $altErr    = '';
+            if ($altRaw !== '') {
+                $altNorm = preg_replace('/\s+/', ' ', strtolower($altRaw));
+                if (isset($itemByCode[strtolower($altRaw)])) {
+                    $mAlt = $itemByCode[strtolower($altRaw)];
+                    if ($altMpnVal === '') $altMpnVal = trim($mAlt['mpn'] ?? '') ?: trim($mAlt['make_model'] ?? '');
+                    $altCpnVal = trim($mAlt['cpn'] ?? '');
+                } elseif (isset($itemByName[$altNorm])) {
+                    $mAlt = $itemByName[$altNorm];
+                    if ($altMpnVal === '') $altMpnVal = trim($mAlt['mpn'] ?? '') ?: trim($mAlt['make_model'] ?? '');
+                    $altCpnVal = trim($mAlt['cpn'] ?? '');
+                    $altRaw = trim($mAlt['consumable_code'] ?? $altRaw);
+                } else {
+                    $altErr = 'Not found in Items Master: ' . $altRaw;
+                }
+            }
+            $rowItem["alt_item_{$a}"]  = $altRaw;
+            $rowItem["alt_mpn_{$a}"]   = $altMpnVal;
+            $rowItem["alt_cpn_{$a}"]   = $altCpnVal;
+            $rowItem["alt_error_{$a}"] = $altErr;
+        }
+        $parsed[] = $rowItem;
         $lineCounter++;
     }
     fclose($handle);
+
+    if (empty($parsed)) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'message' => 'No valid BOM line items found in CSV.']);
+        exit;
+    }
 
     echo json_encode(['status' => true, 'items' => $parsed, 'count' => count($parsed)]);
     exit;
@@ -786,12 +912,14 @@ if ($action === 'import') {
         elseif (in_array($clean, ['item name', 'name', 'description', 'item description'])) $colMap['name'] = $idx;
         elseif (in_array($clean, ['category', 'type', 'item category'])) $colMap['cat'] = $idx;
         elseif (in_array($clean, ['mpn', 'mpn / spec', 'mpn/spec', 'spec', 'value', 'make/model', 'make / model'])) $colMap['mpn'] = $idx;
+        elseif (in_array($clean, ['cpn', 'customerpartnumber', 'custpartno', 'customer part no', 'customer part number'])) $colMap['cpn'] = $idx;
         elseif (in_array($clean, ['designators', 'ref', 'refdes'])) $colMap['desig'] = $idx;
         elseif (in_array($clean, ['qty', 'qty per pcb', 'quantity'])) $colMap['qty'] = $idx;
         elseif (in_array($clean, ['uom', 'unit'])) $colMap['uom'] = $idx;
         elseif (in_array($clean, ['side', 'mount side'])) $colMap['side'] = $idx;
         elseif (in_array($clean, ['remarks', 'notes'])) $colMap['rem'] = $idx;
-        elseif (preg_match('/^(?:alternate|alt)\s*([1-7])$/', $clean, $am)) $colMap['alt_' . $am[1]] = $idx;
+        elseif (preg_match('/^(?:alternate|alt)\s*([1-7])(?:\s*(?:code|id))?$/', $clean, $am)) $colMap['alt_' . $am[1]] = $idx;
+        elseif (preg_match('/^(?:alternate|alt)\s*([1-7])\s*name$/', $clean, $amn)) $colMap['alt_name_' . $amn[1]] = $idx;
         elseif (preg_match('/^(?:alternate|alt)\s*([1-7])\s*(?:mpn|spec|make\/model|make)$/', $clean, $amm)) $colMap['alt_mpn_' . $amm[1]] = $idx;
     }
 
@@ -803,17 +931,7 @@ if ($action === 'import') {
     }
 
     // Preload Item Master (ve_consumables) for auto-filling blank Item Name / Category / MPN / UOM
-    $itemByCode = [];
-    $itemByName = [];
-    $itMasterQ = sqlsrv_query($conn, "SELECT consumable_code, consumable_name, item_category, category, uom, make_model, mpn FROM [dbo].[ve_consumables]");
-    if ($itMasterQ) {
-        while ($ir = sqlsrv_fetch_array($itMasterQ, SQLSRV_FETCH_ASSOC)) {
-            $cKey = strtolower(trim($ir['consumable_code'] ?? ''));
-            $nKey = strtolower(trim($ir['consumable_name'] ?? ''));
-            if ($cKey !== '') $itemByCode[$cKey] = $ir;
-            if ($nKey !== '') $itemByName[$nKey] = $ir;
-        }
-    }
+    [$itemByCode, $itemByName] = loadConsumablesLookup($conn);
 
     $groups = [];
     while (($row = fgetcsv($handle)) !== false) {
@@ -825,11 +943,12 @@ if ($action === 'import') {
         if ($partNum === '' || ($code === '' && $name === '')) continue;
 
         // Auto-fill from Item Master if matched by Item Code or Item Name
+        $normName = preg_replace('/\s+/', ' ', strtolower($name));
         $masterItem = null;
         if ($code !== '' && isset($itemByCode[strtolower($code)])) {
             $masterItem = $itemByCode[strtolower($code)];
-        } elseif ($name !== '' && isset($itemByName[strtolower($name)])) {
-            $masterItem = $itemByName[strtolower($name)];
+        } elseif ($normName !== '' && isset($itemByName[$normName])) {
+            $masterItem = $itemByName[$normName];
             if ($code === '') $code = trim($masterItem['consumable_code'] ?? '');
         }
 
@@ -844,6 +963,10 @@ if ($action === 'import') {
         $mpnVal = isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '';
         if ($mpnVal === '' && $masterItem) {
             $mpnVal = trim($masterItem['mpn'] ?? '') ?: trim($masterItem['make_model'] ?? '');
+        }
+        $cpnVal = isset($colMap['cpn']) ? trim($row[$colMap['cpn']] ?? '') : '';
+        if ($cpnVal === '' && $masterItem) {
+            $cpnVal = trim($masterItem['cpn'] ?? '');
         }
         $uomVal = isset($colMap['uom']) ? trim($row[$colMap['uom']] ?? '') : '';
         if ($uomVal === '' && $masterItem) {
@@ -874,6 +997,7 @@ if ($action === 'import') {
             'item_category' => $catVal !== '' ? $catVal : 'Component',
             'item_kind'     => $kind,
             'mpn'           => $mpnVal,
+            'cpn'           => $cpnVal,
             'designators'   => isset($colMap['desig']) ? trim($row[$colMap['desig']] ?? '') : '',
             'qty_per_pcb'   => isset($colMap['qty']) && is_numeric($row[$colMap['qty']] ?? '') ? floatval($row[$colMap['qty']]) : 1,
             'uom'           => $uomVal !== '' ? $uomVal : 'Nos',
@@ -883,16 +1007,20 @@ if ($action === 'import') {
         for ($a = 1; $a <= 7; $a++) {
             $altRaw    = isset($colMap["alt_{$a}"]) ? trim($row[$colMap["alt_{$a}"]] ?? '') : '';
             $altMpnVal = isset($colMap["alt_mpn_{$a}"]) ? trim($row[$colMap["alt_mpn_{$a}"]] ?? '') : '';
+            $altCpnVal = '';
             if ($altRaw !== '') {
                 if (isset($itemByCode[strtolower($altRaw)])) {
                     if ($altMpnVal === '') $altMpnVal = trim($itemByCode[strtolower($altRaw)]['mpn'] ?? '') ?: trim($itemByCode[strtolower($altRaw)]['make_model'] ?? '');
+                    $altCpnVal = trim($itemByCode[strtolower($altRaw)]['cpn'] ?? '');
                 } elseif (isset($itemByName[strtolower($altRaw)])) {
                     if ($altMpnVal === '') $altMpnVal = trim($itemByName[strtolower($altRaw)]['mpn'] ?? '') ?: trim($itemByName[strtolower($altRaw)]['make_model'] ?? '');
+                    $altCpnVal = trim($itemByName[strtolower($altRaw)]['cpn'] ?? '');
                     $altRaw = trim($itemByName[strtolower($altRaw)]['consumable_code'] ?? $altRaw);
                 }
             }
             $itemData["alt_item_{$a}"] = $altRaw;
             $itemData["alt_mpn_{$a}"]  = $altMpnVal;
+            $itemData["alt_cpn_{$a}"]  = $altCpnVal;
         }
         $groups[$gKey]['items'][] = $itemData;
     }
@@ -917,7 +1045,7 @@ if ($action === 'import') {
             $bc = trim($bcr['bom_code'] ?? '');
             if ($bc !== '') {
                 $usedBomCodes[strtolower($bc)] = true;
-                if (preg_match('/^BOM-(\d+)$/i', $bc, $bm)) {
+                if (preg_match('/^IEMS-BOM-(\d+)$/i', $bc, $bm)) {
                     $num = intval($bm[1]);
                     if ($num > $maxBomNum) $maxBomNum = $num;
                 }
@@ -1005,7 +1133,7 @@ if ($action === 'import') {
                 if ($bomCode === '') {
                     do {
                         $maxBomNum++;
-                        $bomCode = sprintf('BOM-%03d', $maxBomNum);
+                        $bomCode = sprintf('IEMS-BOM-%03d', $maxBomNum);
                     } while (isset($usedBomCodes[strtolower($bomCode)]));
                 }
                 $usedBomCodes[strtolower($bomCode)] = true;
@@ -1023,19 +1151,22 @@ if ($action === 'import') {
                 $imported++;
             }
 
-            $itemSql = "INSERT INTO [dbo].[ve_bom_items] (bom_id, line_no, item_code, item_name, item_category, item_kind, mpn, designators, qty_per_pcb, uom, mount_side, remarks, alt_item_1, alt_item_2, alt_item_3, alt_item_4, alt_item_5, alt_item_6, alt_item_7, alt_mpn_1, alt_mpn_2, alt_mpn_3, alt_mpn_4, alt_mpn_5, alt_mpn_6, alt_mpn_7) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            $itemSql = "INSERT INTO [dbo].[ve_bom_items] (bom_id, line_no, item_code, item_name, item_category, item_kind, mpn, cpn, designators, qty_per_pcb, uom, mount_side, remarks, alt_item_1, alt_item_2, alt_item_3, alt_item_4, alt_item_5, alt_item_6, alt_item_7, alt_mpn_1, alt_mpn_2, alt_mpn_3, alt_mpn_4, alt_mpn_5, alt_mpn_6, alt_mpn_7, alt_cpn_1, alt_cpn_2, alt_cpn_3, alt_cpn_4, alt_cpn_5, alt_cpn_6, alt_cpn_7) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             $lineNo  = 1;
             foreach ($g['items'] as $it) {
                 $iStmt = sqlsrv_query($conn, $itemSql, [
                     $bomId, $lineNo++, $it['item_code'], $it['item_name'], $it['item_category'],
-                    $it['item_kind'], $it['mpn'], $it['designators'], $it['qty_per_pcb'],
+                    $it['item_kind'], $it['mpn'], $it['cpn'] ?? '', $it['designators'], $it['qty_per_pcb'],
                     $it['uom'], $it['mount_side'], $it['remarks'],
                     $it['alt_item_1'] ?? '', $it['alt_item_2'] ?? '', $it['alt_item_3'] ?? '',
                     $it['alt_item_4'] ?? '', $it['alt_item_5'] ?? '', $it['alt_item_6'] ?? '',
                     $it['alt_item_7'] ?? '',
                     $it['alt_mpn_1'] ?? '', $it['alt_mpn_2'] ?? '', $it['alt_mpn_3'] ?? '',
                     $it['alt_mpn_4'] ?? '', $it['alt_mpn_5'] ?? '', $it['alt_mpn_6'] ?? '',
-                    $it['alt_mpn_7'] ?? ''
+                    $it['alt_mpn_7'] ?? '',
+                    $it['alt_cpn_1'] ?? '', $it['alt_cpn_2'] ?? '', $it['alt_cpn_3'] ?? '',
+                    $it['alt_cpn_4'] ?? '', $it['alt_cpn_5'] ?? '', $it['alt_cpn_6'] ?? '',
+                    $it['alt_cpn_7'] ?? ''
                 ]);
                 if ($iStmt === false) {
                     throw new Exception("Failed to insert item {$it['item_code']} for {$bomCode}.");
@@ -1063,6 +1194,87 @@ if ($action === 'import') {
         http_response_code(500);
         echo json_encode(['status' => false, 'message' => $e->getMessage()]);
     }
+    exit;
+}
+
+// --------------------------------------------------------------------------
+// 13. GET: Export BOMs with Full Line Items & Alternates CSV
+// --------------------------------------------------------------------------
+if ($action === 'export_csv') {
+    $idsParam = trim($_GET['ids'] ?? '');
+    $idList = [];
+    if ($idsParam !== '') {
+        foreach (explode(',', $idsParam) as $rawId) {
+            $nid = intval(trim($rawId));
+            if ($nid > 0) $idList[] = $nid;
+        }
+    }
+
+    $whereSql = '';
+    $params = [];
+    if (!empty($idList)) {
+        $placeholders = implode(',', array_fill(0, count($idList), '?'));
+        $whereSql = "WHERE b.id IN ($placeholders)";
+        $params = $idList;
+    }
+
+    $sql = "
+        SELECT
+            b.bom_code, b.part_number, ISNULL(p.motherboard_name, '') AS motherboard_name,
+            ISNULL(p.part_name, '') AS part_name, ISNULL(c.customer_name, b.customer_code) AS customer_name,
+            b.ecn_version, b.qc_status, b.status,
+            bi.line_no, bi.item_code, bi.item_name, bi.item_category, bi.mpn, bi.cpn,
+            bi.designators, bi.qty_per_pcb, bi.uom, bi.mount_side,
+            bi.alt_item_1, bi.alt_mpn_1, bi.alt_cpn_1,
+            bi.alt_item_2, bi.alt_mpn_2, bi.alt_cpn_2,
+            bi.alt_item_3, bi.alt_mpn_3, bi.alt_cpn_3,
+            bi.alt_item_4, bi.alt_mpn_4, bi.alt_cpn_4,
+            bi.alt_item_5, bi.alt_mpn_5, bi.alt_cpn_5,
+            bi.alt_item_6, bi.alt_mpn_6, bi.alt_cpn_6,
+            bi.alt_item_7, bi.alt_mpn_7, bi.alt_cpn_7
+        FROM [dbo].[ve_boms] b
+        LEFT JOIN [dbo].[ve_parts] p ON b.part_id = p.id
+        LEFT JOIN [dbo].[ve_customers] c ON b.customer_code = c.customer_code
+        LEFT JOIN [dbo].[ve_bom_items] bi ON b.id = bi.bom_id
+        {$whereSql}
+        ORDER BY b.id DESC, bi.line_no ASC, bi.id ASC
+    ";
+    $stmt = sqlsrv_query($conn, $sql, $params);
+
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="viros_boms_export_' . date('Y-m-d') . '.csv"');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, [
+        'BOM Code', 'Part Number', 'Motherboard Name', 'Part Name', 'Customer', 'ECN Version', 'QC Status', 'Status',
+        'Line No', 'Item Code', 'Item Name', 'Category', 'MPN / Spec', 'CPN', 'Designators', 'Qty Per PCB', 'UOM', 'Mount Side',
+        'Alternate 1', 'Alt 1 MPN', 'Alt 1 CPN',
+        'Alternate 2', 'Alt 2 MPN', 'Alt 2 CPN',
+        'Alternate 3', 'Alt 3 MPN', 'Alt 3 CPN',
+        'Alternate 4', 'Alt 4 MPN', 'Alt 4 CPN',
+        'Alternate 5', 'Alt 5 MPN', 'Alt 5 CPN',
+        'Alternate 6', 'Alt 6 MPN', 'Alt 6 CPN',
+        'Alternate 7', 'Alt 7 MPN', 'Alt 7 CPN'
+    ]);
+    if ($stmt) {
+        while ($r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+            fputcsv($out, [
+                $r['bom_code'], $r['part_number'], $r['motherboard_name'], $r['part_name'], $r['customer_name'],
+                $r['ecn_version'], $r['qc_status'], $r['status'],
+                $r['line_no'] ?? '', $r['item_code'] ?? '', $r['item_name'] ?? '', $r['item_category'] ?? '',
+                $r['mpn'] ?? '', $r['cpn'] ?? '', $r['designators'] ?? '', $r['qty_per_pcb'] ?? '',
+                $r['uom'] ?? '', $r['mount_side'] ?? '',
+                $r['alt_item_1'] ?? '', $r['alt_mpn_1'] ?? '', $r['alt_cpn_1'] ?? '',
+                $r['alt_item_2'] ?? '', $r['alt_mpn_2'] ?? '', $r['alt_cpn_2'] ?? '',
+                $r['alt_item_3'] ?? '', $r['alt_mpn_3'] ?? '', $r['alt_cpn_3'] ?? '',
+                $r['alt_item_4'] ?? '', $r['alt_mpn_4'] ?? '', $r['alt_cpn_4'] ?? '',
+                $r['alt_item_5'] ?? '', $r['alt_mpn_5'] ?? '', $r['alt_cpn_5'] ?? '',
+                $r['alt_item_6'] ?? '', $r['alt_mpn_6'] ?? '', $r['alt_cpn_6'] ?? '',
+                $r['alt_item_7'] ?? '', $r['alt_mpn_7'] ?? '', $r['alt_cpn_7'] ?? ''
+            ]);
+        }
+    }
+    fclose($out);
     exit;
 }
 

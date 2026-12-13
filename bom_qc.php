@@ -377,6 +377,7 @@ include_once 'viros_includes/viros_header.php';
                                     <th>#</th>
                                     <th>Item Code &amp; Name</th>
                                     <th>MPN / Spec</th>
+                                    <th>CPN</th>
                                     <th>Designators</th>
                                     <th>Qty/PCB</th>
                                     <th>Side</th>
