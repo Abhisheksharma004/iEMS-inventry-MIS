@@ -32,12 +32,15 @@ function viros_get_page_groups(): array
             'rm_issue.php'          => 'Material Issue (FIFO)',
             'stock_ledger.php'      => 'Stock Ledger (FIFO)',
             'customer_rm_stock.php' => 'Customer RM Stock',
+            'component_stock.php'   => 'Component Stock',
+            'consumable_stock.php'  => 'Consumable Stock',
             'material_return.php'   => 'Material Return (MRN)',
             'rm_rgp.php'            => 'RM RGP (Returnable)',
             'rm_nrgp.php'           => 'RM NRGP (Non-Returnable)',
         ],
         'Production' => [
             'rm_requisition.php' => 'RM Requisition',
+            'serial_print.php'   => 'Serial Print',
             'smt_floor1.php'     => 'SMT Floor 1',
             'mi_floor2.php'      => 'MI Floor 2',
             'mes_station.php'    => 'Production Station',
@@ -85,6 +88,16 @@ function viros_can_access(string $pageFile): bool
     }
     if (in_array('*', $allowed, true)) {
         return true;
+    }
+    $aliases = [
+        'bom_form.php' => ['bom.php', 'bom_ecn.php'],
+    ];
+    if (isset($aliases[$pageFile])) {
+        foreach ($aliases[$pageFile] as $parent) {
+            if (in_array($parent, $allowed, true)) {
+                return true;
+            }
+        }
     }
     return in_array($pageFile, $allowed, true);
 }

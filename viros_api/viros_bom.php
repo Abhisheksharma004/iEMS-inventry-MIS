@@ -679,16 +679,36 @@ if ($action === 'sample_csv') {
 function loadConsumablesLookup($conn) {
     $byCode = [];
     $byName = [];
+    $byMpn  = [];
+    $byCpn  = [];
     $q = sqlsrv_query($conn, "SELECT consumable_code, consumable_name, item_category, category, uom, make_model, mpn, cpn FROM [dbo].[ve_consumables]");
     if ($q) {
         while ($ir = sqlsrv_fetch_array($q, SQLSRV_FETCH_ASSOC)) {
-            $cKey = strtolower(trim($ir['consumable_code'] ?? ''));
-            $nKey = preg_replace('/\s+/', ' ', strtolower(trim($ir['consumable_name'] ?? '')));
+            $cKey   = strtolower(trim($ir['consumable_code'] ?? ''));
+            $nKey   = preg_replace('/\s+/', ' ', strtolower(trim($ir['consumable_name'] ?? '')));
+            $mpnKey = strtolower(trim($ir['mpn'] ?? ''));
+            $mmKey  = strtolower(trim($ir['make_model'] ?? ''));
+            $cpnKey = strtolower(trim($ir['cpn'] ?? ''));
             if ($cKey !== '') $byCode[$cKey] = $ir;
             if ($nKey !== '') $byName[$nKey] = $ir;
+            if ($mpnKey !== '') $byMpn[$mpnKey] = $ir;
+            if ($mmKey !== '' && !isset($byMpn[$mmKey])) $byMpn[$mmKey] = $ir;
+            if ($cpnKey !== '') $byCpn[$cpnKey] = $ir;
         }
     }
-    return [$byCode, $byName];
+    return [$byCode, $byName, $byMpn, $byCpn];
+}
+
+function resolveConsumableMaster($raw, $byCode, $byName, $byMpn, $byCpn) {
+    $val = trim((string)$raw);
+    if ($val === '') return null;
+    $low  = strtolower($val);
+    $norm = preg_replace('/\s+/', ' ', $low);
+    if (isset($byCode[$low])) return $byCode[$low];
+    if (isset($byMpn[$low]))  return $byMpn[$low];
+    if (isset($byCpn[$low]))  return $byCpn[$low];
+    if (isset($byName[$norm])) return $byName[$norm];
+    return null;
 }
 
 // --------------------------------------------------------------------------
@@ -733,34 +753,32 @@ if ($action === 'parse_csv') {
         elseif (preg_match('/^(?:alternate|alt)\s*([1-7])(?:\s*(?:code|id))?$/', $clean, $am)) $colMap['alt_' . $am[1]] = $idx;
         elseif (preg_match('/^(?:alternate|alt)\s*([1-7])\s*name$/', $clean, $amn)) $colMap['alt_name_' . $amn[1]] = $idx;
         elseif (preg_match('/^(?:alternate|alt)\s*([1-7])\s*(?:mpn|spec|make\/model|make)$/', $clean, $amm)) $colMap['alt_mpn_' . $amm[1]] = $idx;
+        elseif (preg_match('/^(?:alternate|alt)\s*([1-7])\s*cpn$/', $clean, $amc)) $colMap['alt_cpn_' . $amc[1]] = $idx;
     }
 
-    [$itemByCode, $itemByName] = loadConsumablesLookup($conn);
+    [$itemByCode, $itemByName, $itemByMpn, $itemByCpn] = loadConsumablesLookup($conn);
 
     $parsed = [];
     $lineCounter = 1;
     while (($row = fgetcsv($handle)) !== false) {
         if (count(array_filter($row, fn($v) => trim((string)$v) !== '')) === 0) continue;
-        $code = isset($colMap['code']) ? trim($row[$colMap['code']] ?? '') : '';
-        $name = isset($colMap['name']) ? trim($row[$colMap['name']] ?? '') : '';
-        if ($code === '' && $name === '') continue;
+        $code    = isset($colMap['code']) ? trim($row[$colMap['code']] ?? '') : '';
+        $name    = isset($colMap['name']) ? trim($row[$colMap['name']] ?? '') : '';
+        $mpnCell = isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '';
+        $cpnCell = isset($colMap['cpn']) ? trim($row[$colMap['cpn']] ?? '') : '';
+        if ($code === '' && $name === '' && $mpnCell === '' && $cpnCell === '') continue;
 
-        $normName = preg_replace('/\s+/', ' ', strtolower($name));
-        $masterItem = null;
-        if ($code !== '' && isset($itemByCode[strtolower($code)])) {
-            $masterItem = $itemByCode[strtolower($code)];
-        } elseif ($name !== '' && isset($itemByCode[strtolower($name)])) {
-            $masterItem = $itemByCode[strtolower($name)];
-            $code = trim($masterItem['consumable_code'] ?? '');
+        $masterItem = resolveConsumableMaster($code, $itemByCode, $itemByName, $itemByMpn, $itemByCpn)
+            ?? resolveConsumableMaster($name, $itemByCode, $itemByName, $itemByMpn, $itemByCpn)
+            ?? resolveConsumableMaster($mpnCell, $itemByCode, $itemByName, $itemByMpn, $itemByCpn)
+            ?? resolveConsumableMaster($cpnCell, $itemByCode, $itemByName, $itemByMpn, $itemByCpn);
+
+        if ($masterItem) {
+            $code = trim($masterItem['consumable_code'] ?? $code);
             $name = trim($masterItem['consumable_name'] ?? $name);
-        } elseif ($normName !== '' && isset($itemByName[$normName])) {
-            $masterItem = $itemByName[$normName];
-            if ($code === '') $code = trim($masterItem['consumable_code'] ?? '');
         }
-        if ($masterItem && $name === '') {
-            $name = trim($masterItem['consumable_name'] ?? '');
-        }
-        $itemError = $masterItem ? '' : ('Not found in Items Master: ' . ($name !== '' ? $name : $code));
+        $rawLabel = $name !== '' ? $name : ($code !== '' ? $code : ($mpnCell !== '' ? $mpnCell : $cpnCell));
+        $itemError = $masterItem ? '' : ('Not found in Items Master: ' . $rawLabel);
 
         $catVal = isset($colMap['cat']) ? trim($row[$colMap['cat']] ?? '') : '';
         if ($catVal === '' && $masterItem) {
@@ -800,24 +818,21 @@ if ($action === 'parse_csv') {
         for ($a = 1; $a <= 7; $a++) {
             $altRaw     = isset($colMap["alt_{$a}"]) ? trim($row[$colMap["alt_{$a}"]] ?? '') : '';
             $altNameRaw = isset($colMap["alt_name_{$a}"]) ? trim($row[$colMap["alt_name_{$a}"]] ?? '') : '';
+            $altMpnVal  = isset($colMap["alt_mpn_{$a}"]) ? trim($row[$colMap["alt_mpn_{$a}"]] ?? '') : '';
+            $altCpnVal  = isset($colMap["alt_cpn_{$a}"]) ? trim($row[$colMap["alt_cpn_{$a}"]] ?? '') : '';
             if ($altRaw === '' && $altNameRaw !== '') $altRaw = $altNameRaw;
-            $altMpnVal = isset($colMap["alt_mpn_{$a}"]) ? trim($row[$colMap["alt_mpn_{$a}"]] ?? '') : '';
-            $altCpnVal = '';
-            $altErr    = '';
-            if ($altRaw !== '') {
-                $altNorm = preg_replace('/\s+/', ' ', strtolower($altRaw));
-                if (isset($itemByCode[strtolower($altRaw)])) {
-                    $mAlt = $itemByCode[strtolower($altRaw)];
-                    if ($altMpnVal === '') $altMpnVal = trim($mAlt['mpn'] ?? '') ?: trim($mAlt['make_model'] ?? '');
-                    $altCpnVal = trim($mAlt['cpn'] ?? '');
-                } elseif (isset($itemByName[$altNorm])) {
-                    $mAlt = $itemByName[$altNorm];
-                    if ($altMpnVal === '') $altMpnVal = trim($mAlt['mpn'] ?? '') ?: trim($mAlt['make_model'] ?? '');
-                    $altCpnVal = trim($mAlt['cpn'] ?? '');
-                    $altRaw = trim($mAlt['consumable_code'] ?? $altRaw);
-                } else {
-                    $altErr = 'Not found in Items Master: ' . $altRaw;
-                }
+            $altErr = '';
+
+            $mAlt = resolveConsumableMaster($altRaw, $itemByCode, $itemByName, $itemByMpn, $itemByCpn)
+                ?? resolveConsumableMaster($altMpnVal, $itemByCode, $itemByName, $itemByMpn, $itemByCpn)
+                ?? resolveConsumableMaster($altCpnVal, $itemByCode, $itemByName, $itemByMpn, $itemByCpn);
+
+            if ($mAlt) {
+                $altRaw = trim($mAlt['consumable_code'] ?? $altRaw);
+                if ($altMpnVal === '') $altMpnVal = trim($mAlt['mpn'] ?? '') ?: trim($mAlt['make_model'] ?? '');
+                if ($altCpnVal === '') $altCpnVal = trim($mAlt['cpn'] ?? '');
+            } elseif ($altRaw !== '' || $altMpnVal !== '' || $altCpnVal !== '') {
+                $altErr = 'Not found in Items Master: ' . ($altRaw !== '' ? $altRaw : ($altMpnVal !== '' ? $altMpnVal : $altCpnVal));
             }
             $rowItem["alt_item_{$a}"]  = $altRaw;
             $rowItem["alt_mpn_{$a}"]   = $altMpnVal;
@@ -930,8 +945,8 @@ if ($action === 'import') {
         exit;
     }
 
-    // Preload Item Master (ve_consumables) for auto-filling blank Item Name / Category / MPN / UOM
-    [$itemByCode, $itemByName] = loadConsumablesLookup($conn);
+    // Preload Item Master (ve_consumables) for auto-filling blank Item Name / Category / MPN / CPN / UOM
+    [$itemByCode, $itemByName, $itemByMpn, $itemByCpn] = loadConsumablesLookup($conn);
 
     $groups = [];
     while (($row = fgetcsv($handle)) !== false) {
@@ -940,20 +955,18 @@ if ($action === 'import') {
         $mbName  = isset($colMap['motherboard']) ? trim($row[$colMap['motherboard']] ?? '') : '';
         $code    = isset($colMap['code']) ? trim($row[$colMap['code']] ?? '') : '';
         $name    = isset($colMap['name']) ? trim($row[$colMap['name']] ?? '') : '';
-        if ($partNum === '' || ($code === '' && $name === '')) continue;
+        $mpnCell = isset($colMap['mpn']) ? trim($row[$colMap['mpn']] ?? '') : '';
+        $cpnCell = isset($colMap['cpn']) ? trim($row[$colMap['cpn']] ?? '') : '';
+        if ($partNum === '' || ($code === '' && $name === '' && $mpnCell === '' && $cpnCell === '')) continue;
 
-        // Auto-fill from Item Master if matched by Item Code or Item Name
-        $normName = preg_replace('/\s+/', ' ', strtolower($name));
-        $masterItem = null;
-        if ($code !== '' && isset($itemByCode[strtolower($code)])) {
-            $masterItem = $itemByCode[strtolower($code)];
-        } elseif ($normName !== '' && isset($itemByName[$normName])) {
-            $masterItem = $itemByName[$normName];
-            if ($code === '') $code = trim($masterItem['consumable_code'] ?? '');
-        }
+        $masterItem = resolveConsumableMaster($code, $itemByCode, $itemByName, $itemByMpn, $itemByCpn)
+            ?? resolveConsumableMaster($name, $itemByCode, $itemByName, $itemByMpn, $itemByCpn)
+            ?? resolveConsumableMaster($mpnCell, $itemByCode, $itemByName, $itemByMpn, $itemByCpn)
+            ?? resolveConsumableMaster($cpnCell, $itemByCode, $itemByName, $itemByMpn, $itemByCpn);
 
         if ($masterItem) {
-            if ($name === '') $name = trim($masterItem['consumable_name'] ?? '');
+            $code = trim($masterItem['consumable_code'] ?? $code);
+            $name = trim($masterItem['consumable_name'] ?? $name);
         }
 
         $catVal = isset($colMap['cat']) ? trim($row[$colMap['cat']] ?? '') : '';
@@ -1008,15 +1021,12 @@ if ($action === 'import') {
             $altRaw    = isset($colMap["alt_{$a}"]) ? trim($row[$colMap["alt_{$a}"]] ?? '') : '';
             $altMpnVal = isset($colMap["alt_mpn_{$a}"]) ? trim($row[$colMap["alt_mpn_{$a}"]] ?? '') : '';
             $altCpnVal = '';
-            if ($altRaw !== '') {
-                if (isset($itemByCode[strtolower($altRaw)])) {
-                    if ($altMpnVal === '') $altMpnVal = trim($itemByCode[strtolower($altRaw)]['mpn'] ?? '') ?: trim($itemByCode[strtolower($altRaw)]['make_model'] ?? '');
-                    $altCpnVal = trim($itemByCode[strtolower($altRaw)]['cpn'] ?? '');
-                } elseif (isset($itemByName[strtolower($altRaw)])) {
-                    if ($altMpnVal === '') $altMpnVal = trim($itemByName[strtolower($altRaw)]['mpn'] ?? '') ?: trim($itemByName[strtolower($altRaw)]['make_model'] ?? '');
-                    $altCpnVal = trim($itemByName[strtolower($altRaw)]['cpn'] ?? '');
-                    $altRaw = trim($itemByName[strtolower($altRaw)]['consumable_code'] ?? $altRaw);
-                }
+            $mAlt = resolveConsumableMaster($altRaw, $itemByCode, $itemByName, $itemByMpn, $itemByCpn)
+                ?? resolveConsumableMaster($altMpnVal, $itemByCode, $itemByName, $itemByMpn, $itemByCpn);
+            if ($mAlt) {
+                $altRaw = trim($mAlt['consumable_code'] ?? $altRaw);
+                if ($altMpnVal === '') $altMpnVal = trim($mAlt['mpn'] ?? '') ?: trim($mAlt['make_model'] ?? '');
+                $altCpnVal = trim($mAlt['cpn'] ?? '');
             }
             $itemData["alt_item_{$a}"] = $altRaw;
             $itemData["alt_mpn_{$a}"]  = $altMpnVal;
