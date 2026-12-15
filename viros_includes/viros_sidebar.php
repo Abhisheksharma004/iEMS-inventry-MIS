@@ -365,8 +365,8 @@ $page_title = $page_title ?? '';
         <?php endif; ?>
 
         <!-- 5. Production & Floor Tracking (MES Integration) -->
-        <?php if (viros_can_access_any(['rm_requisition.php','smt_floor1.php','mi_floor2.php','mes_station.php','rework.php'])): ?>
-        <li class="menu-item <?= in_array($page_title, ['RM Requisition', 'SMT Floor 1', 'MI Floor 2', 'Production Station', 'Rework & Rejection']) ? 'open' : '' ?>" id="productionMenu">
+        <?php if (viros_can_access_any(['rm_requisition.php','serial_print.php','smt_floor1.php','mi_floor2.php','mes_station.php','rework.php'])): ?>
+        <li class="menu-item <?= in_array($page_title, ['RM Requisition', 'Serial Print', 'SMT Floor 1', 'MI Floor 2', 'Production Station', 'Rework & Rejection']) ? 'open' : '' ?>" id="productionMenu">
             <div class="menu-link" onclick="toggleSubmenu('productionMenu')" title="Production">
                 <div class="menu-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -389,6 +389,18 @@ $page_title = $page_title ?? '';
                             <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
                         </svg>
                         <span>RM Requisition</span>
+                    </a>
+                </li>
+                <?php endif; ?>
+                <?php if (viros_can_access('serial_print.php')): ?>
+                <li>
+                    <a href="serial_print.php" class="submenu-link <?= ($page_title === 'Serial Print') ? 'active' : '' ?>">
+                        <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                            <rect x="6" y="14" width="12" height="8"></rect>
+                        </svg>
+                        <span>Serial Print</span>
                     </a>
                 </li>
                 <?php endif; ?>
