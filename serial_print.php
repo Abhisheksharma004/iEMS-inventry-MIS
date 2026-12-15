@@ -15,7 +15,7 @@ CREATE TABLE [dbo].[ve_pcb_serials] (
     [start_seq] INT NOT NULL,
     [end_seq] INT NOT NULL,
     [qty] INT NOT NULL,
-    [label_size] VARCHAR(30) NOT NULL DEFAULT '7x7',
+    [label_size] VARCHAR(30) NOT NULL DEFAULT '9x9',
     [code_type] VARCHAR(20) NOT NULL DEFAULT 'qr',
     [printed_by] NVARCHAR(100) NULL,
     [created_at] DATETIME NOT NULL DEFAULT GETDATE()
@@ -78,7 +78,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
         $prefix     = trim($_POST['serial_prefix'] ?? '');
         $startSeq   = max(1, intval($_POST['start_seq'] ?? 1));
         $qty        = max(1, min(2000, intval($_POST['qty'] ?? 1)));
-        $labelSize  = trim($_POST['label_size'] ?? '7x7');
+        $labelSize  = trim($_POST['label_size'] ?? '9x9') ?: '9x9';
         $codeType   = trim($_POST['code_type'] ?? 'qr');
 
         if ($partNumber === '' || $prefix === '') {
@@ -400,11 +400,9 @@ include_once 'viros_includes/viros_header.php';
                     </div>
                     <div class="cust-form-row">
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="serLabelSize">Label Size (Only QR Code)</label>
-                            <select class="cust-form-select" id="serLabelSize" name="label_size">
-                                <option value="7x7">7mm &times; 7mm (QR Only)</option>
-                                <option value="9x9">9mm &times; 9mm (QR Only)</option>
-                            </select>
+                            <label class="cust-form-label">Label Size (Only QR Code)</label>
+                            <input type="hidden" id="serLabelSize" name="label_size" value="9x9">
+                            <input type="text" class="cust-form-input" value="9mm &times; 9mm (QR Only)" readonly style="background: #f8fafc; font-weight: 600;">
                         </div>
                         <div class="cust-form-group">
                             <label class="cust-form-label">Preview 13-Digit Range</label>
@@ -491,7 +489,7 @@ include_once 'viros_includes/viros_header.php';
         }
 
         function printSerialBatch(cfg) {
-            const [wMm, hMm] = (cfg.label_size || '7x7').split('x').map(n => parseInt(n) || 7);
+            const wMm = 9, hMm = 9;
             const start = parseInt(cfg.start_seq || 1);
             const qty = parseInt(cfg.qty || 1);
             let html = '';
