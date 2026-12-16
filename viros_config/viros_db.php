@@ -4,13 +4,14 @@
  * File: viros_config/viros_db.php
  */
 
-$serverName = "MSI\SQLEXPRESS";
+$serverName = "192.168.14.73";
+// $serverName = "MSI\SQLEXPRESS";
 $port = 1433;
 
 $connectionOptions = [
     "Database"               => "iEMS",
     "Uid"                    => "sa",
-    "PWD"                    => "",
+    "PWD"                    => "NewViros##9141",
     "TrustServerCertificate" => true,
     "CharacterSet"           => "UTF-8",
     "LoginTimeout"           => 30,
