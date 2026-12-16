@@ -416,7 +416,7 @@ include_once 'viros_includes/viros_header.php';
                             <input type="date" class="cust-form-input" id="inwDate" name="inwDate" value="<?= date('Y-m-d') ?>" required>
                         </div>
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="inwCustomerCode">Customer (Inventory Owner) <span class="req">*</span></label>
+                            <label class="cust-form-label" for="inwCustomerCode">Customer / Suplier (Inventory Owner) <span class="req">*</span></label>
                             <select class="cust-form-select" id="inwCustomerCode" name="inwCustomerCode" required>
                                 <option value="">-- Select Customer --</option>
                                 <?php foreach ($customersList as $c): ?>
@@ -434,11 +434,11 @@ include_once 'viros_includes/viros_header.php';
                             </select>
                         </div>
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="inwChallanNo">Customer Challan / Invoice No. <span class="req">*</span></label>
+                            <label class="cust-form-label" for="inwChallanNo">Challan / Invoice No. <span class="req">*</span></label>
                             <input type="text" class="cust-form-input" id="inwChallanNo" name="inwChallanNo" placeholder="e.g. DC-2026-8821" required>
                         </div>
                         <div class="cust-form-group">
-                            <label class="cust-form-label" for="inwChallanDate">Challan Date <span class="req">*</span></label>
+                            <label class="cust-form-label" for="inwChallanDate">Challan / Invoice Date <span class="req">*</span></label>
                             <input type="date" class="cust-form-input" id="inwChallanDate" name="inwChallanDate" value="<?= date('Y-m-d') ?>" required>
                         </div>
                         <div class="cust-form-group">

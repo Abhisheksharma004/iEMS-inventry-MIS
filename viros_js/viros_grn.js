@@ -354,7 +354,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         p.mpn || p.item_code,
                         p.unique_reel_id,
                         parseFloat(p.packet_qty || 0).toFixed(2)
-                    ].join(' ');
+                    ].join('@');
                     const mounterQrSvg = typeof window.virosRenderQrSvg === 'function'
                         ? window.virosRenderQrSvg(mounterPayload, 52)
                         : '';

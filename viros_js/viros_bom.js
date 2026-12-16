@@ -84,12 +84,73 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    function renderBomItemRow(data = null, isRelated = false) {
+    function buildBomAltRow(a, data) {
+        const altCode = data ? (data['alt_item_' + a] || '') : '';
+        const altMpn  = data ? (data['alt_mpn_' + a] || '') : '';
+        const altCpn  = data ? (data['alt_cpn_' + a] || '') : '';
+        const altObj  = altCode ? itemByCodeMap[altCode] : null;
+        const altUom  = altObj ? (altObj.uom || 'Nos') : (altCode ? 'Nos' : '');
+        let altOpts   = `<option value="">-- Alt ${a} --</option>`;
+        if (altCode) {
+            const altLabel = altObj
+                ? [altObj.consumable_code, altObj.mpn || altObj.make_model || '', altObj.cpn || '', altObj.consumable_name].filter(Boolean).join(', ')
+                : altCode;
+            altOpts += `<option value="${escHtml(altCode)}" data-mpn="${escHtml(altMpn)}" data-cpn="${escHtml(altCpn)}" data-uom="${escHtml(altUom)}" selected>${escHtml(altLabel)}</option>`;
+        }
+
+        const altErr = data ? (data['alt_error_' + a] || '') : '';
+        const altTr = document.createElement('tr');
+        altTr.className = 'bom-item-alt-row';
+        altTr.style.background = altErr ? '#fef2f2' : '#f8fafc';
+        altTr.innerHTML = `
+            <td style="text-align: center; font-size: 10px; font-weight: 600; color: ${altErr ? '#dc2626' : '#64748b'};">Alt ${a}</td>
+            <td>
+                <select class="cust-form-select row-alt-item" data-native="true" data-alt-idx="${a}" style="height: 26px; font-size: 10.5px; ${altErr ? 'border-color:#dc2626;' : ''}">${altOpts}</select>
+                ${altErr ? `<div class="row-alt-error" style="color:#dc2626;font-size:10px;font-weight:600;margin-top:2px;">&#9888; ${escHtml(altErr)}</div>` : ''}
+            </td>
+            <td><input type="text" class="cust-form-input row-alt-mpn" data-alt-idx="${a}" value="${escHtml(altMpn)}" placeholder="Alt ${a} MPN / Spec" style="height: 26px; font-size: 10.5px;"></td>
+            <td><input type="text" class="cust-form-input row-alt-cpn" data-alt-idx="${a}" value="${escHtml(altCpn)}" placeholder="Alt ${a} CPN" style="height: 26px; font-size: 10.5px;"></td>
+            <td><input type="text" class="cust-form-input" value="-" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9; color: #94a3b8; text-align: center;"></td>
+            <td><input type="text" class="cust-form-input" value="-" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9; color: #94a3b8; text-align: center;"></td>
+            <td><input type="text" class="cust-form-input row-alt-uom" data-alt-idx="${a}" value="${escHtml(altUom)}" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9;"></td>
+            <td><input type="text" class="cust-form-input" value="-" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9; color: #94a3b8; text-align: center;"></td>
+            <td></td>
+        `;
+
+        const altSel = altTr.querySelector('.row-alt-item');
+        if (altSel) {
+            altSel.addEventListener('mousedown', function (e) {
+                if (this.dataset.native === 'true') {
+                    e.preventDefault();
+                    lazyUpgradeItemSelect(this);
+                }
+            });
+            altSel.addEventListener('change', function () {
+                const opt = this.options[this.selectedIndex];
+                const altMpnInput = altTr.querySelector('.row-alt-mpn');
+                const altCpnInput = altTr.querySelector('.row-alt-cpn');
+                const altUomInput = altTr.querySelector('.row-alt-uom');
+                if (altMpnInput) altMpnInput.value = (opt && opt.value) ? (opt.dataset.mpn || '') : '';
+                if (altCpnInput) altCpnInput.value = (opt && opt.value) ? (opt.dataset.cpn || '') : '';
+                if (altUomInput) altUomInput.value = (opt && opt.value) ? (opt.dataset.uom || 'Nos') : '';
+                const errDiv = altTr.querySelector('.row-alt-error');
+                if (errDiv) errDiv.remove();
+                altTr.style.background = '#f8fafc';
+                this.style.borderColor = '';
+            });
+        }
+        return altTr;
+    }
+
+    function renderBomItemRow(data = null, isRelated = false, lineNoOverride = null, appendTarget = null) {
         const targetBody = isRelated ? relatedItemsTableBody : bomItemsTableBody;
-        if (!targetBody) return;
+        if (!targetBody && !appendTarget) return;
+        const container = appendTarget || targetBody;
         const row = document.createElement('tr');
         row.className = isRelated ? 'related-item-row' : 'bom-item-row';
-        const lineNo = targetBody.querySelectorAll('tr.bom-item-row, tr.related-item-row').length + 1;
+        const lineNo = lineNoOverride !== null
+            ? lineNoOverride
+            : (targetBody ? targetBody.querySelectorAll('tr.bom-item-row, tr.related-item-row').length + 1 : 1);
 
         const code = data?.item_code || '';
         const name = data?.item_name || '';
@@ -101,18 +162,29 @@ document.addEventListener('DOMContentLoaded', function () {
         const uom = data?.uom || 'Nos';
         const side = data?.mount_side || 'TOP';
 
-        const matched = !!(code && itemByCodeMap[code]);
-        let optionsHtml = `<option value="">${isRelated ? '-- Select Related Item --' : '-- Select Item --'}</option>${cachedItemOptsBody}`;
-        if (code && !matched) {
-            optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" data-mpn="${escHtml(mpn)}" data-cpn="${escHtml(cpn)}">${escHtml(name || code)} (${escHtml(code)})</option>`;
+        const lazyMode = itemLib.length > 60;
+        const matchedObj = code ? itemByCodeMap[code] : null;
+        let optionsHtml = `<option value="">${isRelated ? '-- Select Related Item --' : '-- Select Item --'}</option>`;
+        if (lazyMode) {
+            if (code) {
+                const lbl = matchedObj
+                    ? [matchedObj.consumable_code, matchedObj.mpn || matchedObj.make_model || '', matchedObj.cpn || '', matchedObj.consumable_name].filter(Boolean).join(', ')
+                    : `${name || code} (${code})`;
+                optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" data-mpn="${escHtml(mpn)}" data-cpn="${escHtml(cpn)}" selected>${escHtml(lbl)}</option>`;
+            }
+        } else {
+            optionsHtml += cachedItemOptsBody;
+            if (code && !matchedObj) {
+                optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" data-mpn="${escHtml(mpn)}" data-cpn="${escHtml(cpn)}" selected>${escHtml(name || code)} (${escHtml(code)})</option>`;
+            }
         }
 
         const itemErr = data?.item_error || '';
-        const deferUpgrade = itemLib.length > 60 ? 'data-native="true"' : '';
+        const deferUpgrade = lazyMode ? 'data-native="true"' : 'data-opts-loaded="1"';
         row.innerHTML = `
             <td style="text-align: center; font-weight: 600; color: #64748b;" class="row-line-no">${lineNo}</td>
             <td style="${itemErr ? 'background:#fef2f2;' : ''}">
-                <select class="cust-form-select row-item-select" ${deferUpgrade} data-opts-loaded="1" style="height: 26px; font-size: 10.5px; ${itemErr ? 'border-color:#dc2626;' : ''}">
+                <select class="cust-form-select row-item-select" ${deferUpgrade} style="height: 26px; font-size: 10.5px; ${itemErr ? 'border-color:#dc2626;' : ''}">
                     ${optionsHtml}
                 </select>
                 ${itemErr ? `<div class="row-item-error" style="color:#dc2626;font-size:10px;font-weight:600;margin-top:2px;">&#9888; ${escHtml(itemErr)}</div>` : ''}
@@ -125,53 +197,27 @@ document.addEventListener('DOMContentLoaded', function () {
             <td><input type="number" step="0.0001" min="0.0001" class="cust-form-input row-qty" value="${escHtml(qty)}" style="height: 26px; font-size: 10.5px;"></td>
             <td><input type="text" class="cust-form-input row-uom" value="${escHtml(uom)}" style="height: 26px; font-size: 10.5px; background: #f8fafc;" readonly></td>
             <td>
-                <select class="cust-form-select row-side" style="height: 26px; font-size: 10.5px;">
+                <select class="cust-form-select row-side" data-native="true" style="height: 26px; font-size: 10.5px;">
                     <option value="TOP" ${side === 'TOP' ? 'selected' : ''}>TOP</option>
                     <option value="BOTTOM" ${side === 'BOTTOM' ? 'selected' : ''}>BOTTOM</option>
                     <option value="BOTH" ${side === 'BOTH' ? 'selected' : ''}>BOTH</option>
                     <option value="MI / THT" ${side === 'MI / THT' ? 'selected' : ''}>MI / THT</option>
                 </select>
             </td>
-            <td style="text-align: center;">
+            <td style="text-align: center; white-space: nowrap;">
+                <button type="button" class="btn-add-alt-rows" style="background: none; border: 1px solid #cbd5e1; border-radius: 4px; color: #475569; cursor: pointer; font-size: 10px; padding: 1px 4px; margin-right: 2px;" title="Show/Add Alt 1-7">+Alt</button>
                 <button type="button" class="btn-remove-bom-row" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 14px;" title="Remove Row">&times;</button>
             </td>
         `;
         if (code) row.querySelector('.row-item-select').value = code;
 
+        // Only render Alt rows that have data (or all 7 if adding a single blank row manually); +Alt expands the rest on demand
         const altRows = [];
         for (let a = 1; a <= 7; a++) {
-            const altCode = data ? (data['alt_item_' + a] || '') : '';
-            const altMpn  = data ? (data['alt_mpn_' + a] || '') : '';
-            const altCpn  = data ? (data['alt_cpn_' + a] || '') : '';
-            const altObj  = altCode ? itemByCodeMap[altCode] : null;
-            const altUom  = altObj ? (altObj.uom || 'Nos') : (altCode ? 'Nos' : '');
-            let altOpts   = `<option value="">-- Alt ${a} --</option>`;
-            if (altCode) {
-                const altLabel = altObj
-                    ? [altObj.consumable_code, altObj.mpn || altObj.make_model || '', altObj.cpn || '', altObj.consumable_name].filter(Boolean).join(', ')
-                    : altCode;
-                altOpts += `<option value="${escHtml(altCode)}" data-mpn="${escHtml(altMpn)}" data-cpn="${escHtml(altCpn)}" data-uom="${escHtml(altUom)}" selected>${escHtml(altLabel)}</option>`;
+            const hasAltData = data && (data['alt_item_' + a] || data['alt_mpn_' + a] || data['alt_cpn_' + a] || data['alt_error_' + a]);
+            if (hasAltData) {
+                altRows.push(buildBomAltRow(a, data));
             }
-
-            const altErr = data ? (data['alt_error_' + a] || '') : '';
-            const altTr = document.createElement('tr');
-            altTr.className = 'bom-item-alt-row';
-            altTr.style.background = altErr ? '#fef2f2' : '#f8fafc';
-            altTr.innerHTML = `
-                <td style="text-align: center; font-size: 10px; font-weight: 600; color: ${altErr ? '#dc2626' : '#64748b'};">Alt ${a}</td>
-                <td>
-                    <select class="cust-form-select row-alt-item" data-native="true" data-alt-idx="${a}" style="height: 26px; font-size: 10.5px; ${altErr ? 'border-color:#dc2626;' : ''}">${altOpts}</select>
-                    ${altErr ? `<div class="row-alt-error" style="color:#dc2626;font-size:10px;font-weight:600;margin-top:2px;">&#9888; ${escHtml(altErr)}</div>` : ''}
-                </td>
-                <td><input type="text" class="cust-form-input row-alt-mpn" data-alt-idx="${a}" value="${escHtml(altMpn)}" placeholder="Alt ${a} MPN / Spec" style="height: 26px; font-size: 10.5px;"></td>
-                <td><input type="text" class="cust-form-input row-alt-cpn" data-alt-idx="${a}" value="${escHtml(altCpn)}" placeholder="Alt ${a} CPN" style="height: 26px; font-size: 10.5px;"></td>
-                <td><input type="text" class="cust-form-input" value="-" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9; color: #94a3b8; text-align: center;"></td>
-                <td><input type="text" class="cust-form-input" value="-" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9; color: #94a3b8; text-align: center;"></td>
-                <td><input type="text" class="cust-form-input row-alt-uom" data-alt-idx="${a}" value="${escHtml(altUom)}" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9;"></td>
-                <td><input type="text" class="cust-form-input" value="-" readonly style="height: 26px; font-size: 10.5px; background: #f1f5f9; color: #94a3b8; text-align: center;"></td>
-                <td></td>
-            `;
-            altRows.push(altTr);
         }
 
         const itemSel = row.querySelector('.row-item-select');
@@ -199,42 +245,78 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
 
+        row.querySelector('.btn-add-alt-rows').addEventListener('click', function () {
+            const existingIdx = new Set();
+            let sib = row.nextElementSibling;
+            let lastAlt = row;
+            while (sib && sib.classList.contains('bom-item-alt-row')) {
+                const idx = parseInt(sib.querySelector('.row-alt-item')?.dataset.altIdx || '0', 10);
+                if (idx) existingIdx.add(idx);
+                lastAlt = sib;
+                sib = sib.nextElementSibling;
+            }
+            if (existingIdx.size >= 7) {
+                // Toggle visibility if all 7 already exist
+                let s = row.nextElementSibling;
+                while (s && s.classList.contains('bom-item-alt-row')) {
+                    s.style.display = s.style.display === 'none' ? '' : 'none';
+                    s = s.nextElementSibling;
+                }
+                return;
+            }
+            let anchor = lastAlt;
+            for (let a = 1; a <= 7; a++) {
+                if (!existingIdx.has(a)) {
+                    const newAlt = buildBomAltRow(a, null);
+                    anchor.insertAdjacentElement('afterend', newAlt);
+                    anchor = newAlt;
+                }
+            }
+        });
+
         row.querySelector('.btn-remove-bom-row').addEventListener('click', function () {
-            altRows.forEach(ar => ar.remove());
+            let sib = row.nextElementSibling;
+            while (sib && sib.classList.contains('bom-item-alt-row')) {
+                const toRemove = sib;
+                sib = sib.nextElementSibling;
+                toRemove.remove();
+            }
             row.remove();
             renumberBomRows(targetBody);
         });
 
-        targetBody.appendChild(row);
-        altRows.forEach(ar => {
-            targetBody.appendChild(ar);
-            const altSel = ar.querySelector('.row-alt-item');
-            if (altSel) {
-                altSel.addEventListener('mousedown', function (e) {
-                    if (this.dataset.native === 'true') {
-                        e.preventDefault();
-                        lazyUpgradeItemSelect(this);
-                    }
-                });
-                altSel.addEventListener('change', function () {
-                    const opt = this.options[this.selectedIndex];
-                    const altMpnInput = ar.querySelector('.row-alt-mpn');
-                    const altCpnInput = ar.querySelector('.row-alt-cpn');
-                    const altUomInput = ar.querySelector('.row-alt-uom');
-                    if (altMpnInput) altMpnInput.value = (opt && opt.value) ? (opt.dataset.mpn || '') : '';
-                    if (altCpnInput) altCpnInput.value = (opt && opt.value) ? (opt.dataset.cpn || '') : '';
-                    if (altUomInput) altUomInput.value = (opt && opt.value) ? (opt.dataset.uom || 'Nos') : '';
-                    const errDiv = ar.querySelector('.row-alt-error');
-                    if (errDiv) errDiv.remove();
-                    ar.style.background = '#f8fafc';
-                    this.style.borderColor = '';
-                });
-            }
-        });
-        if (window.VirosDropdown) {
-            row.querySelectorAll('select:not([data-viros-upgraded="true"])').forEach(s => window.VirosDropdown.upgrade(s));
-            altRows.forEach(ar => ar.querySelectorAll('select:not([data-viros-upgraded="true"])').forEach(s => window.VirosDropdown.upgrade(s)));
+        container.appendChild(row);
+        altRows.forEach(ar => container.appendChild(ar));
+        if (!lazyMode && window.VirosDropdown) {
+            const s = row.querySelector('.row-item-select');
+            if (s && s.dataset.virosUpgraded !== 'true') window.VirosDropdown.upgrade(s);
         }
+    }
+
+    function renderBomItemsBatch(items, targetBody, isRelated = false, onDone = null) {
+        if (!targetBody) { if (onDone) onDone(); return; }
+        targetBody.innerHTML = '';
+        if (!items || items.length === 0) {
+            renderBomItemRow(null, isRelated, 1);
+            if (onDone) onDone();
+            return;
+        }
+        const CHUNK_SIZE = 40;
+        let idx = 0;
+        function nextChunk() {
+            const frag = document.createDocumentFragment();
+            const end = Math.min(idx + CHUNK_SIZE, items.length);
+            for (; idx < end; idx++) {
+                renderBomItemRow(items[idx], isRelated, idx + 1, frag);
+            }
+            targetBody.appendChild(frag);
+            if (idx < items.length) {
+                requestAnimationFrame(nextChunk);
+            } else if (onDone) {
+                onDone();
+            }
+        }
+        nextChunk();
     }
 
     function renumberBomRows(targetBody = bomItemsTableBody) {
@@ -290,10 +372,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     const allItems = d.items || [];
                     const mainItems = allItems.filter(it => (it.item_kind || 'bom') !== 'related');
                     const relItems = allItems.filter(it => it.item_kind === 'related');
-                    if (mainItems.length > 0) mainItems.forEach(it => renderBomItemRow(it, false));
-                    else renderBomItemRow(null, false);
-                    if (relItems.length > 0) relItems.forEach(it => renderBomItemRow(it, true));
-                    else renderBomItemRow(null, true);
+                    renderBomItemsBatch(mainItems, bomItemsTableBody, false);
+                    renderBomItemsBatch(relItems, relatedItemsTableBody, true);
                 });
         } else {
             if (drawerTitle) drawerTitle.textContent = 'New Customer BOM';
@@ -520,18 +600,18 @@ document.addEventListener('DOMContentLoaded', function () {
                 .then(r => r.json())
                 .then(res => {
                     if (res.status && res.items) {
-                        if (bomItemsTableBody) bomItemsTableBody.innerHTML = '';
                         let errCount = 0;
                         res.items.forEach(it => {
                             if (it.item_error) errCount++;
                             for (let a = 1; a <= 7; a++) { if (it['alt_error_' + a]) errCount++; }
-                            renderBomItemRow(it);
                         });
-                        if (errCount > 0) {
-                            toast(`Loaded ${res.count} items — ${errCount} item(s) not found in Items Master (marked in red).`, 'warning');
-                        } else {
-                            toast(`Loaded ${res.count} BOM items from CSV.`, 'success');
-                        }
+                        renderBomItemsBatch(res.items, bomItemsTableBody, false, () => {
+                            if (errCount > 0) {
+                                toast(`Loaded ${res.count} items — ${errCount} item(s) not found in Items Master (marked in red).`, 'warning');
+                            } else {
+                                toast(`Loaded ${res.count} BOM items from CSV.`, 'success');
+                            }
+                        });
                     } else {
                         toast(res.message || 'CSV parse failed.', 'error');
                     }
