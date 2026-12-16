@@ -6,15 +6,15 @@
 
 require_once __DIR__ . '/viros_license.php';
 
-// $serverName = "192.168.14.73";
-$serverName = "MSI\SQLEXPRESS";
+$serverName = "192.168.14.73";
+// $serverName = "MSI\SQLEXPRESS";
 $port = 1433;
 
 $connectionOptions = [
     "Database"               => "iEMS",
     "Uid"                    => "sa",
-    // "PWD"                    => "NewViros##9141",
-     "PWD"                    => "",
+    "PWD"                    => "NewViros##9141",
+    // "PWD"                    => "",
     "TrustServerCertificate" => true,
     "CharacterSet"           => "UTF-8",
     "LoginTimeout"           => 30,
