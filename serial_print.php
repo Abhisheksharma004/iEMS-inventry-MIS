@@ -1,7 +1,7 @@
 <?php
 require_once 'viros_config/viros_db.php';
 
-// Ensure ve_pcb_serials & ve_pcb_serial_items tables exist
+// Ensure ve_pcb_serials, ve_pcb_serial_items, and ve_printers tables exist
 sqlsrv_query($conn, "
 IF OBJECT_ID('dbo.ve_pcb_serials', 'U') IS NULL
 CREATE TABLE [dbo].[ve_pcb_serials] (
@@ -35,7 +35,155 @@ CREATE TABLE [dbo].[ve_pcb_serial_items] (
     [printed_by] NVARCHAR(100) NULL,
     [created_at] DATETIME NOT NULL DEFAULT GETDATE()
 );
+IF OBJECT_ID('dbo.ve_printers', 'U') IS NULL
+CREATE TABLE [dbo].[ve_printers] (
+    [id] INT IDENTITY(1,1) PRIMARY KEY,
+    [printer_name] NVARCHAR(100) NOT NULL,
+    [printer_ip] VARCHAR(60) NOT NULL,
+    [printer_port] INT NOT NULL DEFAULT 9100,
+    [printer_lang] VARCHAR(20) NOT NULL DEFAULT 'ZPL',
+    [dpi] INT NOT NULL DEFAULT 203,
+    [is_default] BIT NOT NULL DEFAULT 1,
+    [status] VARCHAR(20) NOT NULL DEFAULT 'active',
+    [created_at] DATETIME NOT NULL DEFAULT GETDATE()
+);
 ");
+
+function buildSerialPrnPayload(array $serials, string $lang = 'ZPL', int $dpi = 203): string {
+    $lang = strtoupper(trim($lang));
+    $tplPath = __DIR__ . '/viros_labels/viros_pcblabel.txt';
+
+    if ($lang === 'ZPL' && file_exists($tplPath)) {
+        $tplRaw = trim((string)file_get_contents($tplPath));
+        if ($tplRaw !== '' && strpos($tplRaw, '#QR_1#') !== false) {
+            $lines = preg_split("/\r\n|\n|\r/", $tplRaw);
+            $out = '';
+            foreach (array_chunk($serials, 6) as $chunk) {
+                $chunkLines = [];
+                $skipNext = false;
+                $totalLines = count($lines);
+                for ($i = 0; $i < $totalLines; $i++) {
+                    if ($skipNext) { $skipNext = false; continue; }
+                    $line = $lines[$i];
+
+                    // Check if this is a ^FT...^BQN line whose next line is an unused #QR_k#
+                    if ($i + 1 < $totalLines && preg_match('/#QR_([1-6])#/', $lines[$i + 1], $qm)) {
+                        $slot = intval($qm[1]);
+                        if ($slot > count($chunk)) {
+                            $skipNext = true;
+                            continue;
+                        }
+                    }
+
+                    // Skip unused #TEXT_k# or #QR_k# lines
+                    if (preg_match('/#(?:TEXT|QR)_([1-6])#/', $line, $tm)) {
+                        $slot = intval($tm[1]);
+                        if ($slot > count($chunk)) continue;
+                    }
+
+                    // Replace active placeholders
+                    for ($s = 1; $s <= count($chunk); $s++) {
+                        $sn = trim((string)$chunk[$s - 1]);
+                        $shortTxt = substr($sn, -4);
+                        $line = str_replace(["#TEXT_{$s}#", "#QR_{$s}#"], [$shortTxt, $sn], $line);
+                    }
+                    $chunkLines[] = $line;
+                }
+                $out .= implode("\r\n", $chunkLines) . "\r\n";
+            }
+            return $out;
+        }
+    }
+
+    // Fallback (TSPL or if ZPL template missing)
+    if ($dpi >= 600) {
+        $dots = 216; $mag = 8; $offset = 24;
+    } elseif ($dpi >= 300) {
+        $dots = 108; $mag = 4; $offset = 12;
+    } else {
+        $dots = 72; $mag = 3; $offset = 4;
+    }
+
+    $out = '';
+    foreach ($serials as $sn) {
+        $sn = trim((string)$sn);
+        if ($sn === '') continue;
+        if ($lang === 'TSPL') {
+            $out .= "SIZE 9 mm,9 mm\r\n"
+                  . "GAP 2 mm,0 mm\r\n"
+                  . "DIRECTION 1\r\n"
+                  . "CLS\r\n"
+                  . "QRCODE {$offset},{$offset},M,{$mag},A,0,\"{$sn}\"\r\n"
+                  . "PRINT 1,1\r\n";
+        } else {
+            $out .= "^XA\r\n"
+                  . "^PW{$dots}\r\n"
+                  . "^LL{$dots}\r\n"
+                  . "^LH0,0\r\n"
+                  . "^FO{$offset},{$offset}^BQN,2,{$mag}^FDQA,{$sn}^FS\r\n"
+                  . "^XZ\r\n";
+        }
+    }
+    return $out;
+}
+
+function sendRawToPrinterIp(string $ip, int $port, string $payload): array {
+    $ip = trim($ip);
+    if ($ip === '') return ['ok' => false, 'error' => 'Printer IP is empty.'];
+    if ($port <= 0 || $port > 65535) $port = 9100;
+
+    $fp = @fsockopen($ip, $port, $errno, $errstr, 4);
+    if (!$fp) {
+        return ['ok' => false, 'error' => "Cannot connect to {$ip}:{$port} ({$errstr} #{$errno})"];
+    }
+    stream_set_timeout($fp, 4);
+    $total = strlen($payload);
+    $written = 0;
+    while ($written < $total) {
+        $w = @fwrite($fp, substr($payload, $written));
+        if ($w === false || $w === 0) break;
+        $written += $w;
+    }
+    @fclose($fp);
+    if ($written < $total) {
+        return ['ok' => false, 'error' => "Incomplete write to {$ip}:{$port} ({$written}/{$total} bytes)."];
+    }
+    return ['ok' => true];
+}
+
+function getBatchSerialList($conn, int $batchId): array {
+    $serials = [];
+    $st = sqlsrv_query($conn, "SELECT serial_no FROM [dbo].[ve_pcb_serial_items] WHERE batch_id = ? ORDER BY id ASC", [$batchId]);
+    while ($st && ($r = sqlsrv_fetch_array($st, SQLSRV_FETCH_ASSOC))) {
+        $serials[] = $r['serial_no'];
+    }
+    if (empty($serials)) {
+        $bSt = sqlsrv_query($conn, "SELECT serial_prefix, start_seq, end_seq FROM [dbo].[ve_pcb_serials] WHERE id = ?", [$batchId]);
+        if ($bSt && ($br = sqlsrv_fetch_array($bSt, SQLSRV_FETCH_ASSOC))) {
+            for ($s = (int)$br['start_seq']; $s <= (int)$br['end_seq']; $s++) {
+                $serials[] = $br['serial_prefix'] . sprintf('%06d', $s);
+            }
+        }
+    }
+    return $serials;
+}
+
+// Download .PRN / .ZPL file endpoint
+if (isset($_GET['download_prn']) && intval($_GET['batch_id'] ?? 0) > 0) {
+    $batchId = intval($_GET['batch_id']);
+    $lang = strtoupper(trim($_GET['lang'] ?? 'ZPL'));
+    $dpi = intval($_GET['dpi'] ?? 203);
+    $bSt = sqlsrv_query($conn, "SELECT batch_ref FROM [dbo].[ve_pcb_serials] WHERE id = ?", [$batchId]);
+    $bRow = $bSt ? sqlsrv_fetch_array($bSt, SQLSRV_FETCH_ASSOC) : null;
+    $batchRef = $bRow ? $bRow['batch_ref'] : ("SER-{$batchId}");
+    $serials = getBatchSerialList($conn, $batchId);
+    $prn = buildSerialPrnPayload($serials, $lang, $dpi);
+
+    header('Content-Type: application/octet-stream');
+    header('Content-Disposition: attachment; filename="' . $batchRef . '_' . strtolower($lang) . '.prn"');
+    echo $prn;
+    exit;
+}
 
 // Handle AJAX API requests
 if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
@@ -57,6 +205,43 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
         exit;
     }
 
+    if ($action === 'save_printer' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $pId   = intval($_POST['printer_id'] ?? 0);
+        $pName = trim($_POST['printer_name'] ?? '');
+        $pIp   = trim($_POST['printer_ip'] ?? '');
+        $pPort = intval($_POST['printer_port'] ?? 9100) ?: 9100;
+        $pLang = strtoupper(trim($_POST['printer_lang'] ?? 'ZPL')) === 'TSPL' ? 'TSPL' : 'ZPL';
+        $pDpi  = in_array(intval($_POST['dpi'] ?? 203), [203, 300, 600], true) ? intval($_POST['dpi']) : 203;
+        $isDef = !empty($_POST['is_default']) ? 1 : 0;
+
+        if ($pName === '' || $pIp === '') {
+            http_response_code(400);
+            echo json_encode(['status' => false, 'message' => 'Printer Name and IP Address are required.']);
+            exit;
+        }
+        if ($isDef === 1) {
+            sqlsrv_query($conn, "UPDATE [dbo].[ve_printers] SET is_default = 0");
+        }
+        if ($pId > 0) {
+            sqlsrv_query($conn, "UPDATE [dbo].[ve_printers] SET printer_name=?, printer_ip=?, printer_port=?, printer_lang=?, dpi=?, is_default=? WHERE id=?", [
+                $pName, $pIp, $pPort, $pLang, $pDpi, $isDef, $pId
+            ]);
+        } else {
+            sqlsrv_query($conn, "INSERT INTO [dbo].[ve_printers] (printer_name, printer_ip, printer_port, printer_lang, dpi, is_default) VALUES (?, ?, ?, ?, ?, ?)", [
+                $pName, $pIp, $pPort, $pLang, $pDpi, $isDef
+            ]);
+        }
+        echo json_encode(['status' => true, 'message' => "Printer '{$pName}' ({$pIp}:{$pPort}) saved!"]);
+        exit;
+    }
+
+    if ($action === 'delete_printer' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $pId = intval($_POST['id'] ?? 0);
+        if ($pId > 0) sqlsrv_query($conn, "DELETE FROM [dbo].[ve_printers] WHERE id = ?", [$pId]);
+        echo json_encode(['status' => true, 'message' => 'Printer removed.']);
+        exit;
+    }
+
     if ($action === 'get_items') {
         $batchId = intval($_GET['batch_id'] ?? 0);
         $items = [];
@@ -70,6 +255,41 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
         exit;
     }
 
+    if ($action === 'reprint_ip' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $batchId   = intval($_POST['batch_id'] ?? 0);
+        $printerId = intval($_POST['printer_id'] ?? 0);
+        if ($batchId <= 0) {
+            http_response_code(400);
+            echo json_encode(['status' => false, 'message' => 'Invalid batch ID.']);
+            exit;
+        }
+        $pSql = $printerId > 0
+            ? "SELECT TOP 1 * FROM [dbo].[ve_printers] WHERE id = ?"
+            : "SELECT TOP 1 * FROM [dbo].[ve_printers] WHERE status = 'active' ORDER BY is_default DESC, id DESC";
+        $pSt = $printerId > 0 ? sqlsrv_query($conn, $pSql, [$printerId]) : sqlsrv_query($conn, $pSql);
+        $printer = $pSt ? sqlsrv_fetch_array($pSt, SQLSRV_FETCH_ASSOC) : null;
+        if (!$printer) {
+            http_response_code(400);
+            echo json_encode(['status' => false, 'message' => 'No Printer IP configured. Click "Printer IP Setup" first.']);
+            exit;
+        }
+        $serials = getBatchSerialList($conn, $batchId);
+        if (empty($serials)) {
+            http_response_code(404);
+            echo json_encode(['status' => false, 'message' => 'No serials found in this batch.']);
+            exit;
+        }
+        $prn = buildSerialPrnPayload($serials, $printer['printer_lang'] ?? 'ZPL', intval($printer['dpi'] ?? 203));
+        $send = sendRawToPrinterIp($printer['printer_ip'], intval($printer['printer_port']), $prn);
+        if (!$send['ok']) {
+            http_response_code(502);
+            echo json_encode(['status' => false, 'message' => $send['error']]);
+            exit;
+        }
+        echo json_encode(['status' => true, 'message' => count($serials) . " labels sent to {$printer['printer_name']} ({$printer['printer_ip']}:{$printer['printer_port']})!"]);
+        exit;
+    }
+
     if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $reqId      = !empty($_POST['req_id']) ? intval($_POST['req_id']) : null;
         $reqNo      = trim($_POST['req_no'] ?? '');
@@ -80,6 +300,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
         $qty        = max(1, min(2000, intval($_POST['qty'] ?? 1)));
         $labelSize  = trim($_POST['label_size'] ?? '9x9') ?: '9x9';
         $codeType   = trim($_POST['code_type'] ?? 'qr');
+        $printerId  = intval($_POST['printer_id'] ?? 0);
 
         if ($partNumber === '' || $prefix === '') {
             http_response_code(400);
@@ -94,6 +315,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
             $batchRef = 'SER-' . date('dmy') . '-' . sprintf('%03d', ((int)$cr['c']) + 1);
         }
 
+        $generatedSerials = [];
         sqlsrv_begin_transaction($conn);
         try {
             $ins = sqlsrv_query($conn, "
@@ -121,22 +343,44 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
                 if ($iSt === false) {
                     throw new Exception("Duplicate or invalid serial number: {$sn}");
                 }
+                $generatedSerials[] = $sn;
             }
 
             sqlsrv_commit($conn);
-            echo json_encode([
-                'status' => true,
-                'id' => $batchId,
-                'batch_ref' => $batchRef,
-                'start_seq' => $startSeq,
-                'end_seq' => $endSeq,
-                'message' => "Saved & generated {$qty} serial QR rows ({$prefix}" . sprintf('%06d', $startSeq) . " - {$prefix}" . sprintf('%06d', $endSeq) . ")."
-            ]);
         } catch (Exception $e) {
             sqlsrv_rollback($conn);
             http_response_code(400);
             echo json_encode(['status' => false, 'message' => $e->getMessage()]);
+            exit;
         }
+
+        // Send directly to Printer IP if selected
+        $printNote = "Saved {$qty} serials ({$prefix}" . sprintf('%06d', $startSeq) . " - {$prefix}" . sprintf('%06d', $endSeq) . ").";
+        $printOk = true;
+        if ($printerId > 0) {
+            $pSt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_printers] WHERE id = ?", [$printerId]);
+            $printer = $pSt ? sqlsrv_fetch_array($pSt, SQLSRV_FETCH_ASSOC) : null;
+            if ($printer) {
+                $prn = buildSerialPrnPayload($generatedSerials, $printer['printer_lang'] ?? 'ZPL', intval($printer['dpi'] ?? 203));
+                $send = sendRawToPrinterIp($printer['printer_ip'], intval($printer['printer_port']), $prn);
+                if ($send['ok']) {
+                    $printNote .= " Sent directly to {$printer['printer_name']} ({$printer['printer_ip']}:{$printer['printer_port']})!";
+                } else {
+                    $printOk = false;
+                    $printNote .= " Printer error: {$send['error']} (Saved in DB — you can download .PRN or Reprint later.)";
+                }
+            }
+        }
+
+        echo json_encode([
+            'status' => true,
+            'print_ok' => $printOk,
+            'id' => $batchId,
+            'batch_ref' => $batchRef,
+            'start_seq' => $startSeq,
+            'end_seq' => $endSeq,
+            'message' => $printNote
+        ]);
         exit;
     }
 
@@ -156,7 +400,6 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
 
 $page_title = "Serial Print";
 $extra_css  = ['viros_css/viros_customers.css'];
-$extra_js   = ['viros_js/viros_qr.js'];
 
 // Stats
 $stRow = sqlsrv_fetch_array(sqlsrv_query($conn, "
@@ -165,6 +408,13 @@ $stRow = sqlsrv_fetch_array(sqlsrv_query($conn, "
            ISNULL(SUM(CASE WHEN CAST(created_at AS DATE) = CAST(GETDATE() AS DATE) THEN qty ELSE 0 END), 0) AS today_serials
     FROM [dbo].[ve_pcb_serials]
 "), SQLSRV_FETCH_ASSOC) ?: ['total_batches' => 0, 'total_serials' => 0, 'today_serials' => 0];
+
+// Saved Printers
+$printerStmt = sqlsrv_query($conn, "SELECT * FROM [dbo].[ve_printers] WHERE status = 'active' ORDER BY is_default DESC, id DESC");
+$printersList = [];
+while ($printerStmt && ($pr = sqlsrv_fetch_array($printerStmt, SQLSRV_FETCH_ASSOC))) {
+    $printersList[] = $pr;
+}
 
 // History
 $histStmt = sqlsrv_query($conn, "
@@ -209,17 +459,18 @@ include_once 'viros_includes/viros_header.php';
                     <span class="cust-breadcrumb-separator">/</span>
                     <span class="cust-breadcrumb-link">Production</span>
                     <span class="cust-breadcrumb-separator">/</span>
-                    <span class="cust-breadcrumb-current">PCB Serial Number Print</span>
+                    <span class="cust-breadcrumb-current">PCB Serial Number Print (ZPL / PRN)</span>
                     <span class="cust-badge-count"><?= number_format((int)$stRow['total_serials']) ?> Serials</span>
                 </div>
                 <div class="cust-action-buttons">
+                    <button type="button" class="cust-btn cust-btn-secondary" id="openPrinterModalBtn">Printer IP Setup (<?= count($printersList) ?>)</button>
                     <button type="button" class="cust-btn cust-btn-secondary" onclick="location.reload();">Refresh</button>
                     <button type="button" class="cust-btn cust-btn-primary" id="openSerialDrawerBtn">+ Print New Serials</button>
                 </div>
             </div>
 
             <!-- 2. KPI Summary Ribbon -->
-            <div class="cust-stats-grid" style="grid-template-columns: repeat(3, 1fr);">
+            <div class="cust-stats-grid" style="grid-template-columns: repeat(4, 1fr);">
                 <div class="cust-stat-card">
                     <div class="cust-stat-info">
                         <span class="cust-stat-label">Total Serials Printed</span>
@@ -247,6 +498,17 @@ include_once 'viros_includes/viros_header.php';
                         </div>
                     </div>
                 </div>
+                <div class="cust-stat-card">
+                    <div class="cust-stat-info">
+                        <span class="cust-stat-label">Default Printer IP</span>
+                        <div class="cust-stat-val-row">
+                            <span class="cust-stat-value" style="font-size: 13px; font-family: monospace; color: <?= empty($printersList) ? '#dc2626' : '#16a34a' ?>;">
+                                <?= !empty($printersList) ? htmlspecialchars($printersList[0]['printer_ip'] . ':' . $printersList[0]['printer_port']) : 'Not Set' ?>
+                            </span>
+                            <span class="cust-stat-badge badge-neutral"><?= !empty($printersList) ? htmlspecialchars($printersList[0]['printer_lang']) : 'Setup' ?></span>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- 3. History Table -->
@@ -269,7 +531,7 @@ include_once 'viros_includes/viros_header.php';
                             <?php if (empty($history)): ?>
                                 <tr class="empty-state-row">
                                     <td colspan="8" style="text-align: center; padding: 36px 20px; color: #64748b;">
-                                        No serial numbers printed yet. Click <strong>"+ Print New Serials"</strong> to generate &amp; print PCB serial labels.
+                                        No serial numbers printed yet. Click <strong>"Printer IP Setup"</strong> to add your printer IP, then click <strong>"+ Print New Serials"</strong>.
                                     </td>
                                 </tr>
                             <?php else: ?>
@@ -277,6 +539,8 @@ include_once 'viros_includes/viros_header.php';
                                     $sFrom = $h['serial_prefix'] . sprintf('%06d', (int)$h['start_seq']);
                                     $sTo   = $h['serial_prefix'] . sprintf('%06d', (int)$h['end_seq']);
                                     $rowJson = htmlspecialchars(json_encode($h), ENT_QUOTES, 'UTF-8');
+                                    $defLang = !empty($printersList) ? $printersList[0]['printer_lang'] : 'ZPL';
+                                    $defDpi  = !empty($printersList) ? (int)$printersList[0]['dpi'] : 203;
                                 ?>
                                 <tr data-batch='<?= $rowJson ?>'>
                                     <td><span class="cust-badge" style="font-family:monospace;font-weight:700;"><?= htmlspecialchars($h['batch_ref']) ?></span></td>
@@ -287,20 +551,27 @@ include_once 'viros_includes/viros_header.php';
                                     </td>
                                     <td style="font-family:monospace;font-size:11px;font-weight:600;color:#1e40af;"><?= htmlspecialchars($sFrom) ?> &rarr; <?= htmlspecialchars($sTo) ?></td>
                                     <td><strong><?= (int)$h['qty'] ?></strong></td>
-                                    <td><span class="cust-badge badge-neutral"><?= strtoupper(htmlspecialchars($h['code_type'])) ?> &bull; <?= htmlspecialchars($h['label_size']) ?>mm</span></td>
+                                    <td><span class="cust-badge badge-neutral">QR &bull; 9&times;9mm</span></td>
                                     <td style="font-size:10.5px;">
                                         <div><?= htmlspecialchars($h['printed_by'] ?: 'Admin') ?></div>
                                         <div style="color:#64748b;font-size:9.5px;"><?= htmlspecialchars($h['created_str']) ?></div>
                                     </td>
                                     <td style="text-align:right;">
                                         <div class="cust-actions-cell" style="justify-content:flex-end;">
-                                            <button type="button" class="cust-row-btn btn-reprint" title="Reprint Labels">
+                                            <button type="button" class="cust-row-btn btn-reprint-ip" title="Send ZPL/PRN to Printer IP">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                                     <polyline points="6 9 6 2 18 2 18 9"></polyline>
                                                     <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
                                                     <rect x="6" y="14" width="12" height="8"></rect>
                                                 </svg>
                                             </button>
+                                            <a href="serial_print.php?download_prn=1&batch_id=<?= (int)$h['id'] ?>&lang=<?= urlencode($defLang) ?>&dpi=<?= $defDpi ?>" class="cust-row-btn" title="Download .PRN / ZPL File">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                                    <polyline points="7 10 12 15 17 10"></polyline>
+                                                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                                                </svg>
+                                            </a>
                                             <button type="button" class="cust-row-btn btn-delete" title="Delete Log">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                                     <polyline points="3 6 5 6 21 6"></polyline>
@@ -319,12 +590,12 @@ include_once 'viros_includes/viros_header.php';
         </div>
     </main>
 
-    <!-- Slide-Over Drawer: Generate & Print Serials -->
+    <!-- Slide-Over Drawer 1: Generate & Send to Printer IP -->
     <div class="cust-drawer-overlay" id="serialDrawerOverlay">
         <div class="cust-drawer" style="max-width: 680px; width: 95%;">
             <div class="cust-drawer-header">
                 <div class="cust-drawer-title-group">
-                    <span class="cust-drawer-title">Generate &amp; Print PCB Serial Labels</span>
+                    <span class="cust-drawer-title">Generate &amp; Send 9&times;9mm QR to Printer IP</span>
                 </div>
                 <button type="button" class="cust-drawer-close" id="closeSerialDrawerBtn">&times;</button>
             </div>
@@ -400,22 +671,122 @@ include_once 'viros_includes/viros_header.php';
                     </div>
                     <div class="cust-form-row">
                         <div class="cust-form-group">
-                            <label class="cust-form-label">Label Size (Only QR Code)</label>
-                            <input type="hidden" id="serLabelSize" name="label_size" value="9x9">
-                            <input type="text" class="cust-form-input" value="9mm &times; 9mm (QR Only)" readonly style="background: #f8fafc; font-weight: 600;">
+                            <label class="cust-form-label" for="serPrinterId">Target Thermal Printer (IP)</label>
+                            <select class="cust-form-select" id="serPrinterId" name="printer_id">
+                                <?php if (empty($printersList)): ?>
+                                    <option value="0">-- No Printer IP Saved (Save in DB Only) --</option>
+                                <?php else: ?>
+                                    <?php foreach ($printersList as $idx => $pr): ?>
+                                        <option value="<?= (int)$pr['id'] ?>" <?= $idx === 0 ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($pr['printer_name']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                    <option value="0">-- Save Only (Don't Send to Printer) --</option>
+                                <?php endif; ?>
+                            </select>
                         </div>
                         <div class="cust-form-group">
-                            <label class="cust-form-label">Preview 13-Digit Range</label>
+                            <label class="cust-form-label">Preview 13-Digit Range (9&times;9mm QR)</label>
                             <input type="text" class="cust-form-input" id="serRangePreview" readonly style="background: #f8fafc; font-family: monospace; font-weight: 700; color: #1e40af;">
                         </div>
                     </div>
+                    <input type="hidden" id="serLabelSize" name="label_size" value="9x9">
                     <input type="hidden" id="serCodeType" name="code_type" value="qr">
                 </div>
             </form>
 
             <div class="cust-drawer-footer">
                 <button type="button" class="cust-btn cust-btn-secondary" id="cancelSerialDrawerBtn">Cancel</button>
-                <button type="submit" form="serialForm" class="cust-btn cust-btn-primary" id="saveSerialBtn">Save &amp; Print Serials</button>
+                <button type="submit" form="serialForm" class="cust-btn cust-btn-primary" id="saveSerialBtn">Save &amp; Send to Printer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide-Over Drawer 2: Printer IP Setup -->
+    <div class="cust-drawer-overlay" id="printerDrawerOverlay">
+        <div class="cust-drawer" style="max-width: 620px; width: 95%;">
+            <div class="cust-drawer-header">
+                <div class="cust-drawer-title-group">
+                    <span class="cust-drawer-title">Thermal Printer IP Setup (ZPL / TSPL PRN)</span>
+                </div>
+                <button type="button" class="cust-drawer-close" id="closePrinterDrawerBtn">&times;</button>
+            </div>
+
+            <div class="cust-drawer-body cust-form-simple-body" style="padding-bottom: 24px;">
+                <form id="printerForm" class="cust-form-block">
+                    <div class="cust-form-block-header">Add / Update Network Printer</div>
+                    <input type="hidden" id="pId" name="printer_id" value="0">
+                    <div class="cust-form-row">
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="pName">Printer Name <span class="req">*</span></label>
+                            <input type="text" class="cust-form-input" id="pName" name="printer_name" placeholder="e.g. SMT 9x9 Zebra" required>
+                        </div>
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="pIp">Printer IP Address <span class="req">*</span></label>
+                            <input type="text" class="cust-form-input" id="pIp" name="printer_ip" placeholder="e.g. 192.168.1.50" required style="font-family: monospace;">
+                        </div>
+                    </div>
+                    <div class="cust-form-row">
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="pPort">Port</label>
+                            <input type="number" class="cust-form-input" id="pPort" name="printer_port" value="9100" required>
+                        </div>
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="pLang">Command Language</label>
+                            <select class="cust-form-select" id="pLang" name="printer_lang">
+                                <option value="ZPL">ZPL (Zebra / Compatible)</option>
+                                <option value="TSPL">TSPL / PRN (TSC)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="cust-form-row">
+                        <div class="cust-form-group">
+                            <label class="cust-form-label" for="pDpi">Printer DPI</label>
+                            <select class="cust-form-select" id="pDpi" name="dpi">
+                                <option value="203">203 DPI</option>
+                                <option value="300">300 DPI</option>
+                                <option value="600">600 DPI</option>
+                            </select>
+                        </div>
+                        <div class="cust-form-group" style="display: flex; align-items: center; gap: 8px; padding-top: 18px;">
+                            <input type="checkbox" id="pDefault" name="is_default" value="1" checked>
+                            <label for="pDefault" style="font-size: 11.5px; font-weight: 600; cursor: pointer;">Set as Default Printer</label>
+                        </div>
+                    </div>
+                    <div style="margin-top: 10px; display: flex; justify-content: flex-end; gap: 8px;">
+                        <button type="submit" class="cust-btn cust-btn-primary">Save Printer IP</button>
+                    </div>
+                </form>
+
+                <div class="cust-form-block">
+                    <div class="cust-form-block-header">Saved Printers</div>
+                    <table class="cust-table" style="font-size: 11px;">
+                        <thead>
+                            <tr style="background: #f8fafc;">
+                                <th>Name</th>
+                                <th>IP : Port</th>
+                                <th>Format</th>
+                                <th style="text-align: right;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($printersList)): ?>
+                                <tr><td colspan="4" style="text-align: center; color: #94a3b8; padding: 14px;">No printer IP saved yet.</td></tr>
+                            <?php else: ?>
+                                <?php foreach ($printersList as $pr): ?>
+                                    <tr>
+                                        <td><strong><?= htmlspecialchars($pr['printer_name']) ?></strong> <?= $pr['is_default'] ? '<span class="cust-badge badge-active">Default</span>' : '' ?></td>
+                                        <td style="font-family: monospace;"><?= htmlspecialchars($pr['printer_ip']) ?>:<?= (int)$pr['printer_port'] ?></td>
+                                        <td><?= htmlspecialchars($pr['printer_lang']) ?> (<?= (int)$pr['dpi'] ?> DPI)</td>
+                                        <td style="text-align: right;">
+                                            <button type="button" class="cust-row-btn btn-del-printer" data-id="<?= (int)$pr['id'] ?>" title="Delete Printer" style="color: #dc2626;">&times;</button>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -423,7 +794,9 @@ include_once 'viros_includes/viros_header.php';
     <script>
     document.addEventListener('DOMContentLoaded', function () {
         const overlay = document.getElementById('serialDrawerOverlay');
+        const printerOverlay = document.getElementById('printerDrawerOverlay');
         const form = document.getElementById('serialForm');
+        const printerForm = document.getElementById('printerForm');
         const reqSel = document.getElementById('serReqId');
         const partSel = document.getElementById('serPartNumber');
         const emsSel = document.getElementById('serEmsCode');
@@ -435,8 +808,9 @@ include_once 'viros_includes/viros_header.php';
         const qtyIn = document.getElementById('serQty');
         const rangePrev = document.getElementById('serRangePreview');
 
-        function escHtml(s) {
-            return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        function toast(msg, type = 'success') {
+            if (typeof showToast === 'function') showToast(msg, type);
+            else alert(msg);
         }
         function pad6(n) { return String(Math.max(1, parseInt(n || 1))).padStart(6, '0'); }
 
@@ -470,62 +844,47 @@ include_once 'viros_includes/viros_header.php';
                 }).catch(() => {});
         }
 
-        function renderCode128Svg(text, height = 26) {
-            const patterns = ['11011001100','11001101100','11001100110','10010011000','10010001100','10001001100','10011001000','10011000100','10001100100','11001001000','11001000100','11000100100','10110011100','10011011100','10011001110','10111001100','10011101100','10011100110','11001110010','11001011100','11001001110','11011100100','11001110100','11101101110','11101001100','11100101100','11100100110','11101100100','11100110100','11100110010','11011011000','11011000110','11000110110','10100011000','10001011000','10001000110','10110001000','10001101000','10001100010','11010001000','11000101000','11000100010','10110111000','10110001110','10001101110','10111011000','10111000110','10001110110','11101110110','11010001110','11000101110','11011101000','11011100010','11011101110','11101011000','11101000110','11100010110','11101101000','11101100010','11100011010','11101111010','11001000010','11110001010','10100110000','10100001100','10010110000','10010000110','10000101100','10000100110','10110010000','10110000100','10011010000','10011000010','10000110100','10000110010','11000010010','11001010000','11110111010','11000010100','10001111010','10100111100','10010111100','10010011110','10111100100','10011110100','10011110010','11110100100','11110010100','11110010010','11011011110','11011110110','11110110110','10101111000','10100011110','10001011110','10111101000','10111100010','11110101000','11110100010','10111011110','10111101110','11101011110','11110101110','11010000100','11010010000','11010011100','1100011101011'];
-            const str = String(text || 'IEMS');
-            let codes = [104], sum = 104;
-            for (let i = 0; i < str.length; i++) {
-                const c = Math.max(0, Math.min(95, str.charCodeAt(i) - 32));
-                codes.push(c); sum += c * (i + 1);
-            }
-            codes.push(sum % 103); codes.push(106);
-            const bits = codes.map(c => patterns[c]).join('');
-            const totalW = bits.length + 16;
-            let bars = '';
-            for (let i = 0; i < bits.length; i++) {
-                if (bits[i] === '1') bars += `<rect x="${8 + i}" y="0" width="1" height="${height}" fill="#000"/>`;
-            }
-            return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${height}" width="100%" height="${height}" shape-rendering="crispEdges">${bars}</svg>`;
-        }
-
-        function printSerialBatch(cfg) {
-            const wMm = 9, hMm = 9;
-            const start = parseInt(cfg.start_seq || 1);
-            const qty = parseInt(cfg.qty || 1);
-            let html = '';
-            for (let i = 0; i < qty; i++) {
-                const sn = `${cfg.serial_prefix}${pad6(start + i)}`;
-                const qrSvg = typeof window.virosRenderQrSvg === 'function'
-                    ? window.virosRenderQrSvg(sn, 120)
-                    : '';
-                html += `<div class="s-lbl">${qrSvg}</div>`;
-            }
-            const win = window.open('', '_blank', 'width=520,height=420');
-            if (!win) { alert('Popup blocked! Allow popups to print.'); return; }
-            win.document.write(`<!DOCTYPE html><html><head><title>QR Serial Labels (${wMm}x${hMm}mm)</title><style>
-                @page { size: ${wMm}mm ${hMm}mm; margin: 0; }
-                * { box-sizing: border-box; }
-                body { margin: 0; padding: 0; background: #fff; }
-                .s-lbl { width: ${wMm}mm; height: ${hMm}mm; padding: 0.35mm; display: flex; align-items: center; justify-content: center; page-break-after: always; overflow: hidden; }
-                .s-lbl:last-child { page-break-after: auto; }
-                .s-lbl svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
-            </style></head><body>${html}<script>window.onload=function(){window.print();};<\/script></body></html>`);
-            win.document.close();
-        }
-
         document.getElementById('openSerialDrawerBtn')?.addEventListener('click', () => {
-            if (!overlay) return;
-            overlay.classList.add('open');
+            overlay?.classList.add('open');
             document.body.style.overflow = 'hidden';
             fetchNextStart();
             updatePreview();
         });
-        function closeDrawer() {
-            overlay?.classList.remove('open');
-            document.body.style.overflow = '';
-        }
+        function closeDrawer() { overlay?.classList.remove('open'); document.body.style.overflow = ''; }
         document.getElementById('closeSerialDrawerBtn')?.addEventListener('click', closeDrawer);
         document.getElementById('cancelSerialDrawerBtn')?.addEventListener('click', closeDrawer);
+
+        document.getElementById('openPrinterModalBtn')?.addEventListener('click', () => {
+            printerOverlay?.classList.add('open');
+            document.body.style.overflow = 'hidden';
+        });
+        function closePrinterDrawer() { printerOverlay?.classList.remove('open'); document.body.style.overflow = ''; }
+        document.getElementById('closePrinterDrawerBtn')?.addEventListener('click', closePrinterDrawer);
+
+        printerForm?.addEventListener('submit', function (e) {
+            e.preventDefault();
+            fetch('serial_print.php?ajax=1&action=save_printer', { method: 'POST', body: new FormData(printerForm) })
+                .then(r => r.json())
+                .then(res => {
+                    if (res.status) {
+                        toast(res.message, 'success');
+                        setTimeout(() => location.reload(), 600);
+                    } else {
+                        toast(res.message || 'Failed to save printer.', 'error');
+                    }
+                });
+        });
+
+        document.querySelectorAll('.btn-del-printer').forEach(btn => {
+            btn.addEventListener('click', function () {
+                if (!confirm('Remove this printer IP?')) return;
+                const fd = new FormData();
+                fd.append('id', this.dataset.id);
+                fetch('serial_print.php?ajax=1&action=delete_printer', { method: 'POST', body: fd })
+                    .then(r => r.json())
+                    .then(res => { if (res.status) location.reload(); });
+            });
+        });
 
         reqSel?.addEventListener('change', function () {
             const opt = this.options[this.selectedIndex];
@@ -551,34 +910,33 @@ include_once 'viros_includes/viros_header.php';
 
         form?.addEventListener('submit', function (e) {
             e.preventDefault();
-            const fd = new FormData(form);
-            fetch('serial_print.php?ajax=1&action=save', { method: 'POST', body: fd })
+            const btn = document.getElementById('saveSerialBtn');
+            if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+            fetch('serial_print.php?ajax=1&action=save', { method: 'POST', body: new FormData(form) })
                 .then(r => r.json())
                 .then(res => {
                     if (res.status) {
+                        toast(res.message, res.print_ok === false ? 'warning' : 'success');
                         closeDrawer();
-                        printSerialBatch({
-                            serial_prefix: prefixIn.value.trim(),
-                            start_seq: res.start_seq,
-                            qty: parseInt(qtyIn.value || 1),
-                            part_number: partSel.value,
-                            req_no: document.getElementById('serReqNo').value,
-                            label_size: document.getElementById('serLabelSize').value,
-                            code_type: document.getElementById('serCodeType').value
-                        });
-                        setTimeout(() => location.reload(), 800);
+                        setTimeout(() => location.reload(), 900);
                     } else {
-                        alert(res.message || 'Failed to save serials.');
+                        toast(res.message || 'Failed to save serials.', 'error');
                     }
-                });
+                })
+                .catch(() => toast('Network error.', 'error'))
+                .finally(() => { if (btn) { btn.disabled = false; btn.textContent = 'Save & Send to Printer'; } });
         });
 
         document.getElementById('serialTableBody')?.addEventListener('click', function (e) {
             const tr = e.target.closest('tr');
             if (!tr || tr.classList.contains('empty-state-row')) return;
             const b = JSON.parse(tr.dataset.batch || '{}');
-            if (e.target.closest('.btn-reprint')) {
-                printSerialBatch(b);
+            if (e.target.closest('.btn-reprint-ip')) {
+                const fd = new FormData();
+                fd.append('batch_id', b.id);
+                fetch('serial_print.php?ajax=1&action=reprint_ip', { method: 'POST', body: fd })
+                    .then(r => r.json())
+                    .then(res => toast(res.message || (res.status ? 'Sent!' : 'Print failed'), res.status ? 'success' : 'error'));
             } else if (e.target.closest('.btn-delete')) {
                 if (confirm(`Delete serial log "${b.batch_ref}"?`)) {
                     const fd = new FormData();
