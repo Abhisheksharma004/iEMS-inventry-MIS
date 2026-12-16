@@ -52,6 +52,38 @@ document.addEventListener('DOMContentLoaded', function () {
             }).catch(() => { });
     }
 
+    // Pre-build item options HTML once for fast rendering (prevents browser freeze on large item masters)
+    const cachedItemOptsBody = itemLib.map(it => {
+        const itemMpn = it.mpn || it.make_model || '';
+        const itemCpn = it.cpn || '';
+        const optLabel = [it.consumable_code, itemMpn, itemCpn, it.consumable_name].filter(Boolean).join(', ');
+        return `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" data-mpn="${escHtml(itemMpn)}" data-cpn="${escHtml(itemCpn)}">${escHtml(optLabel)}</option>`;
+    }).join('');
+    const itemByCodeMap = {};
+    itemLib.forEach(it => { if (it.consumable_code) itemByCodeMap[it.consumable_code] = it; });
+
+    function lazyUpgradeItemSelect(sel) {
+        if (!sel || sel.dataset.virosUpgraded === 'true') return;
+        if (!sel.dataset.optsLoaded) {
+            const curVal = sel.value;
+            const placeholder = sel.options[0] ? sel.options[0].outerHTML : '<option value="">-- Select --</option>';
+            sel.innerHTML = placeholder + cachedItemOptsBody;
+            if (curVal) {
+                if (!itemByCodeMap[curVal]) {
+                    sel.insertAdjacentHTML('beforeend', `<option value="${escHtml(curVal)}" selected>${escHtml(curVal)}</option>`);
+                }
+                sel.value = curVal;
+            }
+            sel.dataset.optsLoaded = '1';
+        }
+        if (window.VirosDropdown) {
+            delete sel.dataset.native;
+            window.VirosDropdown.upgrade(sel);
+            const trig = sel.nextElementSibling?.querySelector('.viros-dropdown-trigger');
+            if (trig) setTimeout(() => trig.click(), 0);
+        }
+    }
+
     function renderBomItemRow(data = null, isRelated = false) {
         const targetBody = isRelated ? relatedItemsTableBody : bomItemsTableBody;
         if (!targetBody) return;
@@ -69,26 +101,18 @@ document.addEventListener('DOMContentLoaded', function () {
         const uom = data?.uom || 'Nos';
         const side = data?.mount_side || 'TOP';
 
-        let optionsHtml = `<option value="">${isRelated ? '-- Select Related Item --' : '-- Select Item --'}</option>`;
-        let matched = false;
-
-        itemLib.forEach(it => {
-            const sel = (it.consumable_code === code) ? 'selected' : '';
-            if (sel) matched = true;
-            const itemMpn = it.mpn || it.make_model || '';
-            const itemCpn = it.cpn || '';
-            const optLabel = [it.consumable_code, itemMpn, itemCpn, it.consumable_name].filter(Boolean).join(', ');
-            optionsHtml += `<option value="${escHtml(it.consumable_code)}" data-name="${escHtml(it.consumable_name)}" data-cat="${escHtml(it.category)}" data-uom="${escHtml(it.uom)}" data-mpn="${escHtml(itemMpn)}" data-cpn="${escHtml(itemCpn)}" ${sel}>${escHtml(optLabel)}</option>`;
-        });
+        const matched = !!(code && itemByCodeMap[code]);
+        let optionsHtml = `<option value="">${isRelated ? '-- Select Related Item --' : '-- Select Item --'}</option>${cachedItemOptsBody}`;
         if (code && !matched) {
-            optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" data-mpn="${escHtml(mpn)}" data-cpn="${escHtml(cpn)}" selected>${escHtml(name || code)} (${escHtml(code)})</option>`;
+            optionsHtml += `<option value="${escHtml(code)}" data-name="${escHtml(name)}" data-cat="${escHtml(cat)}" data-uom="${escHtml(uom)}" data-mpn="${escHtml(mpn)}" data-cpn="${escHtml(cpn)}">${escHtml(name || code)} (${escHtml(code)})</option>`;
         }
 
         const itemErr = data?.item_error || '';
+        const deferUpgrade = itemLib.length > 60 ? 'data-native="true"' : '';
         row.innerHTML = `
             <td style="text-align: center; font-weight: 600; color: #64748b;" class="row-line-no">${lineNo}</td>
             <td style="${itemErr ? 'background:#fef2f2;' : ''}">
-                <select class="cust-form-select row-item-select" style="height: 26px; font-size: 10.5px; ${itemErr ? 'border-color:#dc2626;' : ''}">
+                <select class="cust-form-select row-item-select" ${deferUpgrade} data-opts-loaded="1" style="height: 26px; font-size: 10.5px; ${itemErr ? 'border-color:#dc2626;' : ''}">
                     ${optionsHtml}
                 </select>
                 ${itemErr ? `<div class="row-item-error" style="color:#dc2626;font-size:10px;font-weight:600;margin-top:2px;">&#9888; ${escHtml(itemErr)}</div>` : ''}
@@ -112,26 +136,21 @@ document.addEventListener('DOMContentLoaded', function () {
                 <button type="button" class="btn-remove-bom-row" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 14px;" title="Remove Row">&times;</button>
             </td>
         `;
+        if (code) row.querySelector('.row-item-select').value = code;
 
         const altRows = [];
         for (let a = 1; a <= 7; a++) {
             const altCode = data ? (data['alt_item_' + a] || '') : '';
             const altMpn  = data ? (data['alt_mpn_' + a] || '') : '';
             const altCpn  = data ? (data['alt_cpn_' + a] || '') : '';
-            let altOpts = `<option value="">-- Alt ${a} --</option>`;
-            let altMatched = false;
-            let altUom = '';
-            itemLib.forEach(it => {
-                const sel = (it.consumable_code === altCode) ? 'selected' : '';
-                if (sel) { altMatched = true; altUom = it.uom || ''; }
-                const itemMpn = it.mpn || it.make_model || '';
-                const itemCpn = it.cpn || '';
-                const optLabel = [it.consumable_code, itemMpn, itemCpn, it.consumable_name].filter(Boolean).join(', ');
-                altOpts += `<option value="${escHtml(it.consumable_code)}" data-mpn="${escHtml(itemMpn)}" data-cpn="${escHtml(itemCpn)}" data-uom="${escHtml(it.uom || 'Nos')}" ${sel}>${escHtml(optLabel)}</option>`;
-            });
-            if (altCode && !altMatched) {
-                altOpts += `<option value="${escHtml(altCode)}" data-mpn="${escHtml(altMpn)}" data-cpn="${escHtml(altCpn)}" data-uom="Nos" selected>${escHtml(altCode)}</option>`;
-                altUom = 'Nos';
+            const altObj  = altCode ? itemByCodeMap[altCode] : null;
+            const altUom  = altObj ? (altObj.uom || 'Nos') : (altCode ? 'Nos' : '');
+            let altOpts   = `<option value="">-- Alt ${a} --</option>`;
+            if (altCode) {
+                const altLabel = altObj
+                    ? [altObj.consumable_code, altObj.mpn || altObj.make_model || '', altObj.cpn || '', altObj.consumable_name].filter(Boolean).join(', ')
+                    : altCode;
+                altOpts += `<option value="${escHtml(altCode)}" data-mpn="${escHtml(altMpn)}" data-cpn="${escHtml(altCpn)}" data-uom="${escHtml(altUom)}" selected>${escHtml(altLabel)}</option>`;
             }
 
             const altErr = data ? (data['alt_error_' + a] || '') : '';
@@ -141,7 +160,7 @@ document.addEventListener('DOMContentLoaded', function () {
             altTr.innerHTML = `
                 <td style="text-align: center; font-size: 10px; font-weight: 600; color: ${altErr ? '#dc2626' : '#64748b'};">Alt ${a}</td>
                 <td>
-                    <select class="cust-form-select row-alt-item" data-alt-idx="${a}" style="height: 26px; font-size: 10.5px; ${altErr ? 'border-color:#dc2626;' : ''}">${altOpts}</select>
+                    <select class="cust-form-select row-alt-item" data-native="true" data-alt-idx="${a}" style="height: 26px; font-size: 10.5px; ${altErr ? 'border-color:#dc2626;' : ''}">${altOpts}</select>
                     ${altErr ? `<div class="row-alt-error" style="color:#dc2626;font-size:10px;font-weight:600;margin-top:2px;">&#9888; ${escHtml(altErr)}</div>` : ''}
                 </td>
                 <td><input type="text" class="cust-form-input row-alt-mpn" data-alt-idx="${a}" value="${escHtml(altMpn)}" placeholder="Alt ${a} MPN / Spec" style="height: 26px; font-size: 10.5px;"></td>
@@ -156,6 +175,12 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         const itemSel = row.querySelector('.row-item-select');
+        itemSel.addEventListener('mousedown', function (e) {
+            if (this.dataset.native === 'true') {
+                e.preventDefault();
+                lazyUpgradeItemSelect(this);
+            }
+        });
         itemSel.addEventListener('change', function () {
             const opt = this.options[this.selectedIndex];
             if (opt && opt.value) {
@@ -185,6 +210,12 @@ document.addEventListener('DOMContentLoaded', function () {
             targetBody.appendChild(ar);
             const altSel = ar.querySelector('.row-alt-item');
             if (altSel) {
+                altSel.addEventListener('mousedown', function (e) {
+                    if (this.dataset.native === 'true') {
+                        e.preventDefault();
+                        lazyUpgradeItemSelect(this);
+                    }
+                });
                 altSel.addEventListener('change', function () {
                     const opt = this.options[this.selectedIndex];
                     const altMpnInput = ar.querySelector('.row-alt-mpn');
