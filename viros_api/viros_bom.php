@@ -14,7 +14,28 @@ header('X-Frame-Options: SAMEORIGIN');
 
 require_once __DIR__ . '/../viros_config/viros_db.php';
 
-sqlsrv_query($conn, "IF COL_LENGTH('dbo.ve_bom_items', 'item_kind') IS NULL ALTER TABLE [dbo].[ve_bom_items] ADD [item_kind] VARCHAR(20) NOT NULL DEFAULT 'bom';");
+sqlsrv_query($conn, "
+IF COL_LENGTH('dbo.ve_bom_items', 'item_kind') IS NULL
+    ALTER TABLE [dbo].[ve_bom_items] ADD [item_kind] VARCHAR(20) NOT NULL DEFAULT 'bom';
+IF COL_LENGTH('dbo.ve_bom_items', 'designators') IS NOT NULL AND COL_LENGTH('dbo.ve_bom_items', 'designators') <> -1
+    ALTER TABLE [dbo].[ve_bom_items] ALTER COLUMN [designators] NVARCHAR(MAX) NULL;
+IF COL_LENGTH('dbo.ve_bom_items', 'item_name') < 1000
+    ALTER TABLE [dbo].[ve_bom_items] ALTER COLUMN [item_name] NVARCHAR(500) NULL;
+IF COL_LENGTH('dbo.ve_bom_items', 'item_code') < 100
+    ALTER TABLE [dbo].[ve_bom_items] ALTER COLUMN [item_code] VARCHAR(100) NULL;
+IF COL_LENGTH('dbo.ve_bom_items', 'item_category') < 100
+    ALTER TABLE [dbo].[ve_bom_items] ALTER COLUMN [item_category] VARCHAR(100) NULL;
+IF COL_LENGTH('dbo.ve_bom_items', 'uom') < 50
+    ALTER TABLE [dbo].[ve_bom_items] ALTER COLUMN [uom] VARCHAR(50) NULL;
+IF COL_LENGTH('dbo.ve_bom_items', 'mount_side') < 50
+    ALTER TABLE [dbo].[ve_bom_items] ALTER COLUMN [mount_side] VARCHAR(50) NULL;
+IF COL_LENGTH('dbo.ve_bom_items', 'mpn') < 510
+    ALTER TABLE [dbo].[ve_bom_items] ALTER COLUMN [mpn] NVARCHAR(255) NULL;
+IF COL_LENGTH('dbo.ve_bom_items', 'cpn') < 510
+    ALTER TABLE [dbo].[ve_bom_items] ALTER COLUMN [cpn] NVARCHAR(255) NULL;
+IF COL_LENGTH('dbo.ve_bom_items', 'remarks') < 1000
+    ALTER TABLE [dbo].[ve_bom_items] ALTER COLUMN [remarks] NVARCHAR(500) NULL;
+");
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 $currentUser = $_SESSION['user_name'] ?? $_SESSION['full_name'] ?? $_SESSION['username'] ?? $_SESSION['user'] ?? 'QC / Admin';
@@ -338,7 +359,11 @@ if ($action === 'save') {
                 $bomId, $lineNo, $itemCode, $itemName, $itemCat, $itemKind,
                 $mpn, $cpn, $desig, $qty, $uom, $side, $itRem
             ], $alts, $altMpns, $altCpns));
-            if ($iStmt === false) throw new Exception('Failed to insert BOM line item #' . $lineNo);
+            if ($iStmt === false) {
+                $errs = sqlsrv_errors(SQLSRV_ERR_ERRORS);
+                $errDetail = (!empty($errs) && !empty($errs[0]['message'])) ? (' — ' . $errs[0]['message']) : '';
+                throw new Exception('Failed to insert BOM line item #' . $lineNo . $errDetail);
+            }
         }
 
         // Log ECN history
