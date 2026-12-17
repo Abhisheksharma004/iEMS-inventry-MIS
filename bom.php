@@ -320,6 +320,13 @@ include_once 'viros_includes/viros_header.php';
                                                     <rect x="6" y="14" width="12" height="8"></rect>
                                                 </svg>
                                             </button>
+                                            <button type="button" class="cust-row-btn btn-export-bom" title="Download BOM CSV">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                                    <polyline points="7 10 12 15 17 10"></polyline>
+                                                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                                                </svg>
+                                            </button>
                                             <?php if (!$locked): ?>
                                             <button type="button" class="cust-row-btn btn-edit" title="Edit BOM">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -544,19 +551,28 @@ include_once 'viros_includes/viros_header.php';
                 <div class="cust-view-block" id="prevEcnDiffBox" style="display: none;"></div>
 
                 <!-- Line Items Preview -->
+                <style>
+                    .bom-preview-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+                    .bom-preview-table th, .bom-preview-table td {
+                        white-space: normal !important;
+                        word-break: break-word;
+                        overflow-wrap: anywhere;
+                        vertical-align: top;
+                    }
+                </style>
                 <div class="cust-view-block">
                     <div class="cust-view-block-header">BOM Line Items (<span id="prevItemsCount">0</span>)</div>
-                    <div class="cust-table-wrap" style="max-height: 360px; overflow-y: auto;">
-                        <table class="cust-table" style="font-size: 10.5px;">
+                    <div class="cust-table-wrap" style="max-height: 380px; overflow-y: auto; overflow-x: hidden;">
+                        <table class="cust-table bom-preview-table" style="font-size: 10.5px;">
                             <thead>
                                 <tr style="background: #f8fafc;">
-                                    <th>#</th>
-                                    <th>Item Code &amp; Name</th>
-                                    <th>MPN / Spec</th>
-                                    <th>CPN</th>
-                                    <th>Designators</th>
-                                    <th>Qty/PCB</th>
-                                    <th>Side</th>
+                                    <th style="width: 36px; text-align: center;">#</th>
+                                    <th style="width: 28%;">Item Code &amp; Name</th>
+                                    <th style="width: 18%;">MPN / Spec</th>
+                                    <th style="width: 14%;">CPN</th>
+                                    <th style="width: 18%;">Designators</th>
+                                    <th style="width: 10%;">Qty/PCB</th>
+                                    <th style="width: 8%;">Side</th>
                                 </tr>
                             </thead>
                             <tbody id="prevItemsTableBody"></tbody>
@@ -567,16 +583,17 @@ include_once 'viros_includes/viros_header.php';
                 <!-- Related Items View -->
                 <div class="cust-view-block" id="prevRelatedBlock" style="display: none;">
                     <div class="cust-view-block-header">Related Items (<span id="prevRelatedCount">0</span>)</div>
-                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; overflow-x: auto;">
-                        <table class="cust-table" style="font-size: 11px;">
+                    <div style="border: 1px solid #e2e8f0; border-radius: 4px; max-height: 260px; overflow-y: auto; overflow-x: hidden;">
+                        <table class="cust-table bom-preview-table" style="font-size: 10.5px;">
                             <thead>
                                 <tr style="background: #f8fafc;">
-                                    <th>#</th>
-                                    <th>Item Code &amp; Name</th>
-                                    <th>MPN / Spec</th>
-                                    <th>Designators</th>
-                                    <th>Qty/PCB</th>
-                                    <th>Side</th>
+                                    <th style="width: 36px; text-align: center;">#</th>
+                                    <th style="width: 28%;">Item Code &amp; Name</th>
+                                    <th style="width: 18%;">MPN / Spec</th>
+                                    <th style="width: 14%;">CPN</th>
+                                    <th style="width: 18%;">Designators</th>
+                                    <th style="width: 10%;">Qty/PCB</th>
+                                    <th style="width: 8%;">Side</th>
                                 </tr>
                             </thead>
                             <tbody id="prevRelatedTableBody"></tbody>

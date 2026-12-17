@@ -1275,13 +1275,26 @@ if ($action === 'export_csv') {
         ORDER BY b.id DESC, bi.line_no ASC, bi.id ASC
     ";
     $stmt = sqlsrv_query($conn, $sql, $params);
+    $rows = [];
+    if ($stmt) {
+        while ($r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+            $rows[] = $r;
+        }
+    }
+
+    $isSingleBom = (count($idList) === 1);
+    $fileName = 'viros_boms_export_' . date('Y-m-d') . '.csv';
+    if ($isSingleBom && !empty($rows[0]['bom_code'])) {
+        $safeCode = preg_replace('/[^A-Za-z0-9_-]/', '_', $rows[0]['bom_code']);
+        $fileName = $safeCode . '_' . date('Y-m-d') . '.csv';
+    }
 
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="viros_boms_export_' . date('Y-m-d') . '.csv"');
+    header('Content-Disposition: attachment; filename="' . $fileName . '"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, [
-        'BOM Code', 'Part Number', 'Motherboard Name', 'Part Name', 'Customer', 'ECN Version', 'QC Status', 'Status',
+
+    $itemHeaders = [
         'Line No', 'Item Code', 'Item Name', 'Category', 'MPN / Spec', 'CPN', 'Designators', 'Qty Per PCB', 'UOM', 'Mount Side',
         'Alternate 1', 'Alt 1 MPN', 'Alt 1 CPN',
         'Alternate 2', 'Alt 2 MPN', 'Alt 2 CPN',
@@ -1290,9 +1303,40 @@ if ($action === 'export_csv') {
         'Alternate 5', 'Alt 5 MPN', 'Alt 5 CPN',
         'Alternate 6', 'Alt 6 MPN', 'Alt 6 CPN',
         'Alternate 7', 'Alt 7 MPN', 'Alt 7 CPN'
-    ]);
-    if ($stmt) {
-        while ($r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+    ];
+
+    if ($isSingleBom) {
+        if (!empty($rows)) {
+            $first = $rows[0];
+            fputcsv($out, ['BOM Code', 'Part Number', 'Motherboard Name', 'Part Name', 'Customer', 'ECN Version', 'QC Status', 'Status']);
+            fputcsv($out, [
+                $first['bom_code'], $first['part_number'], $first['motherboard_name'], $first['part_name'],
+                $first['customer_name'], $first['ecn_version'], $first['qc_status'], $first['status']
+            ]);
+            fputcsv($out, []);
+        }
+        fputcsv($out, $itemHeaders);
+        foreach ($rows as $r) {
+            if (empty($r['line_no']) && empty($r['item_code']) && empty($r['item_name'])) continue;
+            fputcsv($out, [
+                $r['line_no'] ?? '', $r['item_code'] ?? '', $r['item_name'] ?? '', $r['item_category'] ?? '',
+                $r['mpn'] ?? '', $r['cpn'] ?? '', $r['designators'] ?? '', $r['qty_per_pcb'] ?? '',
+                $r['uom'] ?? '', $r['mount_side'] ?? '',
+                $r['alt_item_1'] ?? '', $r['alt_mpn_1'] ?? '', $r['alt_cpn_1'] ?? '',
+                $r['alt_item_2'] ?? '', $r['alt_mpn_2'] ?? '', $r['alt_cpn_2'] ?? '',
+                $r['alt_item_3'] ?? '', $r['alt_mpn_3'] ?? '', $r['alt_cpn_3'] ?? '',
+                $r['alt_item_4'] ?? '', $r['alt_mpn_4'] ?? '', $r['alt_cpn_4'] ?? '',
+                $r['alt_item_5'] ?? '', $r['alt_mpn_5'] ?? '', $r['alt_cpn_5'] ?? '',
+                $r['alt_item_6'] ?? '', $r['alt_mpn_6'] ?? '', $r['alt_cpn_6'] ?? '',
+                $r['alt_item_7'] ?? '', $r['alt_mpn_7'] ?? '', $r['alt_cpn_7'] ?? ''
+            ]);
+        }
+    } else {
+        fputcsv($out, array_merge(
+            ['BOM Code', 'Part Number', 'Motherboard Name', 'Part Name', 'Customer', 'ECN Version', 'QC Status', 'Status'],
+            $itemHeaders
+        ));
+        foreach ($rows as $r) {
             fputcsv($out, [
                 $r['bom_code'], $r['part_number'], $r['motherboard_name'], $r['part_name'], $r['customer_name'],
                 $r['ecn_version'], $r['qc_status'], $r['status'],

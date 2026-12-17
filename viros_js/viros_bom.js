@@ -712,6 +712,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 openViewDrawer(bom.id);
             } else if (e.target.closest('.btn-print')) {
                 printSingleBom(bom.id);
+            } else if (e.target.closest('.btn-export-bom')) {
+                window.location.href = `viros_api/viros_bom.php?action=export_csv&ids=${bom.id}`;
             } else if (e.target.closest('.btn-edit')) {
                 window.location.href = `bom_form.php?id=${bom.id}`;
             } else if (e.target.closest('.btn-delete')) {
@@ -788,8 +790,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     .sub { font-size: 11px; font-weight: 600; color: #1e293b; margin-top: 2px; }
                     .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 8px 10px; border-radius: 4px; margin-bottom: 10px; font-size: 10px; }
                     .meta div strong { color: #334155; }
-                    table { width: 100%; border-collapse: collapse; font-size: 10px; }
-                    th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: left; vertical-align: top; }
+                    table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 10px; }
+                    th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: left; vertical-align: top; white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
                     th { background: #f1f5f9; font-weight: 700; color: #0f172a; }
                     @media print { body { padding: 0; } }
                 </style></head><body>
@@ -818,13 +820,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     <table>
                         <thead>
                             <tr>
-                                <th style="width:36px;text-align:center;">#</th>
-                                <th>Item Code &amp; Name</th>
-                                <th>MPN / Spec</th>
-                                <th>CPN</th>
-                                <th>Designators</th>
-                                <th style="text-align:right;">Qty/PCB</th>
-                                <th style="text-align:center;">Side</th>
+                                <th style="width:34px;text-align:center;">#</th>
+                                <th style="width:27%;">Item Code &amp; Name</th>
+                                <th style="width:17%;">MPN / Spec</th>
+                                <th style="width:13%;">CPN</th>
+                                <th style="width:22%;">Designators</th>
+                                <th style="width:10%;text-align:right;">Qty/PCB</th>
+                                <th style="width:7%;text-align:center;">Side</th>
                             </tr>
                         </thead>
                         <tbody>${rowsHtml || '<tr><td colspan="7" style="text-align:center;">No line items.</td></tr>'}</tbody>
