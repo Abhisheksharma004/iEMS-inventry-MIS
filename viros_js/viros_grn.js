@@ -348,7 +348,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 const labelsHtml = pkts.map((p, idx) => {
                     const storeQrSvg = typeof window.virosRenderQrSvg === 'function'
-                        ? window.virosRenderQrSvg(p.qr_payload, 56)
+                        ? window.virosRenderQrSvg(p.qr_payload, 44)
                         : '';
                     const mounterPayload = [
                         p.mpn || p.item_code,
@@ -356,7 +356,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         parseFloat(p.packet_qty || 0).toFixed(2)
                     ].join('@');
                     const mounterQrSvg = typeof window.virosRenderQrSvg === 'function'
-                        ? window.virosRenderQrSvg(mounterPayload, 52)
+                        ? window.virosRenderQrSvg(mounterPayload, 42)
                         : '';
                     const partCode = p.cpn || p.item_code || '-';
                     const qtyStr = parseFloat(p.packet_qty || 0).toFixed(3);
@@ -430,29 +430,29 @@ document.addEventListener('DOMContentLoaded', function () {
                 const w = window.open('', '_blank', 'width=720,height=600');
                 if (!w) { toast('Popup blocked! Allow popups to print labels.', 'error'); return; }
                 w.document.write(`<!DOCTYPE html><html><head><title>GRN Labels - ${escHtml(d.grn_no)}</title><style>
-                    @page { size: 100mm 65mm; margin: 0; }
+                    @page { size: 75mm 38mm; margin: 0; }
                     * { box-sizing: border-box; }
                     body { font-family: "Courier New", Consolas, monospace; margin: 0; padding: 0; background: #fff; color: #000; }
-                    .lbl-page { width: 100mm; height: 65mm; padding: 2mm; page-break-after: always; overflow: hidden; }
+                    .lbl-page { width: 75mm; height: 38mm; padding: 2.2mm 2mm 1mm 2mm; page-break-after: always; overflow: hidden; }
                     .lbl-page:last-child { page-break-after: auto; }
-                    .lbl-box { width: 100%; height: 100%; border: none; display: flex; flex-direction: column; justify-content: space-between; padding: 1.5mm 2mm; font-size: 7pt; line-height: 1.22; }
-                    .lbl-k { font-weight: 700; }
-                    .lbl-row-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 2mm; padding-bottom: 1mm; }
+                    .lbl-box { width: 100%; height: 100%; border: none; display: flex; flex-direction: column; justify-content: space-between; padding: 0; font-size: 5pt; font-weight: 600; line-height: 1.02; }
+                    .lbl-k { font-weight: 800; }
+                    .lbl-row-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.2mm; padding-bottom: 0; }
                     .lbl-top-left { flex: 1.1; min-width: 0; }
-                    .lbl-brand { font-family: Arial, sans-serif; font-weight: 800; font-size: 9pt; letter-spacing: 0.4px; display: inline-block; margin-bottom: 1mm; }
-                    .lbl-skid-lbl { font-size: 6.5pt; font-weight: 700; }
-                    .lbl-skid-val { font-size: 8pt; font-weight: 700; }
-                    .lbl-top-qr { flex: 0 0 auto; text-align: center; }
-                    .lbl-qr-cap { font-family: Arial, sans-serif; font-size: 5.8pt; font-weight: 700; margin-top: 0.5mm; }
-                    .lbl-top-right { flex: 1.1; min-width: 0; font-size: 6.8pt; }
-                    .lbl-row-mid { display: flex; align-items: center; justify-content: space-between; gap: 2mm; padding: 1mm 0; }
+                    .lbl-brand { font-family: Arial, sans-serif; font-weight: 800; font-size: 7.2pt; letter-spacing: 0.3px; display: inline-block; margin-bottom: 0.1mm; }
+                    .lbl-skid-lbl { font-size: 5.3pt; font-weight: 800; }
+                    .lbl-skid-val { font-size: 6.2pt; font-weight: 800; word-break: break-all; }
+                    .lbl-top-qr { flex: 0 0 auto; text-align: center; line-height: 1; }
+                    .lbl-qr-cap { font-family: Arial, sans-serif; font-size: 4.6pt; font-weight: 800; margin-top: 0.1mm; line-height: 1; }
+                    .lbl-top-right { flex: 1.1; min-width: 0; font-size: 5.2pt; }
+                    .lbl-row-mid { display: flex; align-items: center; justify-content: space-between; gap: 1.2mm; padding: 0; }
                     .lbl-mid-left { flex: 1; min-width: 0; }
-                    .lbl-mid-qr { flex: 0 0 auto; text-align: center; }
-                    .lbl-split { display: flex; justify-content: space-between; gap: 2mm; }
+                    .lbl-mid-qr { flex: 0 0 auto; text-align: center; line-height: 1; }
+                    .lbl-split { display: flex; justify-content: space-between; gap: 1mm; white-space: nowrap; overflow: hidden; }
                     .lbl-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-                    .lbl-row-bot { display: flex; justify-content: space-between; gap: 3mm; padding-top: 1mm; }
+                    .lbl-row-bot { display: flex; justify-content: space-between; gap: 1.5mm; padding-top: 0; }
                     .lbl-bot-col { flex: 1; min-width: 0; }
-                    .lbl-chk { display: inline-block; width: 3.5mm; height: 2.5mm; border: 1px solid #000; }
+                    .lbl-chk { display: inline-block; width: 2.5mm; height: 1.8mm; border: 0.8px solid #000; }
                 </style></head><body>${labelsHtml}<script>window.onload=function(){window.print();};<\/script></body></html>`);
                 w.document.close();
 

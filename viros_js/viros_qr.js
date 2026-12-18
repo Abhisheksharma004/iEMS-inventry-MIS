@@ -141,9 +141,9 @@ window.virosRenderQrSvg = function (text, sizePx = 96) {
     for (let i = 0; i < 7; i++) setMod(size - 1 - i, 8, fmt[i]);
     for (let i = 7; i < 15; i++) setMod(8, size - 15 + i, fmt[i]);
 
-    const quiet = 2;
+    const quiet = 4;
     const total = size + quiet * 2;
-    let rects = '';
+    let rects = `<rect width="${total}" height="${total}" fill="#fff"/>`;
     for (let r = 0; r < size; r++) {
         for (let c = 0; c < size; c++) {
             if (mat[r][c] === 1) {
